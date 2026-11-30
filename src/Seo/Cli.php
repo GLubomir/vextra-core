@@ -197,11 +197,10 @@ final class Cli {
 			$values['attachment_redirect_default'] = $home;
 		}
 		$changed = $this->rank_math->write_general_settings( $values );
-		// TASK-048: pages = WebPage without Article (default `off`), twitter tags mirror Open Graph.
+		// TASK-048: pages = WebPage without Article (default `off`). `twitter_use_facebook` is a per-post / per-term meta in Rank Math, not a global option.
 		$title_values = [
 			'noindex_password_protected'   => 'on',
 			'pt_page_default_rich_snippet' => 'off',
-			'twitter_use_facebook'         => 'on',
 		];
 		$titles       = $this->rank_math->write_titles_settings( $title_values );
 		$sitemap      = $this->rank_math->write_sitemap_settings( [ 'include_featured_image' => 'on' ] );

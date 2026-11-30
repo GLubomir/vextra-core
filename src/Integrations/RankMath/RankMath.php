@@ -34,7 +34,7 @@ final class RankMath extends AbstractIntegration {
 	 * Rank Math titles options option name and its writable keys (`apply-config`: password-protected pages / products are `noindex`; `brand apply`: default social image URL + attachment id).
 	 */
 	public const TITLES_OPTION   = 'rank-math-options-titles';
-	public const WRITABLE_TITLES = [ 'noindex_password_protected', 'open_graph_image', 'open_graph_image_id', 'pt_page_default_rich_snippet', 'twitter_use_facebook' ];
+	public const WRITABLE_TITLES = [ 'noindex_password_protected', 'open_graph_image', 'open_graph_image_id', 'pt_page_default_rich_snippet' ];
 
 	public function id(): string {
 		return 'rankmath';
