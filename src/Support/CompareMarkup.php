@@ -30,6 +30,7 @@ final class CompareMarkup {
 	public const GROUP    = 'compare';
 	public const TTL      = 300;
 	public const MAX_ROWS = 12;
+	public const ROWS     = 200; // Cap of cached entries (Cache::track): random id sets cannot grow the options table.
 
 	/**
 	 * Flush the fragment cache whenever a product, its stock, a term or an attribute changes (one hook set, owned here).
@@ -152,22 +153,37 @@ final class CompareMarkup {
 	/**
 	 * Groups of a product list, ready for the REST answer: `[ { cat, name, url, count, html, accessories } ]`.
 	 *
+	 * The cache holds the DATA of the canonical set (sorted ids + language: every permutation hits one entry, rows bounded by `Cache::track`);
+	 * the groups and the columns are assembled in the REQUESTED order at render time (the card data it reads is cached too: no query beyond one read).
+	 *
 	 * @param int[]  $ids  Product ids of the request language, requested order, already filtered (published, listable).
 	 * @param string $lang Request language slug.
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function build( array $ids, string $lang ): array {
+		$ids = array_values( array_unique( array_map( 'intval', $ids ) ) );
 		if ( array() === $ids ) {
 			return [];
 		}
-		$key = md5( implode( ',', self::sorted( $ids ) ) . '|' . $lang );
-		$set = Cache::remember( self::GROUP, 's:' . $key, self::TTL, fn() => self::fresh( $ids, $lang ) );
-		if ( is_array( $set ) && ( $set['order'] ?? '' ) === implode( ',', $ids ) ) {
-			return $set['groups'];
+		$sorted = self::sorted( $ids );
+		$key    = 's:' . md5( implode( ',', $sorted ) . '|' . $lang );
+		$built  = false;
+		$data   = Cache::remember(
+			self::GROUP,
+			$key,
+			self::TTL,
+			static function () use ( $sorted, $lang, &$built ): array {
+				$built = true;
+				return self::data( $sorted, $lang );
+			}
+		);
+		if ( $built ) {
+			Cache::track( self::GROUP, $key, self::ROWS );
 		}
-		// Same set in another order: the columns follow the requested order, so it has its own (TTL-bound) entry.
-		$set = Cache::remember( self::GROUP, 'o:' . $key . ':' . md5( implode( ',', $ids ) ), self::TTL, fn() => self::fresh( $ids, $lang ) );
-		return is_array( $set ) ? $set['groups'] : self::fresh( $ids, $lang )['groups'];
+		if ( ! is_array( $data ) || ! isset( $data['groups'], $data['key_of'] ) ) {
+			$data = self::data( $sorted, $lang );
+		}
+		return self::assemble( $data, $ids, $lang );
 	}
 
 	/**
@@ -183,13 +199,73 @@ final class CompareMarkup {
 	}
 
 	/**
-	 * Uncached build.
+	 * Request-order assembly of cached data: groups by first requested id, columns and cells in the requested order, rendered by the theme.
 	 *
-	 * @param int[]  $ids  Ids in the requested order.
-	 * @param string $lang Language slug.
-	 * @return array{order:string,groups:array<int,array<string,mixed>>}
+	 * @param array<string,mixed> $data Result of data().
+	 * @param int[]               $ids  Requested order.
+	 * @param string              $lang Language slug.
+	 * @return array<int,array<string,mixed>>
 	 */
-	private static function fresh( array $ids, string $lang ): array {
+	public static function assemble( array $data, array $ids, string $lang ): array {
+		$switched = CardMarkup::switch_locale( $lang );
+		$out      = [];
+		try {
+			foreach ( self::group( $ids, $data['key_of'] ) as $key => $members ) {
+				$g = $data['groups'][ $key ] ?? null;
+				if ( null === $g ) {
+					continue;
+				}
+				$rows = [];
+				foreach ( $g['rows'] as $row ) {
+					$rows[] = [
+						'key'    => $row['key'],
+						'label'  => $row['label'],
+						'kind'   => $row['kind'],
+						'values' => array_map( static fn( int $id ): string => (string) ( $row['by_id'][ $id ] ?? '' ), $members ),
+						'v'      => array_map( static fn( int $id ): string => (string) ( $row['v_by_id'][ $id ] ?? '' ), $members ),
+						'diff'   => $row['diff'],
+					];
+				}
+				$html = '';
+				if ( function_exists( 'vx_component' ) ) {
+					ob_start();
+					vx_component(
+						'compare-table',
+						[
+							'name'  => $g['name'],
+							'ids'   => $members,
+							'rows'  => $rows,
+							'eager' => 0 === count( $out ) ? 2 : 0, // The first group's first two header images are above the fold.
+						]
+					);
+					$html = trim( (string) ob_get_clean() );
+				}
+				$out[] = [
+					'cat'         => $key,
+					'name'        => $g['name'],
+					'url'         => $g['url'],
+					'count'       => count( $members ),
+					'html'        => $html,
+					'accessories' => $g['accessories'],
+				];
+			}
+		} finally {
+			if ( $switched ) {
+				restore_previous_locale();
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Uncached data of the canonical (sorted) id set: group key per product, per group the name, URL, accessories html and the rows with
+	 * values keyed by product id (so any column order can be assembled later).
+	 *
+	 * @param int[]  $ids  Ids, sorted.
+	 * @param string $lang Language slug.
+	 * @return array{key_of:array<int,int>,groups:array<int,array<string,mixed>>}
+	 */
+	public static function data( array $ids, string $lang ): array {
 		$switched = CardMarkup::switch_locale( $lang );
 		$groups   = [];
 		try {
@@ -221,23 +297,19 @@ final class CompareMarkup {
 						}
 					}
 				}
-				$rows = self::rows( $cols, $key_attr, $row_lbls, $pos );
-
-				$name = 0 === $key ? (string) apply_filters( 'vextra/lists/other_group_name', 'Other' ) : $first['name'];
-				$html = '';
-				if ( function_exists( 'vx_component' ) ) {
-					ob_start();
-					vx_component(
-						'compare-table',
-						[
-							'name'  => $name,
-							'ids'   => $members,
-							'rows'  => $rows,
-							'eager' => 0 === count( $groups ) ? 2 : 0, // The first group's first two header images are above the fold.
-						]
-					);
-					$html = trim( (string) ob_get_clean() );
+				$rows = [];
+				foreach ( self::rows( $cols, $key_attr, $row_lbls, $pos ) as $row ) {
+					$rows[] = [
+						'key'     => $row['key'],
+						'label'   => $row['label'],
+						'kind'    => $row['kind'],
+						'by_id'   => array_combine( $members, $row['values'] ),
+						'v_by_id' => array_combine( $members, $row['v'] ),
+						'diff'    => $row['diff'],
+					];
 				}
+
+				$name        = 0 === $key ? (string) apply_filters( 'vextra/lists/other_group_name', 'Other' ) : $first['name'];
 				$accessories = '';
 				if ( $first['term'] > 0 && function_exists( 'vx_component' ) ) {
 					$items = AccessoryRules::for_term( $first['term'], TermData::counts(), $lang ); // Rules only: the pills / siblings of TermData::build() are not needed here.
@@ -253,13 +325,11 @@ final class CompareMarkup {
 						$accessories = trim( (string) ob_get_clean() );
 					}
 				}
-				$groups[] = [
-					'cat'         => $key,
+				$groups[ $key ] = [
 					'name'        => $name,
 					'url'         => 0 === $key ? self::catalog_url( $lang ) : (string) ( $first['url'] ?? '' ),
-					'count'       => count( $members ),
-					'html'        => $html,
 					'accessories' => $accessories,
+					'rows'        => $rows,
 				];
 			}
 		} finally {
@@ -268,7 +338,7 @@ final class CompareMarkup {
 			}
 		}
 		return [
-			'order'  => implode( ',', $ids ),
+			'key_of' => $key_of ?? [],
 			'groups' => $groups,
 		];
 	}

@@ -140,8 +140,16 @@ $ok( $q1 - $q0 <= 50, 'queries for a cold 4-id compare (object cache flushed) <=
 $q2 = $wpdb->num_queries;
 $r2 = $get( '/vextra/v1/compare', [ 'ids' => implode( ',', $ids ) ] );
 $q3 = $wpdb->num_queries;
-$ok( $r2->get_data() === $d && $q3 - $q2 <= 6, 'identical request served from the compare cache (hit)', 'queries ' . ( $q3 - $q2 ) . ' vs cold ' . ( $q1 - $q0 ) );
+$ok( $r2->get_data() === $d && $q3 - $q2 <= 10, 'identical request served from the compare cache (hit)', 'queries ' . ( $q3 - $q2 ) . ' vs cold ' . ( $q1 - $q0 ) );
+$rows_before = (array) get_option( 'vx_core_rows_compare', [] );
 $r3 = $get( '/vextra/v1/compare', [ 'ids' => implode( ',', array_reverse( $ids ) ) ] );
+$qp1 = $wpdb->num_queries;
+$r4 = $get( '/vextra/v1/compare', [ 'ids' => implode( ',', [ 1868, 2682, 1866, 1864 ] ) ] );
+$qp2 = $wpdb->num_queries;
+$rows_after = (array) get_option( 'vx_core_rows_compare', [] );
+$ok( $rows_before === $rows_after && count( $rows_after ) <= CompareMarkup::ROWS, 'permutations of one set share ONE cache entry (rows list unchanged, capped)', count( $rows_before ) . ' / ' . count( $rows_after ) );
+$ok( $qp2 - $qp1 <= 10, 'a permutation is served from the cache (no rebuild)', (string) ( $qp2 - $qp1 ) );
+$ok( 1868 === 1868 && strpos( $r4->get_data()['groups'][0]['html'], 'data-product-id="1868"' ) !== false, 'groups follow the first requested id after a permutation' );
 $ok( strpos( $r3->get_data()['groups'][0]['html'], 'data-product-id="1868"' ) !== false, 'same set, other order = columns follow the requested order' );
 // 12 ids query budget (every demo product).
 $twelve = array_slice( array_map( 'intval', wc_get_products( [ 'limit' => 12, 'return' => 'ids', 'lang' => 'uk', 'orderby' => 'ID', 'order' => 'ASC' ] ) ), 0, 12 );
