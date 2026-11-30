@@ -88,13 +88,18 @@ final class Templates {
 	}
 
 	/**
-	 * A 404 is not an article (TASK-048): Rank Math types it from the page default.
+	 * Only blog posts are articles (TASK-048): Rank Math types pages, archives, 404 and search from the "article" default.
+	 * Products keep Rank Math's `product`; posts keep `article`.
 	 *
 	 * @param mixed $type Open Graph type.
 	 * @return mixed
 	 */
 	public function og_type( $type ) {
-		return is_404() ? 'website' : $type;
+		if ( 'product' === $type || is_singular( 'post' ) ) {
+			return $type;
+		}
+		$listing = is_tax() || is_category() || is_tag() || is_post_type_archive() || ( function_exists( 'is_shop' ) && is_shop() );
+		return ( is_404() || is_page() || is_search() || $listing ) ? 'website' : $type;
 	}
 
 	/**
