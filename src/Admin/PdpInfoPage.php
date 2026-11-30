@@ -93,9 +93,16 @@ final class PdpInfoPage {
 					'page_id' => $page_id,
 				];
 			}
+			// TASK-048: the field is hidden while free shipping is OFF; a missing field keeps the stored (dormant) threshold.
+			if ( isset( $entry['free_shipping_threshold'] ) ) {
+				$threshold = min( 1000000, absint( $entry['free_shipping_threshold'] ) );
+			} else {
+				$old       = get_option( InfoRows::OPTION, [] );
+				$threshold = is_array( $old ) && is_array( $old[ $slot ] ?? null ) ? absint( $old[ $slot ]['free_shipping_threshold'] ?? 0 ) : 0;
+			}
 			$out[ $slot ] = [
 				'rows'                    => $rows,
-				'free_shipping_threshold' => min( 1000000, absint( $entry['free_shipping_threshold'] ?? 0 ) ),
+				'free_shipping_threshold' => $threshold,
 			];
 		}
 		return $out;
@@ -154,9 +161,12 @@ final class PdpInfoPage {
 				);
 				echo '</label></td></tr>';
 			}
-			echo '<tr><th scope="row">' . esc_html__( 'Безкоштовна доставка від, ₴', 'vextra-core' ) . '</th><td>';
-			echo '<input type="number" min="0" max="1000000" step="1" name="' . esc_attr( InfoRows::OPTION . '[' . $slot . '][free_shipping_threshold]' ) . '" value="' . esc_attr( (string) absint( $entry['free_shipping_threshold'] ?? 0 ) ) . '"> ';
-			echo '<span class="description">' . esc_html__( '0 = рядок не показується', 'vextra-core' ) . '</span></td></tr></table>';
+			if ( InfoRows::free_shipping_enabled() ) {
+				echo '<tr><th scope="row">' . esc_html__( 'Безкоштовна доставка від, ₴', 'vextra-core' ) . '</th><td>';
+				echo '<input type="number" min="0" max="1000000" step="1" name="' . esc_attr( InfoRows::OPTION . '[' . $slot . '][free_shipping_threshold]' ) . '" value="' . esc_attr( (string) absint( $entry['free_shipping_threshold'] ?? 0 ) ) . '"> ';
+				echo '<span class="description">' . esc_html__( '0 = рядок не показується', 'vextra-core' ) . '</span></td></tr>';
+			}
+			echo '</table>';
 		}
 		submit_button();
 		echo '</form></div>';

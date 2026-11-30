@@ -28,9 +28,20 @@ final class Schema {
 
 	public function register(): void {
 		$this->rank_math->filter_product_entity( [ $this, 'product' ] );
+		$this->rank_math->filter_add_global_entities( [ $this, 'page_global_entities' ] );
 		$this->rank_math->filter_json_ld( [ $this, 'home_graph' ] );
 		$this->rank_math->filter_json_ld( [ $this, 'sale_graph' ] );
 		$this->rank_math->filter_json_ld( [ $this, 'product_ratings' ] );
+	}
+
+	/**
+	 * Pages (TASK-048): the page default schema is `off` (no Article, no Person author), but WebPage, WebSite and Organization stay in the graph.
+	 *
+	 * @param mixed $add Rank Math decision.
+	 * @return mixed
+	 */
+	public function page_global_entities( $add ) {
+		return is_singular( 'page' ) && ! post_password_required() ? true : $add;
 	}
 
 	/**

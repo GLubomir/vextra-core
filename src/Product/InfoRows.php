@@ -8,6 +8,8 @@
  * the defaults: an empty row is hidden, so no Ukrainian string can appear in the Russian DOM. Only complete rows (text present) are returned.
  * A row links to its page only when the page (its twin in the language) is published, not password protected and not noindex
  * (`RankMath::is_post_noindex`); otherwise the row shows the text without a link. `free_shipping_threshold` 0 = no row.
+ * TASK-048: free shipping is OFF by a code-level switch (filter `vextra/free_shipping/enabled`, default false): no row, no bar, the stored
+ * threshold is kept (dormant) and applies again when the filter returns true.
  *
  * @package Vextra\Core
  */
@@ -54,6 +56,13 @@ final class InfoRows {
 	 * @var array<string,array<int,array<string,string>>>
 	 */
 	private static array $memo = [];
+
+	/**
+	 * Free-shipping switch (TASK-048): OFF by default, code-level only (the partner policy decides later).
+	 */
+	public static function free_shipping_enabled(): bool {
+		return (bool) apply_filters( 'vextra/free_shipping/enabled', false );
+	}
 
 	public static function register(): void {
 		add_action( 'add_option_' . self::OPTION, [ self::class, 'flush' ] );
@@ -162,7 +171,7 @@ final class InfoRows {
 				];
 			}
 		}
-		if ( $threshold > 0 && function_exists( 'wc_price' ) ) {
+		if ( $threshold > 0 && function_exists( 'wc_price' ) && self::free_shipping_enabled() ) {
 			array_unshift(
 				$out,
 				[
@@ -204,7 +213,7 @@ final class InfoRows {
 		$saved = get_option( self::OPTION, [] );
 		$entry = is_array( $saved ) && isset( $saved[ $slot ] ) && is_array( $saved[ $slot ] ) ? $saved[ $slot ] : [];
 		$value = absint( $entry['free_shipping_threshold'] ?? 0 );
-		if ( $value <= 0 || ! function_exists( 'wc_price' ) ) {
+		if ( ! self::free_shipping_enabled() || $value <= 0 || ! function_exists( 'wc_price' ) ) {
 			return [
 				'enabled'         => false,
 				'threshold'       => 0,

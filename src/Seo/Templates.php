@@ -37,6 +37,7 @@ final class Templates {
 			'shop_description'    => 'Каталог Vextra: електроніка, побутова техніка, дім і сад, дитячі товари, краса і здоров\'я та інші категорії. Оберіть потрібний розділ.',
 			'page'                => 'Сторінка %d',
 			'home_label'          => 'Головна',
+			'not_found_title'     => 'Сторінку не знайдено | %sitename%',
 		],
 		'ru' => [
 			'product_title'       => '%title% | %sitename%',
@@ -50,6 +51,7 @@ final class Templates {
 			'shop_description'    => 'Каталог Vextra: электроника, бытовая техника, дом и сад, детские товары, красота и здоровье и другие категории. Выберите нужный раздел.',
 			'page'                => 'Страница %d',
 			'home_label'          => 'Главная',
+			'not_found_title'     => 'Страница не найдена | %sitename%',
 		],
 	];
 
@@ -82,6 +84,17 @@ final class Templates {
 	public function register(): void {
 		$this->rank_math->filter_title( [ $this, 'title' ] );
 		$this->rank_math->filter_description( [ $this, 'description' ] );
+		$this->rank_math->filter_og_type( [ $this, 'og_type' ] );
+	}
+
+	/**
+	 * A 404 is not an article (TASK-048): Rank Math types it from the page default.
+	 *
+	 * @param mixed $type Open Graph type.
+	 * @return mixed
+	 */
+	public function og_type( $type ) {
+		return is_404() ? 'website' : $type;
 	}
 
 	/**
@@ -115,6 +128,10 @@ final class Templates {
 		}
 		$t    = $this->strings();
 		$site = (string) get_bloginfo( 'name' );
+
+		if ( is_404() ) { // TASK-048: localised 404 title (Rank Math prints the English default).
+			return '' !== $this->polylang->current_language() ? $this->fill( $t['not_found_title'], [], $site ) : $title;
+		}
 
 		if ( is_singular( 'product' ) ) {
 			$id = (int) get_queried_object_id();

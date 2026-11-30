@@ -197,15 +197,41 @@ final class Cli {
 			$values['attachment_redirect_default'] = $home;
 		}
 		$changed = $this->rank_math->write_general_settings( $values );
-		$titles  = $this->rank_math->write_titles_settings( [ 'noindex_password_protected' => 'on' ] );
-		$sitemap = $this->rank_math->write_sitemap_settings( [ 'include_featured_image' => 'on' ] );
+		// TASK-048: pages = WebPage without Article (default `off`), twitter tags mirror Open Graph.
+		$title_values = [
+			'noindex_password_protected'   => 'on',
+			'pt_page_default_rich_snippet' => 'off',
+			'twitter_use_facebook'         => 'on',
+		];
+		$titles       = $this->rank_math->write_titles_settings( $title_values );
+		$sitemap      = $this->rank_math->write_sitemap_settings( [ 'include_featured_image' => 'on' ] );
 		if ( null === $changed || null === $titles || null === $sitemap ) {
 			\WP_CLI::error( 'Could not write the Rank Math options; set the four settings by hand (docs/system/modules/seo.md).' );
 		}
 		foreach ( [ 'redirections_post_redirect', 'attachment_redirect_urls', 'attachment_redirect_default' ] as $key ) {
 			\WP_CLI::log( sprintf( '%s = %s%s', $key, $this->rank_math->stored_general_setting( $key ), in_array( $key, $changed, true ) ? ' (changed)' : '' ) );
 		}
-		\WP_CLI::log( sprintf( 'titles.noindex_password_protected = %s%s', $this->rank_math->stored_titles_setting( 'noindex_password_protected' ), array() !== $titles ? ' (changed)' : '' ) );
+		if ( null !== $titles ) {
+			foreach ( array_keys( $title_values ) as $key ) {
+				\WP_CLI::log( sprintf( 'titles.%s = %s%s', $key, $this->rank_math->stored_titles_setting( $key ), in_array( $key, $titles, true ) ? ' (changed)' : '' ) );
+			}
+		}
+		// Report (never write) per-page schema overrides: they win over the default above.
+		$overrides = get_posts(
+			[
+				'post_type'        => 'page',
+				'post_status'      => 'any',
+				'posts_per_page'   => 50,
+				'fields'           => 'ids',
+				'no_found_rows'    => true,
+				'lang'             => '',
+				'meta_key'         => 'rank_math_rich_snippet', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- read-only report, CLI.
+				'suppress_filters' => false,
+			]
+		);
+		foreach ( $overrides as $page_id ) {
+			\WP_CLI::log( sprintf( 'page %d has a per-post schema override: %s (not changed)', $page_id, (string) get_post_meta( (int) $page_id, 'rank_math_rich_snippet', true ) ) );
+		}
 		\WP_CLI::log( sprintf( 'sitemap.include_featured_image = %s%s', $this->rank_math->stored_sitemap_setting( 'include_featured_image' ), array() !== $sitemap ? ' (changed)' : '' ) );
 		$total = count( $changed ) + count( $titles ) + count( $sitemap );
 		\WP_CLI::success( 0 === $total ? 'Already applied, nothing changed.' : sprintf( 'Applied %d setting(s).', $total ) );

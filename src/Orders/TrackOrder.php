@@ -10,8 +10,9 @@
  * 1. client-IP bucket `track` (`track_limit` / `track_window`): over = state `throttled`, HTTP 429 + `Retry-After`;
  * 2. format: order = digits (optional `#`, <= 20), e-mail valid <= 100: anything else = `not_found`;
  * 3. Turnstile action `track` (keys set): failure = state `challenge`, never a lookup, reveals nothing about the order;
- * 4. per-order bucket (HMAC of the number, across all IPs, `track_order_limit` / `track_order_window`): over = `throttled`. Counted AFTER Turnstile,
- *    so a client without a token cannot lock another person's order number (Turnstile OFF: documented limitation, as for the checkout e-mail bucket);
+ * 4. per-order buckets, counted AFTER Turnstile (SEC-080, TASK-048): key = HMAC of order number + normalised e-mail (`track_order_limit` / `track_order_window`),
+ *    so wrong guesses with other e-mails cannot use up the real owner's budget; plus a high ceiling per order number alone (`track_order_cap`, same window)
+ *    against distributed guessing. Over = `throttled`. The per-IP bucket stays the brute-force brake (Turnstile OFF: documented limitation);
  * 5. lookup: `wc_get_order()`; a real `shop_order` (not refund / draft / trash) whose billing e-mail equals the input (`hash_equals`, lower case).
  *    Every other outcome is ONE `not_found` (a dummy compare keeps the timing flat). No PII is logged (reasons only).
  *
@@ -163,7 +164,12 @@ final class TrackOrder {
 			return;
 		}
 
-		$bucket = RateLimiter::hit( 'track_order', hash_hmac( 'sha256', $number, wp_salt( 'auth' ) ), Config::get( 'track_order_limit' ), Config::get( 'track_order_window' ) );
+		$cap = RateLimiter::hit( 'track_order_cap', hash_hmac( 'sha256', $number, wp_salt( 'auth' ) ), Config::get( 'track_order_cap' ), Config::get( 'track_order_window' ) );
+		if ( ! $cap['allowed'] ) {
+			$this->throttle( $cap['retry_after'] );
+			return;
+		}
+		$bucket = RateLimiter::hit( 'track_order', hash_hmac( 'sha256', $number . '|' . $email, wp_salt( 'auth' ) ), Config::get( 'track_order_limit' ), Config::get( 'track_order_window' ) );
 		if ( ! $bucket['allowed'] ) {
 			$this->throttle( $bucket['retry_after'] );
 			return;
