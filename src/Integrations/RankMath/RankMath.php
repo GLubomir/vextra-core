@@ -272,6 +272,19 @@ final class RankMath extends AbstractIntegration {
 	}
 
 	/**
+	 * Hook one Open Graph / Twitter tag filter (`rank_math/opengraph/<facebook|twitter>/<tag with : as _>`, scalar in / scalar out).
+	 *
+	 * @param string   $network  `facebook` or `twitter`.
+	 * @param string   $tag      Tag name, e.g. `og_image`, `twitter_image`.
+	 * @param callable $callback Filter callback.
+	 */
+	public function filter_social_tag( string $network, string $tag, callable $callback ): void {
+		if ( $this->is_available() ) {
+			add_filter( 'rank_math/opengraph/' . $network . '/' . $tag, $callback, 20 );
+		}
+	}
+
+	/**
 	 * Hook the final meta description filter (receives the description string before escaping).
 	 *
 	 * @param callable $callback Filter callback.
