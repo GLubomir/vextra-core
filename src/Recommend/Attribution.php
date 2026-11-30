@@ -26,6 +26,8 @@ final class Attribution {
 		'cart_crosssell',
 		'drawer',
 		'category_accessories',
+		'wishlist',
+		'compare',
 	];
 
 	public const PARAM    = 'vx_rec_src';

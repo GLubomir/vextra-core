@@ -15,6 +15,8 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Guard;
 
+use Vextra\Core\Lists\Lists;
+
 final class RobotsTxt {
 
 	/**
@@ -68,6 +70,28 @@ final class RobotsTxt {
 	}
 
 	/**
+	 * `Disallow:` lines of the wishlist / compare pages (TASK-051a), generated from their REAL permalinks (every language), so a slug renamed in
+	 * the admin never leaves a stale rule. The prefix form also covers `?ids=` URLs.
+	 *
+	 * @return string[]
+	 */
+	public static function list_page_rules(): array {
+		$home  = untrailingslashit( (string) wp_parse_url( (string) get_option( 'home' ), PHP_URL_PATH ) );
+		$rules = [];
+		foreach ( Lists::page_ids() as $post_id ) {
+			$link = get_permalink( $post_id );
+			$path = is_string( $link ) ? (string) wp_parse_url( $link, PHP_URL_PATH ) : '';
+			if ( '' !== $home && str_starts_with( $path, $home . '/' ) ) {
+				$path = substr( $path, strlen( $home ) );
+			}
+			if ( '' !== $path && '/' !== $path && ! str_contains( $path, '?' ) ) {
+				$rules[] = 'Disallow: ' . trailingslashit( $path );
+			}
+		}
+		return array_values( array_unique( $rules ) );
+	}
+
+	/**
 	 * Clean, filtered rule lines.
 	 *
 	 * @return string[]
@@ -78,7 +102,7 @@ final class RobotsTxt {
 		 *
 		 * @param string[] $rules Lines such as `Disallow: /cart/`.
 		 */
-		$rules = apply_filters( 'vextra/core/guard/robots_rules', self::RULES );
+		$rules = apply_filters( 'vextra/core/guard/robots_rules', array_merge( self::RULES, self::list_page_rules() ) );
 		$out   = [];
 		foreach ( (array) $rules as $rule ) {
 			$rule = trim( preg_replace( '/[\r\n]+/', ' ', (string) $rule ) ?? '' );

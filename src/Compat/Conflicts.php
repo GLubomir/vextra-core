@@ -39,7 +39,7 @@ final class Conflicts {
 		'seo'       => [ 'wordpress-seo', 'wordpress-seo-premium', 'all-in-one-seo-pack', 'all-in-one-seo-pack-pro', 'wp-seopress', 'wp-seopress-pro', 'autodescription' ],
 		'multilang' => [ 'sitepress-multilingual-cms', 'translatepress-multilingual', 'weglot', 'qtranslate-xt', 'multilingual-press' ],
 		'redirect'  => [ 'redirection', 'safe-redirect-manager', 'simple-301-redirects' ],
-		'wishlist'  => [ 'yith-woocommerce-wishlist', 'yith-woocommerce-wishlist-premium', 'ti-woocommerce-wishlist', 'ti-woocommerce-wishlist-premium' ],
+		'wishlist'  => [ 'yith-woocommerce-wishlist', 'yith-woocommerce-wishlist-premium', 'ti-woocommerce-wishlist', 'ti-woocommerce-wishlist-premium', 'yith-woocommerce-compare', 'yith-woocommerce-compare-premium', 'woocommerce-compare' ], // The last three: compare plugins (TASK-051a; slugs from the task spec, not verified on wordpress.org).
 		'security'  => [ 'wordfence', 'better-wp-security', 'all-in-one-wp-security-and-firewall' ],
 		'login'     => [ 'limit-login-attempts-reloaded', 'loginizer', 'wps-limit-login', 'login-lockdown', 'wp-cerber' ],
 		// Our own choice, `two-factor`, is never a conflict. Slugs verified on wordpress.org (2026-11).
@@ -203,12 +203,13 @@ final class Conflicts {
 			],
 			[
 				'id'       => 'duplicate-wishlist-plugin',
-				'title'    => static fn(): string => __( 'Активний плагін списку бажань (власна функція планується)', 'vextra-core' ),
+				'title'    => static fn(): string => __( 'Активний плагін списку бажань або порівняння поруч із власними списками «Обране» / «Порівняння»', 'vextra-core' ),
 				'module'   => 'none',
 				'detector' => fn() => $this->detect_plugins( self::PLUGINS['wishlist'] ),
 				'action'   => self::ACTION_WARN,
-				'blocking' => false,
-				'fix_hint' => static fn(): string => __( 'Інформаційно: після появи власного списку бажань плагін доведеться вимкнути.', 'vextra-core' ),
+				// Warning by default; blocking only when the detected plugin prints its own buttons on our pages (filter, flipped by the smoke / QA marker scan).
+				'blocking' => (bool) apply_filters( 'vextra/compat/list_plugin_prints_buttons', false ),
+				'fix_hint' => static fn(): string => __( 'Власні списки «Обране» і «Порівняння» (тема + vextra-core) вже працюють. Вимкніть кнопки плагіна на сторінках товарів і каталогу або деактивуйте плагін: дві пари кнопок і два сховища плутають покупця.', 'vextra-core' ),
 				'scope'    => self::SCOPE_PLUGINS,
 			],
 			[
@@ -409,6 +410,16 @@ final class Conflicts {
 				'action'   => self::ACTION_WARN,
 				'blocking' => false,
 				'fix_hint' => static fn(): string => __( 'Залиште в редакторі рядок «Sitemap:» або очистіть редактор (Rank Math → Загальні налаштування → Редактор robots.txt).', 'vextra-core' ),
+				'scope'    => self::SCOPE_SETTINGS,
+			],
+			[
+				'id'       => 'polylang-cookie',
+				'title'    => static fn(): string => __( 'Polylang ставить cookie мови (pll_language): сторінки перестають бути однаковими для всіх і ламають кеш сторінок', 'vextra-core' ),
+				'module'   => 'multilang',
+				'detector' => static fn() => defined( 'PLL_COOKIE' ) && false === PLL_COOKIE ? false : 'PLL_COOKIE',
+				'action'   => self::ACTION_WARN,
+				'blocking' => 'production' === wp_get_environment_type(), // Warning locally, blocking in production.
+				'fix_hint' => static fn(): string => __( 'Додайте у wp-config.php: define( \'PLL_COOKIE\', false );', 'vextra-core' ),
 				'scope'    => self::SCOPE_SETTINGS,
 			],
 		];

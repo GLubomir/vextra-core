@@ -1,9 +1,11 @@
 <?php
 /**
- * Read-only REST route `GET /wp-json/vextra/v1/cards?ids=1,2,3[&lang=ru]` (TASK-044a): server-rendered `product-card` markup of the given
- * products for the "recently viewed" strip (ids live in the visitor's localStorage).
+ * Read-only REST route `GET /wp-json/vextra/v1/cards?ids=1,2,3[&lang=ru][&ctx=wishlist]` (TASK-044a, TASK-051a): server-rendered `product-card`
+ * markup of the given products for the "recently viewed" strip and the wishlist page (ids live in the visitor's localStorage).
  *
- * - `ids`: 1 to 12 positive integers (regex), de-duplicated and sorted ascending; 13 or malformed ids answer a generic 400.
+ * - `ids`: 1 to 24 positive integers (regex), de-duplicated and sorted ascending; 25 or malformed ids answer a generic 400.
+ * - `ctx` (optional enum `wishlist`, anything else = generic 400): the cards print the remove button instead of the heart and are attributed to `wishlist`.
+ * - Response `missing: { gone: [ids], untranslated: [ids] }` (`Lists\Resolver`): ids as sent with no published product in any language / only in another language.
  * - Every id is mapped to the twin of the REQUEST language (`lang`, whitelisted against Polylang, default the current one); a product without
  *   that twin is skipped. Unknown, trashed, draft, password-protected and hidden-visibility products are skipped silently (never leaked) and
  *   `Listable::renderable` drops products that turned unlisted since the last cache rebuild.
@@ -20,17 +22,14 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Product;
 
-use Vextra\Core\Integrations\Polylang\Polylang;
-use Vextra\Core\Plugin;
-use Vextra\Core\Recommend\Pool;
+use Vextra\Core\Lists\Resolver;
 use Vextra\Core\Support\CardMarkup;
-use Vextra\Core\Support\Listable;
 
 final class CardsRest {
 
 	public const NAMESPACE = 'vextra/v1';
 	public const ROUTE     = '/cards';
-	public const MAX_IDS   = 12;
+	public const MAX_IDS   = 24;
 
 	public function register(): void {
 		add_action( 'rest_api_init', [ $this, 'register_route' ] );
@@ -49,7 +48,11 @@ final class CardsRest {
 					'ids'  => [
 						'required'          => true,
 						'type'              => 'string',
-						'validate_callback' => static fn( $value ): bool => is_string( $value ) && 1 === preg_match( '/^[1-9][0-9]{0,9}(,[1-9][0-9]{0,9}){0,11}$/', $value ),
+						'validate_callback' => static fn( $value ): bool => is_string( $value ) && 1 === preg_match( '/^[1-9][0-9]{0,9}(,[1-9][0-9]{0,9}){0,23}$/', $value ),
+					],
+					'ctx'  => [
+						'type'              => 'string',
+						'validate_callback' => static fn( $value ): bool => is_string( $value ) && in_array( $value, [ 'wishlist' ], true ),
 					],
 					'lang' => [
 						'type'              => 'string',
@@ -83,45 +86,29 @@ final class CardsRest {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function handle( \WP_REST_Request $request ) {
-		$pll  = Plugin::instance()->integration( 'polylang' );
-		$lang = Pool::current_language();
-		$ask  = $request->get_param( 'lang' );
-		if ( null !== $ask ) {
-			if ( ! is_string( $ask ) || ! $pll instanceof Polylang || ! $pll->is_ready() || ! in_array( $ask, $pll->languages(), true ) ) {
-				return new \WP_Error( 'vx_cards_bad_request', 'Invalid request.', [ 'status' => 400 ] );
-			}
-			$lang = $ask;
+		$lang = Resolver::language( $request->get_param( 'lang' ) );
+		if ( null === $lang ) {
+			return new \WP_Error( 'vx_cards_bad_request', 'Invalid request.', [ 'status' => 400 ] );
 		}
 
-		$ids = array_values( array_unique( array_map( 'absint', explode( ',', (string) $request->get_param( 'ids' ) ) ) ) );
+		$ids = Resolver::parse_ids( $request->get_param( 'ids' ) );
 		sort( $ids );
 		if ( array() === $ids || count( $ids ) > self::MAX_IDS ) {
 			return new \WP_Error( 'vx_cards_bad_request', 'Invalid request.', [ 'status' => 400 ] );
 		}
 
-		$mapped = [];
-		foreach ( $ids as $id ) {
-			$twin = Pool::twin( $id, $lang );
-			if ( $twin > 0 ) {
-				$mapped[ $twin ] = $twin;
-			}
-		}
-		$mapped = array_values( $mapped );
-		$facts  = Pool::light( $mapped );
-		$keep   = [];
-		foreach ( $mapped as $id ) {
-			$row = $facts[ $id ] ?? [];
-			if ( array() !== $row && 'publish' === $row['status'] && empty( $row['hidden'] ) && empty( $row['protected'] ) ) {
-				$keep[] = $id;
-			}
-		}
-		$keep  = Listable::renderable( $keep );
-		$items = array_map( static fn( int $id ): array => [ 'id' => $id ], $keep );
+		$wishlist = 'wishlist' === $request->get_param( 'ctx' );
+		$resolved = Resolver::resolve( $ids, $lang );
+		$items    = array_map( static fn( int $id ): array => [ 'id' => $id ], $resolved['keep'] );
 
 		$response = new \WP_REST_Response(
 			[
-				'items' => CardMarkup::attach( $items, $lang ),
-				'lang'  => $lang,
+				'items'   => CardMarkup::attach( $items, $lang, $wishlist ? [ 'ctx' => 'wishlist' ] : [] ),
+				'missing' => [
+					'gone'         => $resolved['gone'],
+					'untranslated' => $resolved['untranslated'],
+				],
+				'lang'    => $lang,
 			]
 		);
 		return $response;

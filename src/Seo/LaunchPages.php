@@ -30,6 +30,16 @@ final class LaunchPages {
 	public const TRACK_SLUG = 'track-order';
 
 	/**
+	 * UA slugs of the wishlist / compare shells (TASK-051a): utility pages, always noindex, never in a sitemap.
+	 */
+	public const LIST_SLUGS = [ 'wishlist', 'compare' ];
+
+	/**
+	 * Autoloaded option holding the ids of the four list pages.
+	 */
+	public const LIST_OPTION = 'vx_list_pages';
+
+	/**
 	 * Minimum visible characters.
 	 */
 	public const MIN_CHARS = 400;
@@ -68,6 +78,13 @@ final class LaunchPages {
 	private ?array $track_ids = null;
 
 	/**
+	 * Wishlist / compare page ids (UA + twins).
+	 *
+	 * @var int[]|null
+	 */
+	private ?array $list_ids = null;
+
+	/**
 	 * Shared instance per Polylang adapter (one memo for Robots, Hreflang, Sitemap).
 	 *
 	 * @var LaunchPages|null
@@ -99,7 +116,7 @@ final class LaunchPages {
 	 */
 	public function is_indexable( int $post_id, RankMath $rank_math ): bool {
 		try {
-			if ( $post_id <= 0 || $rank_math->is_post_noindex( $post_id ) || $this->is_track_page( $post_id ) ) {
+			if ( $post_id <= 0 || $rank_math->is_post_noindex( $post_id ) || $this->is_track_page( $post_id ) || $this->is_list_page( $post_id ) ) {
 				return false;
 			}
 			return '' === $this->launch_slug( $post_id ) || $this->inspect( $post_id )['ok'];
@@ -285,6 +302,49 @@ final class LaunchPages {
 	}
 
 	/**
+	 * Page ids of the wishlist + compare shells (UA + twins), by slug + Polylang translations.
+	 *
+	 * @return int[]
+	 */
+	public function list_ids(): array {
+		if ( null !== $this->list_ids ) {
+			return $this->list_ids;
+		}
+		// Autoloaded option (no query on a normal request); dropped by `forget_list_ids()` whenever a page is saved, trashed or deleted.
+		$stored = get_option( self::LIST_OPTION, false );
+		if ( is_array( $stored ) && isset( $stored['ids'] ) && is_array( $stored['ids'] ) ) {
+			$this->list_ids = array_values( array_map( 'intval', $stored['ids'] ) );
+			return $this->list_ids;
+		}
+		$ids = [];
+		foreach ( self::LIST_SLUGS as $slug ) {
+			$base = $this->find( $slug );
+			if ( $base > 0 ) {
+				$ids = array_merge( $ids, [ $base ], array_values( $this->polylang->translations( $base ) ) );
+			}
+		}
+		$this->list_ids = array_values( array_unique( array_map( 'intval', $ids ) ) );
+		update_option( self::LIST_OPTION, [ 'ids' => $this->list_ids ], true );
+		return $this->list_ids;
+	}
+
+	/**
+	 * Drop the stored list page ids (page saved / trashed / deleted, translation changed).
+	 */
+	public static function forget_list_ids(): void {
+		delete_option( self::LIST_OPTION );
+	}
+
+	/**
+	 * Whether a page is the wishlist or compare shell (any language).
+	 *
+	 * @param int $post_id Page id.
+	 */
+	public function is_list_page( int $post_id ): bool {
+		return $post_id > 0 && in_array( $post_id, $this->list_ids(), true );
+	}
+
+	/**
 	 * Translation group of a UA slug: language => page id (empty when the UA page is missing).
 	 *
 	 * @param string $slug UA slug.
@@ -337,7 +397,7 @@ final class LaunchPages {
 					}
 				}
 			}
-			$out = array_merge( $out, $this->track_ids() );
+			$out = array_merge( $out, $this->track_ids(), $this->list_ids() );
 		} catch ( \Throwable $e ) {
 			unset( $e ); // The sitemap keeps Rank Math's own list; the robots guard fails closed.
 		}

@@ -624,7 +624,7 @@ try {
 	WC()->cart->empty_cart();
 	$_POST = [];
 	$_SERVER['REQUEST_METHOD'] = 'GET';
-	$ok( 'drawer' === Attribution::clean( 'drawer' ) && '' === Attribution::clean( 'x' ) && '' === Attribution::clean( null ) && 6 === count( Attribution::SOURCES ), 'whitelist has 6 entries' );
+	$ok( 'drawer' === Attribution::clean( 'drawer' ) && '' === Attribution::clean( 'x' ) && '' === Attribution::clean( null ) && 8 === count( Attribution::SOURCES ), 'whitelist has 8 entries (TASK-051a: wishlist, compare)' );
 	// Store API request body.
 	$request = new WP_REST_Request( 'POST', '/wc/store/v1/cart/add-item' );
 	$request->set_body_params( [ 'id' => $B1, 'extensions' => [ 'vextra' => [ 'rec_src' => 'cart_crosssell' ] ] ] );

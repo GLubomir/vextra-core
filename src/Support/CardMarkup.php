@@ -21,7 +21,7 @@ final class CardMarkup {
 	 *
 	 * @param array<int,array<string,mixed>> $items Items with at least `id`.
 	 * @param string                         $lang  Language slug (the markup is rendered in it).
-	 * @param array<string,string>           $card  Optional card args: `variant` (grid|compact|list), `rec_src` (attribution field of the add-to-cart form).
+	 * @param array<string,string>           $card  Optional card args: `variant` (grid|compact|list), `rec_src` (attribution field of the add-to-cart form), `ctx` (`wishlist`: remove button instead of the heart).
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function attach( array $items, string $lang, array $card = [] ): array {
@@ -46,6 +46,7 @@ final class CardMarkup {
 					'product'    => $item['id'],
 					'variant'    => $variant,
 					'rec_src'    => isset( $card['rec_src'] ) && is_string( $card['rec_src'] ) ? $card['rec_src'] : '',
+					'ctx'        => isset( $card['ctx'] ) && 'wishlist' === $card['ctx'] ? 'wishlist' : '',
 					'heading'    => 'h3',
 					'image_size' => 'vx-product-card',
 					'lazy'       => true,
@@ -68,7 +69,7 @@ final class CardMarkup {
 	 *
 	 * @param string $lang Language slug.
 	 */
-	private static function switch_locale( string $lang ): bool {
+	public static function switch_locale( string $lang ): bool {
 		$pll = Plugin::instance()->integration( 'polylang' );
 		if ( '' === $lang || ! $pll instanceof Polylang ) {
 			return false;
