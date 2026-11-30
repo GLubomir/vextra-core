@@ -266,6 +266,68 @@ foreach ( Plugin::instance()->conflicts()->evaluate() as $row ) {
 remove_filter( 'vextra/core/compat/active_plugins', $fake );
 $ok( $active, 'a compare plugin triggers duplicate-wishlist-plugin (warn)' );
 
+// ---------------------------------------------------------------------------------------------------------------- SEC-084 Store API stock errors
+WP_CLI::line( 'SEC-084 Store API stock messages' );
+$stocked = new WC_Product_Simple();
+$stocked->set_name( 't051a-stock' );
+$stocked->set_status( 'publish' );
+$stocked->set_regular_price( '10' );
+$stocked->set_manage_stock( true );
+$stocked->set_stock_quantity( 50 );
+$sid = (int) $stocked->save();
+if ( $sid > 1 ) {
+	$created[] = $sid;
+	if ( $pll instanceof Polylang ) {
+		$pll->set_post_language( $sid, $pll->default_language() );
+	}
+}
+wc_load_cart();
+WC()->cart->empty_cart();
+$store = static function ( string $method, string $route, array $params ): WP_REST_Response {
+	$request = new WP_REST_Request( $method, $route );
+	$request->set_header( 'Nonce', wp_create_nonce( 'wc_store_api' ) );
+	$request->set_header( 'Content-Type', 'application/json' );
+	$request->set_body_params( $params );
+	foreach ( $params as $key => $value ) {
+		$request->set_param( $key, $value );
+	}
+	return rest_do_request( $request );
+};
+$msg = static fn( WP_REST_Response $r ): string => (string) ( $r->get_data()['message'] ?? '' );
+$r   = $store( 'POST', '/wc/store/v1/cart/add-item', [ 'id' => $sid, 'quantity' => 99 ] );
+$ok( $r->get_status() >= 400 && '' !== $msg( $r ) && ! str_contains( $msg( $r ), '50' ), 'add-item over stock (stock 50 > threshold): generic message, no number', $msg( $r ) );
+$r = $store( 'POST', '/wc/store/v1/cart/add-item', [ 'id' => $sid, 'quantity' => 2 ] );
+$ok( $r->get_status() < 300, 'add-item within stock succeeds', (string) $r->get_status() );
+$key = (string) array_key_first( WC()->cart->get_cart() );
+$r   = $store( 'POST', '/wc/store/v1/cart/update-item', [ 'key' => $key, 'quantity' => 99 ] );
+$ok( $r->get_status() >= 400 && ! str_contains( $msg( $r ), '50' ), 'update-item over stock: no exact stock', $msg( $r ) );
+$r = $store(
+	'POST',
+	'/wc/store/v1/batch',
+	[
+		'requests' => [
+			[
+				'path'    => '/wc/store/v1/cart/add-item',
+				'method'  => 'POST',
+				'headers' => [ 'Nonce' => wp_create_nonce( 'wc_store_api' ) ],
+				'body'    => [
+					'id'       => $sid,
+					'quantity' => 99,
+				],
+			],
+		],
+	]
+);
+$ok( ! str_contains( (string) wp_json_encode( $r->get_data() ), '50 remaining' ) && ! str_contains( (string) wp_json_encode( $r->get_data() ), '(50' ), 'batch add-item (add-all from the wishlist): no exact stock', substr( (string) wp_json_encode( $r->get_data() ), 0, 160 ) );
+// At or below the threshold the number stays.
+$low = wc_get_product( $sid );
+$low->set_stock_quantity( 2 );
+$low->save();
+WC()->cart->empty_cart();
+$r = $store( 'POST', '/wc/store/v1/cart/add-item', [ 'id' => $sid, 'quantity' => 9 ] );
+$ok( $r->get_status() >= 400 && str_contains( $msg( $r ), '2' ), 'add-item over a LOW stock (2): the number stays', $msg( $r ) );
+WC()->cart->empty_cart();
+
 // ---------------------------------------------------------------------------------------------------------------- cleanup
 remove_filter( 'vextra/cache/allow_cli', '__return_true' );
 foreach ( $created as $pid ) {

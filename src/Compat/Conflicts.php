@@ -412,6 +412,16 @@ final class Conflicts {
 				'fix_hint' => static fn(): string => __( 'Залиште в редакторі рядок «Sitemap:» або очистіть редактор (Rank Math → Загальні налаштування → Редактор robots.txt).', 'vextra-core' ),
 				'scope'    => self::SCOPE_SETTINGS,
 			],
+			[
+				'id'       => 'polylang-cookie',
+				'title'    => static fn(): string => __( 'Polylang ставить cookie мови (pll_language): сторінки перестають бути однаковими для всіх і ламають кеш сторінок', 'vextra-core' ),
+				'module'   => 'multilang',
+				'detector' => static fn() => defined( 'PLL_COOKIE' ) && false === PLL_COOKIE ? false : 'PLL_COOKIE',
+				'action'   => self::ACTION_WARN,
+				'blocking' => 'production' === wp_get_environment_type(), // Warning locally, blocking in production.
+				'fix_hint' => static fn(): string => __( 'Додайте у wp-config.php: define( \'PLL_COOKIE\', false );', 'vextra-core' ),
+				'scope'    => self::SCOPE_SETTINGS,
+			],
 		];
 
 		/**
