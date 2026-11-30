@@ -347,11 +347,18 @@ final class Polylang extends AbstractIntegration {
 	}
 
 	/**
-	 * Translation of a registered string in the current language (the source string when Polylang is not ready).
+	 * Translation of a registered string in the current language, or in `$lang` when given (the source string when Polylang is not ready).
 	 *
 	 * @param string $value Source string.
+	 * @param string $lang  Language slug ('' = the current language).
 	 */
-	public function translate_string( string $value ): string {
-		return $this->is_ready() && function_exists( 'pll__' ) ? (string) pll__( $value ) : $value;
+	public function translate_string( string $value, string $lang = '' ): string {
+		if ( ! $this->is_ready() ) {
+			return $value;
+		}
+		if ( '' !== $lang && function_exists( 'pll_translate_string' ) ) {
+			return (string) pll_translate_string( $value, $lang );
+		}
+		return function_exists( 'pll__' ) ? (string) pll__( $value ) : $value;
 	}
 }

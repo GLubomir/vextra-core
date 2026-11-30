@@ -89,8 +89,9 @@ final class AttributeTranslation {
 	 * no request language).
 	 *
 	 * @param string $label Source label.
+	 * @param string $lang  Language slug ('' = the current language; a REST answer for another language passes it).
 	 */
-	public static function label( string $label ): string {
-		return null === self::$pll || '' === $label ? $label : self::$pll->translate_string( $label );
+	public static function label( string $label, string $lang = '' ): string {
+		return null === self::$pll || '' === $label ? $label : self::$pll->translate_string( $label, $lang );
 	}
 }

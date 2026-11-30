@@ -1,6 +1,8 @@
 <?php
 /**
  * Read-only REST route of the Recommend module (TASK-038): `GET /wp-json/vextra/v1/recommend?context=post_add|cart&product_id=<int>`.
+ * `context=wishlist&ids=a,b,c` (TASK-051a): the wishlist page block; the first 3 ids (mapped to the request language) are the seeds, every sent id is excluded,
+ * 4 cards attributed to `wishlist`, `Cache-Control: public, max-age=60` (no server cart is read: the ids come from the visitor's browser).
  *
  * Optional `variant=compact` (TASK-045a): the compact card with `rec_src=drawer` in its add-to-cart form; `cart` on an empty cart answers `items: []` without calling the engine.
  * Response `{ items: [ { id, src, html } ], lang }`: product ids, whitelisted source names and the server-rendered `product-card`
@@ -24,6 +26,7 @@ namespace Vextra\Core\Recommend;
 
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\WooCommerce\WooCommerce;
+use Vextra\Core\Lists\Resolver;
 use Vextra\Core\Plugin;
 use Vextra\Core\Support\CardMarkup;
 
@@ -49,7 +52,11 @@ final class Rest {
 					'context'    => [
 						'required'          => true,
 						'type'              => 'string',
-						'validate_callback' => static fn( $value ): bool => is_string( $value ) && in_array( $value, [ 'post_add', 'cart' ], true ),
+						'validate_callback' => static fn( $value ): bool => is_string( $value ) && in_array( $value, [ 'post_add', 'cart', 'wishlist' ], true ),
+					],
+					'ids'        => [
+						'type'              => 'string',
+						'validate_callback' => static fn( $value ): bool => is_string( $value ) && 1 === preg_match( '/^[1-9][0-9]{0,9}(,[1-9][0-9]{0,9}){0,23}$/', $value ),
 					],
 					'product_id' => [
 						'type'              => 'string',
@@ -97,6 +104,10 @@ final class Rest {
 		$context = (string) $request->get_param( 'context' );
 		$lang    = '';
 		$args    = [];
+
+		if ( 'wishlist' === $context ) {
+			return $this->handle_wishlist( $request );
+		}
 
 		$asked = $request->get_param( 'lang' );
 		if ( null !== $asked ) {
@@ -152,6 +163,48 @@ final class Rest {
 			]
 		);
 		$response->header( 'Cache-Control', 'post_add' === $context ? 'public, max-age=300' : 'no-store' );
+		return $response;
+	}
+
+	/**
+	 * `context=wishlist`: complements of the first 3 wishlist products (the `cart` build path fed with the seeds), never a wishlist product itself.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	private function handle_wishlist( \WP_REST_Request $request ) {
+		$lang = Resolver::language( $request->get_param( 'lang' ) );
+		$sent = Resolver::parse_ids( $request->get_param( 'ids' ) );
+		if ( null === $lang || array() === $sent || count( $sent ) > 24 ) {
+			return new \WP_Error( 'vx_rec_bad_request', 'Invalid request.', [ 'status' => 400 ] );
+		}
+		$mapped = Resolver::resolve( $sent, $lang )['keep']; // Published, listable products of the request language, in the sent order.
+		$items  = [];
+		if ( array() !== $mapped ) {
+			$items = Engine::recommend(
+				'cart',
+				[
+					'cart_ids' => array_slice( $mapped, 0, 3 ),
+					'exclude'  => $mapped,
+					'lang'     => $lang,
+					'limit'    => 4,
+				]
+			);
+		}
+		$response = new \WP_REST_Response(
+			[
+				'items' => CardMarkup::attach(
+					$items,
+					$lang,
+					[
+						'variant' => 'grid',
+						'rec_src' => 'wishlist',
+					]
+				),
+				'lang'  => $lang,
+			]
+		);
+		$response->header( 'Cache-Control', 'public, max-age=60' );
 		return $response;
 	}
 
