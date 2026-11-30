@@ -108,7 +108,7 @@ final class Lookup {
 			$where .= $wpdb->prepare( ' AND ROUND( ' . $alias . '.average_rating ) IN ( ' . $this->placeholders_d( $rating ) . ' ) ', $rating ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 		}
 		if ( ! empty( $state['on_sale'] ) ) {
-			$where .= ' AND ' . $alias . '.onsale = 1 ';
+			$where .= ' AND ' . self::onsale_sql( $alias ) . ' ';
 		}
 
 		$needs_discount = $discount > 0 || 'discount' === $order;
@@ -155,6 +155,17 @@ final class Lookup {
 	}
 
 	/**
+	 * SQL predicate "on sale" over the lookup alias (TASK-048): Woo's flag of the row, OR (variable parent) any published variation with its flag set.
+	 * The parent row carries 0 when the sale sits on the variations only.
+	 *
+	 * @param string $alias Lookup table alias (constant, never user input).
+	 */
+	private static function onsale_sql( string $alias ): string {
+		global $wpdb;
+		return '( ' . $alias . '.onsale = 1 OR EXISTS ( SELECT 1 FROM ' . $wpdb->posts . ' vv INNER JOIN ' . self::table() . ' vl ON vl.product_id = vv.ID WHERE vv.post_parent = ' . $alias . ".product_id AND vv.post_type = 'product_variation' AND vv.post_status = 'publish' AND vl.onsale = 1 ) )";
+	}
+
+	/**
 	 * Facts of every visible published product of a category subtree: id => [ min, max, stock, rating, onsale, disc ].
 	 * Returns null when the scope is above MAX_SCOPE or the table is missing.
 	 *
@@ -172,7 +183,7 @@ final class Lookup {
 			return null;
 		}
 
-		$sql  = 'SELECT p.ID AS id, l.min_price, l.max_price, l.stock_status, l.average_rating, l.onsale, m.meta_value AS disc
+		$sql  = 'SELECT p.ID AS id, l.min_price, l.max_price, l.stock_status, l.average_rating, ' . self::onsale_sql( 'l' ) . ' AS onsale, m.meta_value AS disc
 			FROM ' . $wpdb->posts . ' p
 			INNER JOIN ' . self::table() . ' l ON l.product_id = p.ID
 			LEFT JOIN ' . $wpdb->postmeta . ' m ON m.post_id = p.ID AND m.meta_key = %s
@@ -211,7 +222,7 @@ final class Lookup {
 			return null;
 		}
 
-		$sql  = 'SELECT p.ID AS id, l.min_price, l.max_price, l.stock_status, l.average_rating, l.onsale, m.meta_value AS disc
+		$sql  = 'SELECT p.ID AS id, l.min_price, l.max_price, l.stock_status, l.average_rating, ' . self::onsale_sql( 'l' ) . ' AS onsale, m.meta_value AS disc
 			FROM ' . $wpdb->posts . ' p
 			INNER JOIN ' . self::table() . ' l ON l.product_id = p.ID
 			LEFT JOIN ' . $wpdb->postmeta . ' m ON m.post_id = p.ID AND m.meta_key = %s

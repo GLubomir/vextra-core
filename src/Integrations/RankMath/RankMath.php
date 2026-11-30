@@ -34,7 +34,7 @@ final class RankMath extends AbstractIntegration {
 	 * Rank Math titles options option name and its writable keys (`apply-config`: password-protected pages / products are `noindex`; `brand apply`: default social image URL + attachment id).
 	 */
 	public const TITLES_OPTION   = 'rank-math-options-titles';
-	public const WRITABLE_TITLES = [ 'noindex_password_protected', 'open_graph_image', 'open_graph_image_id' ];
+	public const WRITABLE_TITLES = [ 'noindex_password_protected', 'open_graph_image', 'open_graph_image_id', 'pt_page_default_rich_snippet' ];
 
 	public function id(): string {
 		return 'rankmath';
@@ -261,6 +261,30 @@ final class RankMath extends AbstractIntegration {
 	}
 
 	/**
+	 * Hook the Open Graph type filter (`rank_math/opengraph/type`, string in / string out).
+	 *
+	 * @param callable $callback Filter callback.
+	 */
+	public function filter_og_type( callable $callback ): void {
+		if ( $this->is_available() ) {
+			add_filter( 'rank_math/opengraph/type', $callback, 20 );
+		}
+	}
+
+	/**
+	 * Hook one Open Graph / Twitter tag filter (`rank_math/opengraph/<facebook|twitter>/<tag with : as _>`, scalar in / scalar out).
+	 *
+	 * @param string   $network  `facebook` or `twitter`.
+	 * @param string   $tag      Tag name, e.g. `og_image`, `twitter_image`.
+	 * @param callable $callback Filter callback.
+	 */
+	public function filter_social_tag( string $network, string $tag, callable $callback ): void {
+		if ( $this->is_available() ) {
+			add_filter( 'rank_math/opengraph/' . $network . '/' . $tag, $callback, 20 );
+		}
+	}
+
+	/**
 	 * Hook the final meta description filter (receives the description string before escaping).
 	 *
 	 * @param callable $callback Filter callback.
@@ -314,6 +338,18 @@ final class RankMath extends AbstractIntegration {
 	public function filter_json_ld( callable $callback ): void {
 		if ( $this->is_available() ) {
 			add_filter( 'rank_math/json_ld', $callback, 100, 2 );
+		}
+	}
+
+	/**
+	 * Hook `rank_math/schema/add_global_entities` `( bool $add, JsonLD $jsonld )`: whether WebPage / WebSite / Organization are added to a page
+	 * that has no default schema type (the page default `off` would otherwise drop the whole graph).
+	 *
+	 * @param callable $callback Filter callback.
+	 */
+	public function filter_add_global_entities( callable $callback ): void {
+		if ( $this->is_available() ) {
+			add_filter( 'rank_math/schema/add_global_entities', $callback, 20, 2 );
 		}
 	}
 

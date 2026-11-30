@@ -34,7 +34,7 @@ final class EmailHeader {
 	}
 
 	/**
-	 * Add `width="300"` to the header image (only our logo, only when it has no width yet).
+	 * Add `width="300"` and `height` (from the file ratio, TASK-048) to the header image (only our logo, only when it has no width yet).
 	 *
 	 * @param mixed $html Final e-mail HTML.
 	 * @return mixed
@@ -45,8 +45,36 @@ final class EmailHeader {
 			return $html;
 		}
 		$pattern = '#<img(?![^>]*\swidth=)([^>]*\ssrc="' . preg_quote( esc_url( $src ), '#' ) . '")#';
-		$out     = preg_replace( $pattern, '<img width="' . self::WIDTH . '"$1', $html, 1 );
+		$height  = $this->display_height();
+		$attrs   = '<img width="' . self::WIDTH . '"' . ( $height > 0 && ! preg_match( '#<img[^>]*\sheight=[^>]*\ssrc="' . preg_quote( esc_url( $src ), '#' ) . '"#', $html ) ? ' height="' . $height . '"' : '' );
+		$out     = preg_replace( $pattern, $attrs . '$1', $html, 1 );
 		return is_string( $out ) ? $out : $html;
+	}
+
+	/**
+	 * Displayed height at WIDTH, from the real file ratio (cached per request): 600 x 168 -> 84. 0 when unknown.
+	 */
+	private function display_height(): int {
+		static $memo = null;
+		if ( null !== $memo ) {
+			return $memo;
+		}
+		$memo   = 0;
+		$record = get_option( Media::OPTION, [] );
+		$id     = is_array( $record ) ? absint( $record['email-logo'] ?? 0 ) : 0;
+		$meta   = $id > 0 ? wp_get_attachment_metadata( $id ) : false;
+		$w      = is_array( $meta ) ? (int) ( $meta['width'] ?? 0 ) : 0;
+		$h      = is_array( $meta ) ? (int) ( $meta['height'] ?? 0 ) : 0;
+		if ( $w <= 0 || $h <= 0 ) {
+			$file = $id > 0 ? get_attached_file( $id ) : false;
+			$size = is_string( $file ) && is_readable( $file ) ? wp_getimagesize( $file ) : false;
+			$w    = is_array( $size ) ? (int) $size[0] : 0;
+			$h    = is_array( $size ) ? (int) $size[1] : 0;
+		}
+		if ( $w > 0 && $h > 0 ) {
+			$memo = (int) round( self::WIDTH * $h / $w );
+		}
+		return $memo;
 	}
 
 	/**

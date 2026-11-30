@@ -28,9 +28,57 @@ final class Schema {
 
 	public function register(): void {
 		$this->rank_math->filter_product_entity( [ $this, 'product' ] );
+		$this->rank_math->filter_social_tag( 'facebook', 'og_image', [ $this, 'remember_og_image' ] );
+		$this->rank_math->filter_social_tag( 'twitter', 'twitter_image', [ $this, 'mirror_twitter_image' ] );
+		$this->rank_math->filter_add_global_entities( [ $this, 'page_global_entities' ] );
 		$this->rank_math->filter_json_ld( [ $this, 'home_graph' ] );
 		$this->rank_math->filter_json_ld( [ $this, 'sale_graph' ] );
 		$this->rank_math->filter_json_ld( [ $this, 'product_ratings' ] );
+	}
+
+	/**
+	 * Open Graph image printed for this request (Rank Math prints og:* before twitter:*).
+	 *
+	 * @var string
+	 */
+	private string $og_image = '';
+
+	/**
+	 * Remember the og:image.
+	 *
+	 * @param mixed $url Image URL.
+	 * @return mixed
+	 */
+	public function remember_og_image( $url ) {
+		if ( is_string( $url ) && '' !== $url && '' === $this->og_image ) {
+			$this->og_image = $url;
+		}
+		return $url;
+	}
+
+	/**
+	 * Mirror og:image into twitter:image when twitter:image is only the site default (categories with a thumbnail, etc.). Own twitter images are kept.
+	 *
+	 * @param mixed $url Twitter image URL.
+	 * @return mixed
+	 */
+	public function mirror_twitter_image( $url ) {
+		if ( ! is_string( $url ) || '' === $this->og_image || $url === $this->og_image ) {
+			return $url;
+		}
+		$default_id = (int) $this->rank_math->stored_titles_setting( 'open_graph_image_id' );
+		$default    = $default_id > 0 ? (string) wp_get_attachment_url( $default_id ) : (string) $this->rank_math->stored_titles_setting( 'open_graph_image' );
+		return '' !== $default && $url === $default ? $this->og_image : $url;
+	}
+
+	/**
+	 * Pages (TASK-048): the page default schema is `off` (no Article, no Person author), but WebPage, WebSite and Organization stay in the graph.
+	 *
+	 * @param mixed $add Rank Math decision.
+	 * @return mixed
+	 */
+	public function page_global_entities( $add ) {
+		return is_singular( 'page' ) && ! post_password_required() ? true : $add;
 	}
 
 	/**

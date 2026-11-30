@@ -1008,6 +1008,8 @@ $had = get_option( 'vx_pdp_info', null );
 delete_option( 'vx_pdp_info' );
 $fs = vx_free_shipping( 'uk' );
 $ok( false === $fs['enabled'] && 0 === $fs['threshold'], 'free shipping: no option -> disabled' );
+// TASK-048: the code-level switch (filter `vextra/free_shipping/enabled`) is OFF by default; the checks below run with it forced ON.
+$ok( false === \Vextra\Core\Product\InfoRows::free_shipping_enabled(), 'free shipping: switch OFF by default (TASK-048)' );
 update_option(
 	'vx_pdp_info',
 	[
@@ -1022,9 +1024,13 @@ update_option(
 	]
 );
 $fs = vx_free_shipping( 'uk' );
+$ok( false === $fs['enabled'] && 0 === $fs['threshold'] && '' === $fs['text'], 'free shipping: stored 1500 + switch OFF -> disabled (dormant, option kept)', wp_json_encode( $fs ) );
+add_filter( 'vextra/free_shipping/enabled', '__return_true' );
+$fs = vx_free_shipping( 'uk' );
 $ok( true === $fs['enabled'] && 1500 === $fs['threshold'] && 1500 * ( 10 ** wc_get_price_decimals() ) === $fs['threshold_minor'], 'free shipping: 1500 -> enabled, minor unit follows the store decimals', wp_json_encode( $fs ) );
 $ok( str_starts_with( $fs['text'], 'Безкоштовна доставка від ' ) && str_contains( $fs['text'], '1' ), 'free shipping UA text', $fs['text'] );
 $ok( str_starts_with( vx_free_shipping( 'ru' )['text'], 'Бесплатная доставка от ' ), 'free shipping RU text' );
+remove_filter( 'vextra/free_shipping/enabled', '__return_true' );
 if ( null === $had ) {
 	delete_option( 'vx_pdp_info' );
 } else {
