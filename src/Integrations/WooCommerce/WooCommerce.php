@@ -69,6 +69,18 @@ final class WooCommerce extends AbstractIntegration {
 	}
 
 	/**
+	 * Filter `woocommerce_disable_password_change_notification` (Woo 11.3 `WC_Shortcode_My_Account::reset_password()`: true = no admin "password
+	 * changed" mail; the filter has no argument, the caller tracks the user). Fallback: nothing registered (Woo default = mail sent).
+	 *
+	 * @param callable $callback Receives the bool, returns it.
+	 */
+	public function on_disable_password_change_notification( callable $callback ): void {
+		if ( $this->is_available() ) {
+			add_filter( 'woocommerce_disable_password_change_notification', $callback, 20 );
+		}
+	}
+
+	/**
 	 * Filter the Woo block type class list (runs when Woo registers its blocks, on `init`).
 	 *
 	 * @param callable $callback Receives and returns the list of block type class names (e.g. `ProductCollection`).

@@ -9,7 +9,8 @@
  * Edit-account (Woo form, `template_redirect` 9, before Woo's handler at 10): changing the e-mail requires the correct current password and
  * counts a per-user bucket; otherwise the posted address is replaced by the current one (Woo then never runs its "already registered" check)
  * and one error is shown. A saved password change destroys every other session (`wp_destroy_other_sessions()`; core keeps the current
- * token) and queues the "password changed" notice; a saved e-mail change queues the notice to the OLD address. Core's own synchronous
+ * token) and queues the "password changed" notice (owner decision, round 2: the ADMIN "password changed" mail of a password reset is sent only for
+ * staff accounts, never for customers: core `after_password_reset` path and Woo's `woocommerce_disable_password_change_notification`); a saved e-mail change queues the notice to the OLD address. Core's own synchronous
  * change mails are off for this path only (`send_password_change_email`, `send_email_change_email`). The display name may not be the login.
  *
  * @package Vextra\Core
@@ -20,6 +21,8 @@ declare(strict_types=1);
 namespace Vextra\Core\Account;
 
 use Vextra\Core\Guard\RateLimiter;
+use Vextra\Core\Integrations\WooCommerce\WooCommerce;
+use Vextra\Core\Plugin;
 use Vextra\Core\Guard\Request;
 use Vextra\Core\Security\Store;
 
@@ -99,6 +102,20 @@ final class Passwords {
 	 */
 	private static bool $new_password = false;
 
+	/**
+	 * User whose password is being reset in this request (`password_reset`, fired first by core and Woo).
+	 *
+	 * @var \WP_User|null
+	 */
+	private static ?\WP_User $resetting = null;
+
+	/**
+	 * Priority of core's admin-mail callback removed for the current reset (null = none).
+	 *
+	 * @var int|null
+	 */
+	private static ?int $removed = null;
+
 	public function register(): void {
 		add_action( 'validate_password_reset', [ $this, 'check_reset' ], 10, 2 );
 		add_action( 'woocommerce_save_account_details_errors', [ $this, 'check_account' ], 10, 2 );
@@ -108,6 +125,20 @@ final class Passwords {
 		add_filter( 'send_password_change_email', [ $this, 'core_mail' ], 99 );
 		add_filter( 'send_email_change_email', [ $this, 'core_mail' ], 99 );
 		add_action( 'wp_enqueue_scripts', [ $this, 'dequeue_meter' ], 100 );
+		$this->register_admin_notice();
+	}
+
+	/**
+	 * Admin "password changed" mail only for staff (also callable on its own, e.g. by the dev check under WP-CLI).
+	 */
+	public function register_admin_notice(): void {
+		add_action( 'password_reset', [ $this, 'remember_reset' ], 1, 1 );
+		add_action( 'after_password_reset', [ $this, 'core_admin_notice' ], 1, 1 );
+		add_action( 'after_password_reset', [ $this, 'restore_core_notice' ], 999, 0 );
+		$woo = Plugin::instance()->integration( 'woocommerce' );
+		if ( $woo instanceof WooCommerce ) {
+			$woo->on_disable_password_change_notification( [ $this, 'woo_admin_notice' ] );
+		}
 	}
 
 	/**
@@ -295,6 +326,48 @@ final class Passwords {
 	 */
 	public function core_mail( $send ) {
 		return self::$woo_save ? false : $send;
+	}
+
+	/**
+	 * `password_reset` priority 1 (core `reset_password()` and Woo `WC_Shortcode_My_Account::reset_password()` fire it before anything else).
+	 *
+	 * @param mixed $user User.
+	 */
+	public function remember_reset( $user = null ): void {
+		self::$resetting = $user instanceof \WP_User ? $user : null;
+	}
+
+	/**
+	 * `after_password_reset` priority 1 (core path, wp-login.php `rp`): drop core's admin mail (priority 10) for a customer.
+	 *
+	 * @param mixed $user User.
+	 */
+	public function core_admin_notice( $user = null ): void {
+		$priority = has_action( 'after_password_reset', 'wp_password_change_notification' );
+		if ( $user instanceof \WP_User && ! self::is_staff( $user ) && false !== $priority ) {
+			remove_action( 'after_password_reset', 'wp_password_change_notification', (int) $priority );
+			self::$removed = (int) $priority;
+		}
+	}
+
+	/**
+	 * `after_password_reset` priority 999: put core's callback back for the next reset of this process (only what core_admin_notice() removed).
+	 */
+	public function restore_core_notice(): void {
+		if ( null !== self::$removed ) {
+			add_action( 'after_password_reset', 'wp_password_change_notification', self::$removed );
+			self::$removed = null;
+		}
+	}
+
+	/**
+	 * `woocommerce_disable_password_change_notification`: true (= no admin mail) when the account being reset is not staff.
+	 *
+	 * @param mixed $disabled Woo default (false).
+	 * @return mixed
+	 */
+	public function woo_admin_notice( $disabled ) {
+		return null !== self::$resetting && ! self::is_staff( self::$resetting ) ? true : $disabled;
 	}
 
 	/**

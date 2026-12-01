@@ -56,8 +56,12 @@ add_filter(
 				$tokens[] = $found_token;
 			}
 		}
+		$to = is_array( $atts['to'] ?? '' ) ? implode( ',', $atts['to'] ) : (string) ( $atts['to'] ?? '' );
+		if ( 0 !== stripos( $to, 't052-' ) && 0 !== strcasecmp( $to, (string) get_option( 'admin_email' ) ) ) {
+			$GLOBALS['t052_foreign_mail'] = ( $GLOBALS['t052_foreign_mail'] ?? 0 ) + 1; // Captured (never sent), reported as FAIL at the end.
+		}
 		$mails[] = [
-			'to'      => is_array( $atts['to'] ?? '' ) ? implode( ',', $atts['to'] ) : (string) ( $atts['to'] ?? '' ),
+			'to'      => $to,
 			'subject' => (string) ( $atts['subject'] ?? '' ),
 			'message' => (string) ( $atts['message'] ?? '' ),
 		];
@@ -69,7 +73,41 @@ add_filter(
 $mails_to = static function ( string $to ) use ( &$mails ): array {
 	return array_values( array_filter( $mails, static fn( array $m ): bool => false !== stripos( $m['to'], $to ) ) );
 };
-$run_jobs = static function (): int {
+// SAFETY (incident 2026-11-25 + round 2): every mail, reset, job and delete of this script targets ONLY a test account / address. A target with
+// id <= 1, the `manage_options` capability, or an e-mail / login that is not `t052-*` (claimed accounts: e-mail `t052-*`, login `customer-*`)
+// aborts the whole run BEFORE anything is sent, reset or deleted.
+$guard = static function ( $who, string $why ): void {
+	$user  = $who instanceof WP_User ? $who : ( is_int( $who ) ? get_userdata( $who ) : ( is_string( $who ) && is_email( $who ) ? get_user_by( 'email', $who ) : get_user_by( 'login', (string) $who ) ) );
+	$email = $user instanceof WP_User ? (string) $user->user_email : (string) $who;
+	$login = $user instanceof WP_User ? (string) $user->user_login : '';
+	$bad   = 0 !== stripos( $email, 't052-' );
+	if ( $user instanceof WP_User ) {
+		$bad = $bad || (int) $user->ID <= 1 || user_can( $user, 'manage_options' ) || ( 0 !== strpos( $login, 't052-' ) && 0 !== strpos( $login, 'customer-' ) );
+	} elseif ( is_int( $who ) ) {
+		$bad = $bad || $who <= 1;
+	}
+	if ( $bad ) {
+		WP_CLI::error( 'SAFETY: refusing to ' . $why . ' for a non-test target (' . ( is_int( $who ) ? 'id ' . $who : 'address/login not t052-' ) . ').' );
+	}
+};
+// Jobs are inspected before they run: user-id jobs must target a test account, a claim job must carry a `t052-*` address (sealed payload read, not taken).
+$check_job = static function ( int $action_id ) use ( $guard ): void {
+	$action = ActionScheduler::store()->fetch_action( $action_id );
+	$hook   = (string) $action->get_hook();
+	$args   = (array) $action->get_args();
+	if ( in_array( $hook, [ 'vextra/account/send_welcome', 'vextra/account/send_notice', 'vextra/account/link_orders', 'vextra/security/send_reset_mail', 'vextra/security/send_reset_mail_woo' ], true ) ) {
+		$guard( (int) ( $args[0] ?? 0 ), 'run ' . $hook );
+	} elseif ( 'vextra/account/send_claim' === $hook ) {
+		$row  = get_option( 'vx_acct_q_' . (string) ( $args[0] ?? '' ) );
+		$data = is_array( $row ) ? Tokens::open_server( $row['box'] ?? '' ) : null;
+		if ( null !== $data ) { // No payload row = the job sends nothing (another runner took it; keep WP-Cron off while this script runs).
+			$guard( (string) ( $data['email'] ?? '' ), 'run ' . $hook );
+		}
+	} elseif ( 'vextra/account/purge' !== $hook ) {
+		WP_CLI::error( 'SAFETY: unexpected job ' . $hook );
+	}
+};
+$run_jobs = static function () use ( $check_job ): int {
 	$ran = 0;
 	for ( $round = 0; $round < 5; $round++ ) {
 		$ids = as_get_scheduled_actions(
@@ -84,6 +122,7 @@ $run_jobs = static function (): int {
 			break;
 		}
 		foreach ( $ids as $id ) {
+			$check_job( (int) $id );
 			ActionScheduler::runner()->process_action( (int) $id, 't052' );
 			++$ran;
 		}
@@ -160,7 +199,8 @@ $norm  = static fn( string $html ): string => md5( (string) preg_replace( [ '/[a
 $users    = [];
 $orders   = [];
 $products = [];
-$mk_user  = static function ( string $email, string $pass ) use ( &$users ): int {
+$mk_user  = static function ( string $email, string $pass ) use ( &$users, $guard ): int {
+	$guard( $email, 'create a user' );
 	$id = wc_create_new_customer( $email, 't052-' . substr( md5( $email ), 0, 8 ), $pass );
 	if ( ! is_wp_error( $id ) && (int) $id > 1 && 0 === strpos( $email, 't052-' ) ) {
 		$users[] = (int) $id;
@@ -168,7 +208,11 @@ $mk_user  = static function ( string $email, string $pass ) use ( &$users ): int
 	}
 	return 0;
 };
-$mk_order = static function ( string $email, int $customer = 0, string $status = 'processing' ) use ( &$orders ): ?WC_Order {
+$mk_order = static function ( string $email, int $customer = 0, string $status = 'processing' ) use ( &$orders, $guard ): ?WC_Order {
+	$guard( $email, 'create an order (its mails go to the billing address)' );
+	if ( 0 !== $customer ) {
+		$guard( $customer, 'create an order for a customer' );
+	}
 	$order = wc_create_order( [ 'customer_id' => $customer ] );
 	if ( is_wp_error( $order ) || ! $order instanceof WC_Order || (int) $order->get_id() <= 1 ) {
 		return null;
@@ -231,6 +275,8 @@ $exist_pw  = 'Exist-pass-' . $stamp . '-ok';
 $exist_id  = $mk_user( $exist, $exist_pw );
 $ok( $exist_id > 1, 'existing customer created', (string) $exist_id );
 Store::bump_epoch();
+$run_jobs(); // Drain jobs left by an earlier, aborted run (each inspected by $check_job).
+$mails = [];
 
 // ------------------------------------------------------------------------------------------------------------------- AC1 settings
 WP_CLI::line( 'AC1 settings' );
@@ -266,7 +312,10 @@ $rt    = $field( $page['body'], Config::TIME_FIELD );
 $ok( '' !== $nonce && '' !== $rt && false !== strpos( $page['body'], 'name="' . Config::honeypot() . '"' ), 'register form has nonce, time trap and honeypot' );
 $ok( false === strpos( $page['body'], 'name="username"' ) || false === strpos( $page['body'], 'id="reg_username"' ), 'no username field on the register form' );
 sleep( (int) Config::get( 'min_age' ) + 1 );
-$post = static function ( string $email, int $client, string $path = '/my-account/', array $extra = [] ) use ( $http, $ip, $nonce, $rt ): array {
+$post = static function ( string $email, int $client, string $path = '/my-account/', array $extra = [] ) use ( $http, $ip, $nonce, $rt, $guard ): array {
+	if ( is_email( trim( $email ) ) ) {
+		$guard( trim( $email ), 'post the register form' );
+	}
 	return $http(
 		'POST',
 		$path,
@@ -345,12 +394,16 @@ $wpl = $http( 'POST', '/wp-login.php?action=register', [ 'headers' => $ip( 20 ),
 $ok( 302 === $wpl['code'] && false !== strpos( $hdr( $wpl, 'location' ), 'registration=disabled' ) && false === get_user_by( 'email', 't052-wplogin-' . $stamp . '@example.test' ), 'wp-login.php?action=register creates nobody (registration=disabled)' );
 $lp    = $http( 'GET', '/my-account/lost-password/', [ 'headers' => $ip( 21 ) ] );
 $lpn   = $field( $lp['body'], 'woocommerce-lost-password-nonce' );
-$lost  = static fn( string $login, int $client ): array => $http( 'POST', '/my-account/lost-password/', [ 'headers' => $ip( $client ), 'body' => [ 'user_login' => $login, 'wc_reset_password' => 'true', 'woocommerce-lost-password-nonce' => $lpn ] ] );
+$lost  = static function ( string $login, int $client ) use ( $http, $ip, $lpn, $guard ): array {
+	$guard( $login, 'request a password reset' );
+	return $http( 'POST', '/my-account/lost-password/', [ 'headers' => $ip( $client ), 'body' => [ 'user_login' => $login, 'wc_reset_password' => 'true', 'woocommerce-lost-password-nonce' => $lpn ] ] );
+};
 $la    = $lost( $exist, 22 );
 $lb    = $lost( 't052-nobody-' . $stamp . '@example.test', 23 );
 $ok( $la['code'] === $lb['code'] && $hdr( $la, 'location' ) === $hdr( $lb, 'location' ) && abs( $la['ms'] - $lb['ms'] ) <= 150, 'lost-password: same answer for an existing customer and a missing address', $la['ms'] . '/' . $lb['ms'] . ' ms' );
 $mails = [];
 foreach ( as_get_scheduled_actions( [ 'hook' => 'vextra/security/send_reset_mail_woo', 'args' => [ $exist_id ], 'status' => 'pending' ], 'ids' ) as $aid ) {
+	$check_job( (int) $aid );
 	ActionScheduler::runner()->process_action( (int) $aid, 't052' );
 }
 $ok( 1 === count( $mails_to( $exist ) ) && false !== strpos( $mails_to( $exist )[0]['message'], '/my-account/lost-password/' ), 'reset mail of a customer account links the Woo lost-password endpoint' );
@@ -555,7 +608,8 @@ Store::bump_epoch();
 $offer_free  = 't052-offer-' . $stamp . '@example.test';
 $of          = $mk_order( $offer_free );
 $oe          = $mk_order( $exist );
-$offer       = static function ( WC_Order $order, string $key, ?string $nonce_value, int $client, array $extra = [] ) use ( $http, $ip ): array {
+$offer       = static function ( WC_Order $order, string $key, ?string $nonce_value, int $client, array $extra = [] ) use ( $http, $ip, $guard ): array {
+	$guard( (string) $order->get_billing_email(), 'submit the offer' );
 	$body = array_merge(
 		[
 			'order' => $order->get_id(),
@@ -813,6 +867,7 @@ $rw = $mails_to( $ru );
 $ok( 1 === count( $rw ) && 0 === preg_match( '/[іїєґ]/u', $rw[0]['subject'] ) && false !== strpos( $rw[0]['message'], '/ru/my-account/' ) && false === strpos( $rw[0]['message'], 'http://drop/my-account/' ), 'RU welcome mail: Russian subject, /ru/ link only', $rw[0]['subject'] ?? '' );
 $mails = [];
 if ( $ru_user instanceof WP_User ) {
+	$guard( $ru_user, 'send a reset mail' );
 	( new \Vextra\Core\Security\LostPassword() )->job_woo( (int) $ru_user->ID );
 	$rp = $mails_to( $ru );
 	$ok( 1 === count( $rp ) && false !== strpos( $rp[0]['message'], '/ru/my-account/lost-password/' ) && 0 === preg_match( '/[іїєґ]/u', $rp[0]['subject'] ), 'RU reset mail: RU subject, /ru/ lost-password link', $rp[0]['subject'] ?? '' );
@@ -831,7 +886,8 @@ $ok( $no_raw, 'no raw %s in the mails' );
 // ------------------------------------------------------------------------------------------------------------------- AC13-16 logged-in HTTP
 WP_CLI::line( 'AC7 / AC13-AC16 logged-in' );
 Store::bump_epoch();
-$login = static function ( string $user, string $pass, int $client, string $redirect = '' ) use ( $http, $ip, $field ): array {
+$login = static function ( string $user, string $pass, int $client, string $redirect = '' ) use ( $http, $ip, $field, $guard ): array {
+	$guard( $user, 'log in' );
 	$page = $http( 'GET', '/my-account/', [ 'headers' => $ip( $client ) ] );
 	$body = [
 		'username'                => $user,
@@ -970,17 +1026,48 @@ $ok( false === strpos( $old['body'], 'save-account-details-nonce' ), 'the old au
 // ------------------------------------------------------------------------------------------------------------------- AC18 anonymous HTML
 WP_CLI::line( 'AC18 anonymous HTML' );
 foreach ( [ '/', '/catalog/', '/cart/', '/checkout/', '/wishlist/', '/ru/' ] as $path ) {
-	$r = $http( 'GET', $path, [ 'headers' => $ip( 120 ) ] );
+	$r = $http( 'GET', $path, [ 'headers' => $ip( 120 + (int) $stamp % 100 ) /* fresh client per run: the Guard page bucket */ ] );
 	$ok( in_array( $r['code'], [ 200, 302 ], true ) && false === strpos( $r['body'], '"account":' ) && false === strpos( $r['body'], 'lists\/wishlist' ) && false === strpos( $r['body'], 'lists/wishlist' ) && ! $set( $r, 'vx_acct' ), 'anonymous ' . $path . ': no vxConfig.account, no sync route, no vx_acct' );
 }
 $robots = $http( 'GET', '/robots.txt', [ 'headers' => defined( 'VX_PUBLIC_PREVIEW_TOKEN' ) ? [ 'X-VX-Public-Preview' => (string) VX_PUBLIC_PREVIEW_TOKEN ] : [] ] );
 $ok( false !== strpos( $robots['body'], 'Disallow: /*?*order_again=' ), 'robots.txt disallows order_again' );
+
+// ------------------------------------------------------------------------------------------------------------------- admin password-change mail (round 2)
+WP_CLI::line( 'admin "password changed" mail: staff only' );
+( new Passwords() )->register_admin_notice(); // Request-only hooks are not registered under WP-CLI: register this part here.
+$staff_mail = 't052-staff-' . $stamp . '@example.test';
+$staff_id   = wp_insert_user(
+	[
+		'user_login' => 't052-staff-' . $stamp,
+		'user_email' => $staff_mail,
+		'user_pass'  => 'Staff-pass-' . $stamp . '-long',
+		'role'       => 'shop_manager',
+	]
+);
+if ( ! is_wp_error( $staff_id ) && (int) $staff_id > 1 ) {
+	$users[] = (int) $staff_id;
+}
+$admin_mail = (string) get_option( 'admin_email' );
+foreach ( [ 'customer' => $exist_id, 'staff' => is_wp_error( $staff_id ) ? 0 : (int) $staff_id ] as $kind => $uid ) {
+	$guard( $uid, 'reset the password' );
+	$target = get_userdata( $uid );
+	$mails  = [];
+	reset_password( $target, 'Core-reset-' . $stamp . '-' . $kind ); // Core path (wp-login.php `rp`).
+	$core   = count( $mails_to( $admin_mail ) );
+	$mails  = [];
+	// Woo lost-password form path. `@`: Woo sets its reset cookie, which can only warn under WP-CLI (output already started).
+	@WC_Shortcode_My_Account::reset_password( get_userdata( $uid ), 'Woo-reset-' . $stamp . '-' . $kind ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+	$woo    = count( $mails_to( $admin_mail ) );
+	$want   = 'staff' === $kind ? 1 : 0;
+	$ok( $want === $core && $want === $woo, $kind . ' reset: ' . $want . ' admin mail per path (core / Woo)', $core . ' / ' . $woo );
+}
 
 // ------------------------------------------------------------------------------------------------------------------- passwords unit
 WP_CLI::line( 'passwords' );
 $ok( ! Passwords::check( 'abcdefghik', null, 'a@b.c', '' )->has_errors() && Passwords::check( 'abcdefghi', null, 'a@b.c', '' )->has_errors(), 'customer minimum 10' );
 $ok( Passwords::check( 'abcdefghikl', get_userdata( 1 ), '', '' )->has_errors(), 'staff minimum 12 (admin read only, never changed)' );
 
+$ok( 0 === (int) ( $GLOBALS['t052_foreign_mail'] ?? 0 ), 'no mail addressed to a non-test address (except the store admin address)', (string) ( $GLOBALS['t052_foreign_mail'] ?? 0 ) );
 WP_CLI::line( '' );
 $cleanup();
 $cleanup = static function (): void {};
