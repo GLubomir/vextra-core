@@ -25,6 +25,13 @@ final class Presenter {
 	private static array $memo = [];
 
 	/**
+	 * Forget the request memo (dev checks measuring cold calls).
+	 */
+	public static function reset(): void {
+		self::$memo = [];
+	}
+
+	/**
 	 * Dashboard data.
 	 *
 	 * @param int $user_id User.
@@ -173,6 +180,12 @@ final class Presenter {
 				'can_pay'      => $order->needs_payment(),
 				'pay_url'      => $order->needs_payment() ? (string) $order->get_checkout_payment_url() : '',
 			];
+		}
+		// Attachment posts + meta of every thumbnail in ONE pass: the theme renders them with wp_get_attachment_image(), which otherwise reads
+		// each attachment post and its meta separately (2 queries per distinct image = the per-order growth QA saw).
+		$attachments = array_values( array_unique( array_filter( array_merge( [], ...array_column( $rows, 'thumbs' ) ) ) ) );
+		if ( array() !== $attachments ) {
+			_prime_post_caches( $attachments, false, true );
 		}
 		return $rows;
 	}

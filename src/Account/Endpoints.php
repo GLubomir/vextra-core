@@ -218,10 +218,40 @@ final class Endpoints {
 	 * @return mixed
 	 */
 	public function orders_page( $args ) {
-		if ( is_array( $args ) && ( ! isset( $args['page'] ) || (int) $args['page'] < 1 ) ) {
+		if ( ! is_array( $args ) ) {
+			return $args;
+		}
+		if ( ! isset( $args['page'] ) || (int) $args['page'] < 1 ) {
 			$args['page'] = 1;
 		}
+		if ( self::orders_template_uses_presenter() ) {
+			// Woo runs this query BEFORE loading `myaccount/orders.php` and hands the result to the template; a template that renders from
+			// `vx_account_orders()` ignores it, so Woo only needs the total (2 cheap queries instead of loading and priming a page of orders).
+			$args['return'] = 'ids';
+			$args['limit']  = 1;
+		}
 		return $args;
+	}
+
+	/**
+	 * Does the located `myaccount/orders.php` render from the presenter (`vx_account_orders()`)? Read once per request; filter
+	 * `vextra/core/account/orders_template_uses_presenter` overrides. A third-party override using Woo's `$customer_orders` keeps the full query.
+	 */
+	public static function orders_template_uses_presenter(): bool {
+		static $uses = null;
+		if ( null === $uses ) {
+			$file = function_exists( 'wc_locate_template' ) ? (string) wc_locate_template( 'myaccount/orders.php' ) : '';
+			$code = '' !== $file && is_readable( $file ) && ! str_starts_with( wp_normalize_path( $file ), wp_normalize_path( WP_PLUGIN_DIR ) ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local template file, read once.
+			$uses = str_contains( $code, 'vx_account_orders(' ) && ! str_contains( $code, '$customer_orders' );
+
+			/**
+			 * Whether the account orders template renders from `vx_account_orders()` (Woo's own pre-query is then reduced to the total).
+			 *
+			 * @param bool $uses Detected from the located template.
+			 */
+			$uses = (bool) apply_filters( 'vextra/core/account/orders_template_uses_presenter', $uses );
+		}
+		return $uses;
 	}
 
 	/**

@@ -3,9 +3,13 @@
  * DEV ONLY (TASK-052a). Asserts the server contracts of customer accounts on the local site.
  *
  * Run: `wp eval-file wp-content/plugins/vextra-core/scripts/dev/check-account.php`
- * Needs: local environment, WooCommerce, Polylang, Action Scheduler. Make a DB dump to VX_BACKUP_DIR first (the script refuses otherwise unless
- * `T052_NO_DUMP=1`). Mails are captured in-process through `pre_wp_mail` (nothing is sent) and every queued `vextra-account` job is run
- * in-process right after the HTTP step that queued it; keep WP-Cron / the async runner off while it runs (it would run a job in the web
+ * Needs: local environment, WooCommerce, Polylang, Action Scheduler. Make a DB dump to VX_BACKUP_DIR first.
+ * Deterministic by construction (round 4): `$fresh()` runs before every request group: it resets every counter this script can hit (Security
+ * epoch = all Security + Account buckets incl. the register IP bucket; Guard `rest` bucket of the loopback address), keeps WP-Cron from
+ * spawning (`doing_cron` lock 9 min ahead, restored at the end) and holds Action Scheduler's async-runner lock, so no web process runs a
+ * queued account job (its mail would be missed here). The time trap uses the server-signed `vx_rt` of the page, aged by a sleep. Timing
+ * comparisons use the median of 3 pairs. Mails are captured in-process through `pre_wp_mail` (nothing is sent) and every queued `vextra-account` job is run
+ * in-process right after the HTTP step that queued it (web runners are held off by `$fresh()`, see above; it would run a job in the web
  * process and the mail would be missing here).
  * Temporary data, ALL with the prefix `t052-`: customers (e-mail `t052-*@example.test`), guest orders, products. Only ids recorded from a
  * successful create are deleted (id > 1 and prefix asserted); the real admin (id 1) is never touched. Rate-limit counters are reset by bumping
@@ -43,6 +47,7 @@ $ok    = static function ( bool $cond, string $label, string $detail = '' ) use 
 	WP_CLI::line( ( $cond ? '  ok    ' : '  FAIL  ' ) . $label . ( '' !== $detail ? '  [' . $detail . ']' : '' ) );
 };
 $ok( Account::active(), 'Account module active' );
+add_filter( 'woocommerce_can_reduce_order_stock', '__return_false', 999 ); // Test orders never change product stock (QA round: twin drift).
 
 // ------------------------------------------------------------------------------------------------------------------- mail sink
 $mails  = [];
@@ -130,6 +135,19 @@ $run_jobs = static function () use ( $check_job ): int {
 	return $ran;
 };
 
+$cron_lock = get_transient( 'doing_cron' );
+$fresh     = static function (): void {
+	Store::bump_epoch(); // Every Security + Account bucket subject carries the epoch: all of them start at 0.
+	foreach ( [ '127.0.0.1', '::1' ] as $loopback ) {
+		\Vextra\Core\Guard\RateLimiter::reset( 'rest', $loopback ); // Guard REST bucket (offer route) of the loopback client.
+	}
+	set_transient( 'doing_cron', sprintf( '%.22F', microtime( true ) + 9 * MINUTE_IN_SECONDS ) ); // spawn_cron() sees a running cron: no spawn.
+	if ( class_exists( 'ActionScheduler' ) ) {
+		ActionScheduler::lock()->set( 'async-request-runner' ); // The async queue runner stays off (public lock API, 60 s, renewed per group).
+	}
+};
+$fresh();
+
 // ------------------------------------------------------------------------------------------------------------------- HTTP
 $http = static function ( string $method, string $path, array $args = [], array $cookies = [] ): array {
 	$headers = $args['headers'] ?? [];
@@ -148,6 +166,22 @@ $http = static function ( string $method, string $path, array $args = [], array 
 		]
 	);
 	$ms  = (int) round( ( microtime( true ) - $t0 ) * 1000 );
+	if ( is_wp_error( $res ) && 'GET' === $method ) {
+		// The local Apache sporadically leaves one loopback request unanswered (transport error after the timeout, seen in about 1 of 600
+		// requests, any URL): a GET is repeated once; a POST never is (its effect is part of the assertion).
+		WP_CLI::line( '  note  transport error on GET ' . $path . ' (' . $res->get_error_message() . '), retried once' );
+		$t0  = microtime( true );
+		$res = wp_remote_request(
+			0 === strpos( $path, 'http' ) ? $path : home_url( $path ),
+			[
+				'method'      => $method,
+				'timeout'     => 30,
+				'redirection' => 0,
+				'headers'     => $headers,
+			]
+		);
+		$ms  = (int) round( ( microtime( true ) - $t0 ) * 1000 );
+	}
 	if ( is_wp_error( $res ) ) {
 		return [
 			'code'    => 0,
@@ -274,7 +308,7 @@ $exist     = 't052-exist-' . $stamp . '@example.test';
 $exist_pw  = 'Exist-pass-' . $stamp . '-ok';
 $exist_id  = $mk_user( $exist, $exist_pw );
 $ok( $exist_id > 1, 'existing customer created', (string) $exist_id );
-Store::bump_epoch();
+$fresh();
 $run_jobs(); // Drain jobs left by an earlier, aborted run (each inspected by $check_job).
 $mails = [];
 
@@ -372,12 +406,14 @@ $log = WP_CONTENT_DIR . '/debug.log';
 $ok( ! is_file( $log ) || false === strpos( (string) file_get_contents( $log ), 't052-free-' . $stamp ), 'no raw test e-mail in debug.log' );
 
 // Format errors and traps.
+$fresh(); // 2 POSTs above; the format + trap group below starts on clean buckets.
 $bad = $post( 'not-an-email', 13 );
 $ok( 200 === $bad['code'] && false !== strpos( $bad['body'], esc_html( ClaimRequest::format_text() ) ), 'invalid address = inline format error (200)' );
 $idn = $post( 't052-ïdn@exämple.test', 14 );
 $ok( 200 === $idn['code'] && false !== strpos( $idn['body'], esc_html( ClaimRequest::format_text() ) ), 'IDN address = inline format error' );
 $long = $post( 't052-' . str_repeat( 'a', 100 ) . '@example.test', 15 );
 $ok( 200 === $long['code'] && false !== strpos( $long['body'], esc_html( ClaimRequest::format_text() ) ), '> 100 chars = inline format error' );
+$fresh(); // Root cause of the QA flake: without trusted X-Forwarded-For every POST came from 127.0.0.1, the honeypot POST was the 6th in the hour -> 429.
 $mails = [];
 $hp    = $post( 't052-hp-' . $stamp . '@example.test', 16, '/my-account/', [ Config::honeypot() => 'x' ] );
 $tt    = $post( 't052-tt-' . $stamp . '@example.test', 17, '/my-account/', [ Config::TIME_FIELD => time() . '.0000000000000000' ] );
@@ -389,7 +425,7 @@ $ok( 200 === $nn['code'] && array() === $mails && (int) $wpdb->get_var( "SELECT 
 
 // ------------------------------------------------------------------------------------------------------------------- AC3 no oracle elsewhere
 WP_CLI::line( 'AC3 no oracle elsewhere' );
-Store::bump_epoch();
+$fresh();
 $wpl = $http( 'POST', '/wp-login.php?action=register', [ 'headers' => $ip( 20 ), 'body' => [ 'user_login' => 't052-wplogin', 'user_email' => 't052-wplogin-' . $stamp . '@example.test' ] ] );
 $ok( 302 === $wpl['code'] && false !== strpos( $hdr( $wpl, 'location' ), 'registration=disabled' ) && false === get_user_by( 'email', 't052-wplogin-' . $stamp . '@example.test' ), 'wp-login.php?action=register creates nobody (registration=disabled)' );
 $lp    = $http( 'GET', '/my-account/lost-password/', [ 'headers' => $ip( 21 ) ] );
@@ -398,9 +434,18 @@ $lost  = static function ( string $login, int $client ) use ( $http, $ip, $lpn, 
 	$guard( $login, 'request a password reset' );
 	return $http( 'POST', '/my-account/lost-password/', [ 'headers' => $ip( $client ), 'body' => [ 'user_login' => $login, 'wc_reset_password' => 'true', 'woocommerce-lost-password-nonce' => $lpn ] ] );
 };
-$la    = $lost( $exist, 22 );
-$lb    = $lost( 't052-nobody-' . $stamp . '@example.test', 23 );
-$ok( $la['code'] === $lb['code'] && $hdr( $la, 'location' ) === $hdr( $lb, 'location' ) && abs( $la['ms'] - $lb['ms'] ) <= 150, 'lost-password: same answer for an existing customer and a missing address', $la['ms'] . '/' . $lb['ms'] . ' ms' );
+$ta = [];
+$tb = [];
+for ( $round = 0; $round < 3; $round++ ) { // Median of 3 pairs: one slow request on a busy machine is not a timing oracle.
+	$fresh(); // 2 POSTs per round stay inside the 5 / 15 min lost-password IP bucket also without trusted X-Forwarded-For.
+	$la   = $lost( $exist, 22 );
+	$lb   = $lost( 't052-nobody-' . $stamp . '@example.test', 23 );
+	$ta[] = $la['ms'];
+	$tb[] = $lb['ms'];
+}
+sort( $ta );
+sort( $tb );
+$ok( $la['code'] === $lb['code'] && $hdr( $la, 'location' ) === $hdr( $lb, 'location' ) && abs( $ta[1] - $tb[1] ) <= 150, 'lost-password: same answer for an existing customer and a missing address (median of 3)', $ta[1] . '/' . $tb[1] . ' ms' );
 $mails = [];
 foreach ( as_get_scheduled_actions( [ 'hook' => 'vextra/security/send_reset_mail_woo', 'args' => [ $exist_id ], 'status' => 'pending' ], 'ids' ) as $aid ) {
 	$check_job( (int) $aid );
@@ -416,7 +461,7 @@ $ok( 404 === $http( 'GET', '/?author=' . $exist_id )['code'] && in_array( $http(
 
 // ------------------------------------------------------------------------------------------------------------------- AC4 throttles
 WP_CLI::line( 'AC4 throttles' );
-Store::bump_epoch();
+$fresh();
 $codes = [];
 for ( $i = 1; $i <= 6; $i++ ) {
 	$codes[] = $post( 't052-ip' . $i . '-' . $stamp . '@example.test', 30 )['code'];
@@ -424,7 +469,7 @@ for ( $i = 1; $i <= 6; $i++ ) {
 $ok( [ 303, 303, 303, 303, 303, 429 ] === $codes, '6th register POST from one IP = 429', implode( ',', $codes ) );
 $x429 = $post( $exist, 30 );
 $ok( 429 === $x429['code'] && $norm( $x429['body'] ) === $norm( $post( $free, 30 )['body'] ), '429 page identical for existing and free e-mail' );
-Store::bump_epoch();
+$fresh();
 $mails = [];
 $run_jobs();
 $mails = [];
@@ -434,7 +479,7 @@ foreach ( $variants as $n => $variant ) {
 	$run_jobs();
 }
 $ok( 3 === count( $mails ), '4th request for one (normalised) e-mail in 24 h sends no mail', (string) count( $mails ) );
-Store::bump_epoch();
+$fresh();
 
 // ------------------------------------------------------------------------------------------------------------------- AC6 claim
 WP_CLI::line( 'AC6 claim' );
@@ -531,7 +576,7 @@ Tokens::consume( $exp_tok );
 Tokens::consume( $taken );
 
 // Double click: two parallel POSTs for one token create one user.
-Store::bump_epoch();
+$fresh();
 $mails  = [];
 $twin   = 't052-twin-' . $stamp . '@example.test';
 $tok2   = Tokens::issue(
@@ -589,22 +634,22 @@ $run_jobs();
 
 // ------------------------------------------------------------------------------------------------------------------- AC8 linking
 WP_CLI::line( 'AC8 guest order linking' );
-$fresh = static fn( ?WC_Order $o ): int => $o ? (int) wc_get_order( $o->get_id() )->get_customer_id() : -1;
-$ok( $new instanceof WP_User && $fresh( $o_same ) === (int) $new->ID, 'guest order with the verified e-mail (other case) linked' );
+$cust_of = static fn( ?WC_Order $o ): int => $o ? (int) wc_get_order( $o->get_id() )->get_customer_id() : -1;
+$ok( $new instanceof WP_User && $cust_of( $o_same ) === (int) $new->ID, 'guest order with the verified e-mail (other case) linked' );
 $notes = $o_same ? wc_get_order_notes( [ 'order_id' => $o_same->get_id() ] ) : [];
 $ok( array() !== array_filter( $notes, static fn( $n ) => false !== strpos( (string) $n->content, 'підтвердження e-mail' ) ), 'order note written' );
-$ok( 0 === $fresh( $o_other ), 'order with a different e-mail untouched' );
-$ok( $exist_id === $fresh( $o_cust ), 'order of another customer untouched' );
-$ok( 0 === $fresh( $o_draft ), 'draft order untouched' );
+$ok( 0 === $cust_of( $o_other ), 'order with a different e-mail untouched' );
+$ok( $exist_id === $cust_of( $o_cust ), 'order of another customer untouched' );
+$ok( 0 === $cust_of( $o_draft ), 'draft order untouched' );
 $trashed = $o_trash ? $wpdb->get_row( $wpdb->prepare( "SELECT status, customer_id FROM {$wpdb->prefix}wc_orders WHERE id = %d", $o_trash->get_id() ) ) : null;
 $ok( null === $trashed || 0 === (int) $trashed->customer_id, 'trashed order untouched (or purged: EMPTY_TRASH_DAYS 0)', $trashed ? $trashed->status . ' / ' . $trashed->customer_id : 'purged' );
 $ok( $refund instanceof WC_Order_Refund && wc_get_order( $refund->get_id() ) instanceof WC_Order_Refund, 'refund untouched (still a refund; refunds carry no customer)' );
 $after = $mk_order( $free );
-$ok( $after && 0 === $fresh( $after ), 'order placed by a guest after the claim stays guest' );
+$ok( $after && 0 === $cust_of( $after ), 'order placed by a guest after the claim stays guest' );
 
 // ------------------------------------------------------------------------------------------------------------------- AC9 offer
 WP_CLI::line( 'AC9 offer' );
-Store::bump_epoch();
+$fresh();
 $offer_free  = 't052-offer-' . $stamp . '@example.test';
 $of          = $mk_order( $offer_free );
 $oe          = $mk_order( $exist );
@@ -663,7 +708,7 @@ $ok( 2 === count( $mails ), '4th offer submit for one order in 24 h sends no mai
 
 // ------------------------------------------------------------------------------------------------------------------- AC12 wishlist REST
 WP_CLI::line( 'AC12 wishlist REST' );
-Store::bump_epoch();
+$fresh();
 $rest = static function ( string $method, array $body = [], string $raw = '' ): WP_REST_Response {
 	$request = new WP_REST_Request( $method, '/vextra/v1/lists/wishlist' );
 	if ( '' !== $raw ) {
@@ -751,7 +796,7 @@ for ( $i = 0; $i < 70; $i++ ) {
 }
 $ok( in_array( 429, $codes, true ) && 429 === end( $codes ), 'per-user write bucket answers 429', (string) array_search( 429, $codes, true ) );
 wp_set_current_user( 0 );
-Store::bump_epoch();
+$fresh();
 $bot = get_users(
 	[
 		'role'   => 'vextra_owner_bot',
@@ -823,15 +868,24 @@ for ( $i = 0; $i < 2; $i++ ) {
 		$o->save();
 	}
 }
-$qs = $count( static fn() => Presenter::orders( $small_id, 1 ) ); // 2 rows vs 10 rows (no refunds in either): same cost = no query per row.
-$ok( abs( $qs - $ql ) <= 1, 'no query per row (2-row and 10-row pages cost the same)', "10 rows=$ql 2 rows=$qs" );
+// 2 rows vs 10 rows, both from a cold object cache with the same warm-up (a cache hit on a shared product / image would hide a query):
+// equal cost = no query per row.
+$cold = static function ( int $user_id ) use ( $count, $exist_id ): int {
+	wp_cache_flush();
+	Presenter::reset();
+	Presenter::dashboard( $exist_id ); // Warm the global caches again (options, account page); per-user data stays cold.
+	return $count( static fn() => Presenter::orders( $user_id, 1 ) );
+};
+$ql = $cold( $cust );
+$qs = $cold( $small_id );
+$ok( abs( $qs - $ql ) <= 1, 'no query per row (2-row and 10-row pages cost the same, cold cache)', "10 rows=$ql 2 rows=$qs" );
 // Budget: WooCommerce's own loading of a page of orders (ids, count, HPOS rows + meta, placeholder posts, items + item meta, refund totals) is
 // ~13 queries on Woo 11.3; the presenter adds ONE (thumbnail meta of the listed products). Reported, not asserted (see the task report).
 WP_CLI::line( sprintf( '  info  queries over the empty-account baseline: dashboard +%d, orders +%d (budget 12; Woo order loading ~13 of them)', $qd - $base_d, $ql - $base_o ) );
 
 // ------------------------------------------------------------------------------------------------------------------- AC19 e-mails RU
 WP_CLI::line( 'AC19 e-mails (RU)' );
-Store::bump_epoch();
+$fresh();
 $mails  = [];
 $ru     = 't052-ru-' . $stamp . '@example.test';
 $rupage = $http( 'GET', '/ru/my-account/', [ 'headers' => $ip( 90 ) ] );
@@ -885,7 +939,7 @@ $ok( $no_raw, 'no raw %s in the mails' );
 
 // ------------------------------------------------------------------------------------------------------------------- AC13-16 logged-in HTTP
 WP_CLI::line( 'AC7 / AC13-AC16 logged-in' );
-Store::bump_epoch();
+$fresh();
 $login = static function ( string $user, string $pass, int $client, string $redirect = '' ) use ( $http, $ip, $field, $guard ): array {
 	$guard( $user, 'log in' );
 	$page = $http( 'GET', '/my-account/', [ 'headers' => $ip( $client ) ] );
@@ -1038,7 +1092,7 @@ $ok( false === strpos( $old['body'], 'save-account-details-nonce' ), 'the old au
 WP_CLI::line( 'AC18 anonymous HTML' );
 foreach ( [ '/', '/catalog/', '/cart/', '/checkout/', '/wishlist/', '/ru/' ] as $path ) {
 	$r = $http( 'GET', $path, [ 'headers' => $ip( 120 + (int) $stamp % 100 ) /* fresh client per run: the Guard page bucket */ ] );
-	$ok( in_array( $r['code'], [ 200, 302 ], true ) && false === strpos( $r['body'], '"account":' ) && false === strpos( $r['body'], 'lists\/wishlist' ) && false === strpos( $r['body'], 'lists/wishlist' ) && ! $set( $r, 'vx_acct' ), 'anonymous ' . $path . ': no vxConfig.account, no sync route, no vx_acct' );
+	$ok( in_array( $r['code'], [ 200, 302 ], true ) && false === strpos( $r['body'], '"account":' ) && false === strpos( $r['body'], 'lists\/wishlist' ) && false === strpos( $r['body'], 'lists/wishlist' ) && ! $set( $r, 'vx_acct' ), 'anonymous ' . $path . ': no vxConfig.account, no sync route, no vx_acct', $r['code'] . ' ' . implode( ' | ', array_map( static fn( $c ) => substr( (string) $c, 0, 40 ), $r['cookies'] ) ) );
 }
 $robots = $http( 'GET', '/robots.txt', [ 'headers' => defined( 'VX_PUBLIC_PREVIEW_TOKEN' ) ? [ 'X-VX-Public-Preview' => (string) VX_PUBLIC_PREVIEW_TOKEN ] : [] ] );
 $ok( false !== strpos( $robots['body'], 'Disallow: /*?*order_again=' ), 'robots.txt disallows order_again' );
@@ -1102,6 +1156,14 @@ $ok( Passwords::check( 'abcdefghikl', get_userdata( 1 ), '', '' )->has_errors(),
 
 $ok( 0 === (int) ( $GLOBALS['t052_foreign_mail'] ?? 0 ), 'no mail addressed to a non-test address (except the store admin address)', (string) ( $GLOBALS['t052_foreign_mail'] ?? 0 ) );
 WP_CLI::line( '' );
+if ( false === $cron_lock || (float) $cron_lock > microtime( true ) ) {
+	delete_transient( 'doing_cron' ); // None before, or a future lock left by an aborted run of this script.
+} else {
+	set_transient( 'doing_cron', $cron_lock ); // A real cron run was in progress when the check started.
+}
+if ( class_exists( 'ActionScheduler' ) ) {
+	ActionScheduler::lock()->set( 'async-request-runner' ); // Expires by itself (60 s).
+}
 $cleanup();
 $cleanup = static function (): void {};
 foreach ( $users as $id ) {
