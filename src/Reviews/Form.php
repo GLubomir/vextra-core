@@ -148,7 +148,7 @@ final class Form {
 		}
 		$url = self::account_url();
 		if ( '' !== $url ) {
-			$defaults['must_log_in'] = '<p class="must-log-in"><a href="' . esc_url( $url ) . '">' . esc_html__( 'Увійдіть, щоб залишити відгук', 'vextra-core' ) . '</a></p>';
+			$defaults['must_log_in'] = '<p class="must-log-in"><a rel="nofollow" href="' . esc_url( $url ) . '">' . esc_html__( 'Увійдіть, щоб залишити відгук', 'vextra-core' ) . '</a></p>';
 		}
 		return $defaults;
 	}
