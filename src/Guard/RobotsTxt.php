@@ -32,6 +32,7 @@ final class RobotsTxt {
 		'Disallow: /track-order/',
 		'Disallow: /ru/otslezhivanie-zakaza/',
 		'Disallow: /*?*add-to-cart=',
+		'Disallow: /*?*order_again=', // TASK-052a: Woo re-order GET (logged-in, nonce; any path incl. /ru/).
 		'Disallow: /*?*wc-ajax=',
 		'Disallow: /*?s=',
 		'Disallow: /*&s=',

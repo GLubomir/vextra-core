@@ -10,7 +10,8 @@
  *   lock in LoginThrottle) and is re-applied at priority 999; the IP login bucket counts it, the per-username bucket does not
  *   (an anonymous client must not be able to lock a real account).
  * - lost password: `lostpassword_post` (wp-login.php and Woo, incl. the neutral Woo path of LostPassword).
- * - registration: `registration_errors` (wp-login.php) and `woocommerce_registration_errors` (Woo register form).
+ * - registration: `registration_errors` (wp-login.php); the Woo register form is verified by `Account\Register` through `verify_form( 'register' )`
+ *   (TASK-052a: our handler answers before Woo's); `woocommerce_registration_errors` stays as a backstop for any other Woo registration path.
  * The checkout form is wired in E6 through the same adapter calls (`render_widget( 'checkout' )`, `verify()`).
  *
  * @package Vextra\Core
@@ -158,6 +159,22 @@ final class TurnstileForms {
 			return $errors;
 		}
 		return $this->add_error( $errors );
+	}
+
+	/**
+	 * Verify the posted widget token of a form handled outside the WordPress / Woo validators (TASK-052a: the Woo register form is taken over by
+	 * `Account\Register` before Woo's handler, so `woocommerce_registration_errors` never runs for it). Null = passed, keys absent, REST / XML-RPC,
+	 * or the provider failed open; an error = refuse (same message, `action` / `hostname` checks of SEC-049, `VX_TURNSTILE_FAIL` honoured).
+	 *
+	 * @param string $action Widget action (`register`).
+	 */
+	public static function verify_form( string $action ): ?\WP_Error {
+		$self = new self();
+		$ts   = $self->adapter();
+		if ( null === $ts || ! $ts->is_available() || 'POST' !== Request::method() ) {
+			return null;
+		}
+		return $self->verify_request( $action );
 	}
 
 	/**

@@ -3,7 +3,8 @@
  * WP-CLI `wp vextra cart apply-config [--dry-run]` (TASK-045a, F4 / F8): the WooCommerce settings and page content the cart / checkout
  * flow relies on. Idempotent, prints a diff (`key: from -> to`), a second real run changes nothing.
  *
- * - Options: guest checkout, login reminder, NO sign-up at checkout or thank-you (SEC-071), generated password, coupons OFF, phone required, no redirect to the cart
+ * - Options: guest checkout, login reminder, NO sign-up at checkout or Woo's thank-you offer (SEC-071), account-page registration ON with generated
+ *   username + password (TASK-052a verified sign-up; `users_can_register` asserted 0), coupons OFF, phone required, no redirect to the cart
  *   after add, no shipping calculator. `woocommerce_ship_to_destination` (force shipping to billing) is left as it is while no shipping zone exists
  *   (it is reported when a zone exists and the value differs).
  * - Pages: cart / checkout must be block pages in every language (reported, never auto-converted); their content is normalised by `PageContent`
@@ -31,8 +32,10 @@ final class Cli {
 		'woocommerce_enable_guest_checkout'           => 'yes',
 		'woocommerce_enable_checkout_login_reminder'  => 'yes',
 		'woocommerce_enable_signup_and_login_from_checkout' => 'no', // SEC-071: no account creation at checkout (the "e-mail already registered" answer is an enumeration oracle).
-		'woocommerce_enable_delayed_account_creation' => 'no', // No account offer on the thank-you page until the verified post-order offer exists.
-		'woocommerce_registration_generate_password'  => 'yes',
+		'woocommerce_enable_delayed_account_creation' => 'no', // Woo's own thank-you account offer is an oracle; the verified offer is vextra-core `Account\Offer` (TASK-052a).
+		'woocommerce_registration_generate_password'  => 'yes', // Keeps Woo's register form password-less (the claim link is the set-password step).
+		'woocommerce_enable_myaccount_registration'   => 'yes', // TASK-052a: verified, token-first sign-up (`Account\Register` takes over the POST).
+		'woocommerce_registration_generate_username'  => 'yes', // No username field; the generated login is random (never from the e-mail).
 		'woocommerce_enable_coupons'                  => 'no',
 		'woocommerce_checkout_phone_field'            => 'required',
 		'woocommerce_cart_redirect_after_add'         => 'no',
@@ -109,6 +112,9 @@ final class Cli {
 			\WP_CLI::log( sprintf( '%s: %s -> %s%s', $row[0], $row[1], $row[2], $dry ? ' (dry run)' : '' ) );
 		}
 		$total = count( $this->changes );
+		if ( $total > 0 && ! $dry ) {
+			flush_rewrite_rules( false ); // Account endpoints hidden by TASK-052a (downloads / payment methods) leave the rewrite rules.
+		}
 		if ( 0 === $total ) {
 			\WP_CLI::success( 'Already applied, nothing changed.' );
 			return;
@@ -130,6 +136,14 @@ final class Cli {
 			$this->changes[] = [ $name, '' === $have ? '(empty)' : $have, $want ];
 			if ( ! $dry ) {
 				update_option( $name, $want );
+			}
+		}
+
+		// TASK-052a: WordPress core registration stays closed (the only sign-up door is the verified Woo form).
+		if ( '0' !== (string) get_option( 'users_can_register', '0' ) ) {
+			$this->changes[] = [ 'users_can_register', (string) get_option( 'users_can_register', '0' ), '0' ];
+			if ( ! $dry ) {
+				update_option( 'users_can_register', '0' );
 			}
 		}
 
