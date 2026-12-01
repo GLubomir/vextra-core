@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Vextra\Core;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
+use Vextra\Core\Account\Module as Account;
 use Vextra\Core\Admin\Notices;
 use Vextra\Core\Brand\Brand;
 use Vextra\Core\Cart\Module as Cart;
@@ -68,6 +69,7 @@ final class Plugin {
 		Cart::class,
 		Checkout::class,
 		Orders::class,
+		Account::class,
 		Brand::class,
 	];
 

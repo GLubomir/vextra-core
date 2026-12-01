@@ -65,6 +65,9 @@ final class Conflicts {
 		// Favicon / site-icon plugins: the theme prints the icon tags and `/favicon.ico` from `assets/brand` (TASK-049a); they yield. Slugs from wordpress.org (2026-11), not exhaustive.
 		'favicon'   => [ 'favicon-by-realfavicongenerator', 'all-in-one-favicon', 'favicon-switcher', 'wp-favicon', 'favicon-rotator', 'ico-favicon' ],
 		'turnstile' => [ 'simple-cloudflare-turnstile', 'kitgenix-captcha-for-cloudflare-turnstile', 'wppool-turnstile-captcha-spam-filter', 'hcaptcha-for-forms-and-more' ],
+		// Login / registration / profile / social-login plugins: vextra-core `Account` owns the sign-up (verified, no existence oracle) and the account
+		// endpoints (TASK-052a). Folder names from wordpress.org (2026-12, best effort; extend through the rules filter).
+		'account'   => [ 'theme-my-login', 'ultimate-member', 'wp-user-manager', 'profile-builder', 'userpro', 'paid-memberships-pro', 'login-with-ajax', 'nextend-facebook-connect', 'wordpress-social-login', 'miniorange-login-openid', 'super-socializer', 'social-login-woocommerce', 'woocommerce-social-login', 'user-registration', 'registrationmagic', 'custom-registration-form-builder-with-submission-manager', 'loginpress', 'woo-login-redirect' ],
 	];
 
 	/**
@@ -422,6 +425,47 @@ final class Conflicts {
 				'fix_hint' => static fn(): string => __( 'Додайте у wp-config.php: define( \'PLL_COOKIE\', false );', 'vextra-core' ),
 				'scope'    => self::SCOPE_SETTINGS,
 			],
+			[
+				'id'       => 'duplicate-account-plugin',
+				'title'    => static fn(): string => __( 'Активний плагін входу / реєстрації / профілю поруч із кабінетом vextra-core', 'vextra-core' ),
+				'module'   => 'account',
+				'detector' => fn() => $this->detect_plugins( self::PLUGINS['account'] ),
+				'action'   => self::ACTION_WARN,
+				// Warning by default; blocking when the plugin prints its own register form on the account page (filter, set by a marker scan / QA).
+				'blocking' => (bool) apply_filters( 'vextra/compat/account_plugin_prints_register_form', false ),
+				'fix_hint' => static fn(): string => __( 'Реєстрацію з підтвердженням e-mail (без розкриття, чи є адреса в базі), вхід і сторінки кабінету веде vextra-core. Друга форма реєстрації чи соціальний вхід обходять ці правила: деактивуйте плагін або вимкніть його форми.', 'vextra-core' ),
+				'scope'    => self::SCOPE_PLUGINS,
+			],
+			[
+				'id'       => 'account-registration-core-open',
+				'title'    => static fn(): string => __( 'Відкрита реєстрація WordPress (users_can_register): друга, неперевірена форма реєстрації', 'vextra-core' ),
+				'module'   => 'account',
+				'detector' => static fn() => '0' !== (string) get_option( 'users_can_register', '0' ) ? 'users_can_register=' . (string) get_option( 'users_can_register', '0' ) : false,
+				'action'   => self::ACTION_WARN,
+				'blocking' => true,
+				'fix_hint' => static fn(): string => __( 'Налаштування → Загальні → «Будь-хто може зареєструватися» вимкнути (або `wp vextra cart apply-config`). Єдина реєстрація — форма кабінету з листом-підтвердженням.', 'vextra-core' ),
+				'scope'    => self::SCOPE_SETTINGS,
+			],
+			[
+				'id'       => 'woo-email-verification-linking',
+				'title'    => static fn(): string => __( 'Увімкнено підтвердження e-mail WooCommerce: другий шлях прив’язки гостьових замовлень поруч із перевіреним акаунтом vextra-core', 'vextra-core' ),
+				'module'   => 'account',
+				'detector' => fn() => $this->detect_woo_email_verification(),
+				'action'   => self::ACTION_WARN,
+				'blocking' => false,
+				'fix_hint' => static fn(): string => __( 'Гостьові замовлення прив’язує лише перевірене посилання vextra-core. Виконайте `wp vextra cart apply-config` (лист WooCommerce «Підтвердьте e-mail» вимкнено) і приберіть плагін / код, що знову чіпляє wc_update_new_customer_past_orders до woocommerce_customer_email_verified.', 'vextra-core' ),
+				'scope'    => self::SCOPE_SETTINGS,
+			],
+			[
+				'id'       => 'account-settings',
+				'title'    => static fn(): string => __( 'Налаштування облікових записів WooCommerce відрізняються від потрібних кабінету', 'vextra-core' ),
+				'module'   => 'account',
+				'detector' => fn() => $this->detect_account_settings(),
+				'action'   => self::ACTION_WARN,
+				'blocking' => false,
+				'fix_hint' => static fn(): string => __( 'Виконайте `wp vextra cart apply-config` (реєстрація в кабінеті ON, логін і пароль генеруються, створення акаунта на оформленні та «Замовлення отримано» OFF, нагадування про вхід ON).', 'vextra-core' ),
+				'scope'    => self::SCOPE_SETTINGS,
+			],
 		];
 
 		/**
@@ -573,6 +617,45 @@ final class Conflicts {
 			if ( 'yes' === (string) get_option( $name, $default ) ) {
 				$on[] = $name;
 			}
+		}
+		return array() === $on ? false : implode( ', ', $on );
+	}
+
+	/**
+	 * TASK-052a: Woo account options that differ from the Account baseline (`Account\Cli::BASELINE`), only while the module runs.
+	 *
+	 * @return string|false Option names that differ, or false.
+	 */
+	private function detect_account_settings() {
+		if ( ! $this->module_active( 'account' ) ) {
+			return false;
+		}
+		$diff = [];
+		foreach ( \Vextra\Core\Account\Cli::BASELINE as $name => $want ) {
+			if ( (string) get_option( $name, '' ) !== $want ) {
+				$diff[] = $name;
+			}
+		}
+		return array() === $diff ? false : implode( ', ', $diff );
+	}
+
+	/**
+	 * TASK-052a round 3: Woo 11 customer e-mail verification re-enabled (its mail setting not `no`) or its order-linking callback hooked again.
+	 *
+	 * @return string|false What is on, or false.
+	 */
+	private function detect_woo_email_verification() {
+		$woo = Plugin::instance()->integration( 'woocommerce' );
+		if ( ! $woo instanceof WooCommerce || ! $woo->is_available() || ! $this->module_active( 'account' ) ) {
+			return false;
+		}
+		$on       = [];
+		$settings = get_option( WooCommerce::EMAIL_VERIFICATION_OPTION, [] );
+		if ( 'no' !== ( is_array( $settings ) && isset( $settings['enabled'] ) ? (string) $settings['enabled'] : 'yes' ) ) {
+			$on[] = WooCommerce::EMAIL_VERIFICATION_OPTION . '[enabled]';
+		}
+		if ( $woo->email_verification_links_orders() ) {
+			$on[] = 'woocommerce_customer_email_verified -> wc_update_new_customer_past_orders';
 		}
 		return array() === $on ? false : implode( ', ', $on );
 	}

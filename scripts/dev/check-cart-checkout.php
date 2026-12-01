@@ -445,10 +445,10 @@ foreach ( [ $exists_mail, 't045a-new@example.test' ] as $buyer_mail ) {
 		$order = wc_get_order( $oid );
 		$page  = '/checkout/order-received/' . $oid . '/?key=' . $order->get_order_key();
 		$res   = $http( 'GET', $page );
-		$ok( 'strict-origin-when-cross-origin' === (string) wp_remote_retrieve_header( [ 'headers' => $res['headers'] ], 'referrer-policy' ), 'SEC-077: order-received sends Referrer-Policy strict-origin-when-cross-origin' );
+		$ok( 'same-origin' === (string) wp_remote_retrieve_header( [ 'headers' => $res['headers'] ], 'referrer-policy' ), 'SEC-077: order-received sends Referrer-Policy same-origin (TASK-052a)' );
 		$pay = '/checkout/order-pay/' . $oid . '/?pay_for_order=true&key=' . $order->get_order_key();
 		$res = $http( 'GET', $pay );
-		$ok( 'strict-origin-when-cross-origin' === (string) wp_remote_retrieve_header( [ 'headers' => $res['headers'] ], 'referrer-policy' ), 'SEC-077: order-pay sends Referrer-Policy' );
+		$ok( 'same-origin' === (string) wp_remote_retrieve_header( [ 'headers' => $res['headers'] ], 'referrer-policy' ), 'SEC-077: order-pay sends Referrer-Policy' );
 		$res = $http( 'GET', '/cart/' );
 		$ok( '' === (string) wp_remote_retrieve_header( [ 'headers' => $res['headers'] ], 'referrer-policy' ), 'SEC-077: only the order pages carry it' );
 	}

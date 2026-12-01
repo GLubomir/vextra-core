@@ -47,6 +47,16 @@ final class WooCommerce extends AbstractIntegration {
 		'woocommerce_thumbnail_cropping',
 	];
 
+	/**
+	 * GET parameters of Woo's customer e-mail verification handler (send, verify key, verify user), Woo 11.3.
+	 */
+	public const EMAIL_VERIFICATION_PARAMS = [ 'wc_send_verification', 'wc_verify_email_key', 'wc_verify_email_user' ];
+
+	/**
+	 * Option of Woo's verification e-mail (`enabled` = `no` keeps the feature off; written by `wp vextra cart apply-config`).
+	 */
+	public const EMAIL_VERIFICATION_OPTION = 'woocommerce_customer_verify_email_settings';
+
 	public function id(): string {
 		return 'woocommerce';
 	}
@@ -66,6 +76,56 @@ final class WooCommerce extends AbstractIntegration {
 	 */
 	public function primed_options(): array {
 		return self::PRIMED_OPTIONS;
+	}
+
+	/**
+	 * Woo 11 customer e-mail verification (`Internal\CustomerEmailVerification`, since 11.0): its "confirm your e-mail" prompt on the account
+	 * Orders panel, its send / verify GET handler and its mail form a SECOND guest-order linking path (`woocommerce_customer_email_verified`
+	 * -> `wc_update_new_customer_past_orders()`, also fired after every password reset). TASK-052a round 3: the verified claim of the Account
+	 * module is the only linking path, so this switches all of it off through public names only: the linking callback is removed (now and
+	 * again at priority 1 of the action), the prompt filter answers false, the mail is disabled, and the three GET parameters of the handler
+	 * are dropped at `template_redirect` 1 (Woo reads them at 10). Fallback: names missing in a future Woo = nothing to switch off.
+	 */
+	public function disable_customer_email_verification(): void {
+		if ( ! $this->is_available() ) {
+			return;
+		}
+		$unlink = static function (): void {
+			remove_action( 'woocommerce_customer_email_verified', 'wc_update_new_customer_past_orders' );
+		};
+		$unlink();
+		add_action( 'init', $unlink, 1 );
+		add_action( 'woocommerce_customer_email_verified', $unlink, 1 );
+		add_filter( 'woocommerce_customer_email_verification_should_show_prompt', '__return_false', 99 );
+		add_filter( 'woocommerce_email_enabled_customer_verify_email', '__return_false', 99 );
+		add_action(
+			'template_redirect',
+			static function (): void {
+				foreach ( self::EMAIL_VERIFICATION_PARAMS as $param ) {
+					unset( $_GET[ $param ], $_REQUEST[ $param ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- parameters are only removed.
+				}
+			},
+			1
+		);
+	}
+
+	/**
+	 * Is Woo's verification-linking callback hooked right now (compat rule)?
+	 */
+	public function email_verification_links_orders(): bool {
+		return $this->is_available() && false !== has_action( 'woocommerce_customer_email_verified', 'wc_update_new_customer_past_orders' );
+	}
+
+	/**
+	 * Filter `woocommerce_disable_password_change_notification` (Woo 11.3 `WC_Shortcode_My_Account::reset_password()`: true = no admin "password
+	 * changed" mail; the filter has no argument, the caller tracks the user). Fallback: nothing registered (Woo default = mail sent).
+	 *
+	 * @param callable $callback Receives the bool, returns it.
+	 */
+	public function on_disable_password_change_notification( callable $callback ): void {
+		if ( $this->is_available() ) {
+			add_filter( 'woocommerce_disable_password_change_notification', $callback, 20 );
+		}
 	}
 
 	/**
