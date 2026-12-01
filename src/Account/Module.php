@@ -69,11 +69,13 @@ final class Module implements ModuleInterface {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			( new Endpoints() )->register_query_vars();
 			( new Claim() )->register_jobs();
+			( new EmailChange() )->register_jobs();
 			( new Cli() )->register();
 			return;
 		}
 
 		( new Claim() )->register();
+		( new EmailChange() )->register();
 		( new Register() )->register();
 		( new Offer() )->register();
 		( new Endpoints() )->register();

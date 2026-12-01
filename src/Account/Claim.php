@@ -367,8 +367,8 @@ final class Claim {
 			return null; // A signed-in visitor never creates a second account.
 		}
 		$data = Tokens::read( $token );
-		if ( null === $data || false !== email_exists( (string) $data['email'] ) ) {
-			return null;
+		if ( null === $data || isset( $data['kind'] ) || false !== email_exists( (string) $data['email'] ) ) {
+			return null; // `kind` set = an e-mail-change token (EmailChange), never a sign-up.
 		}
 		self::$state = 'form';
 		self::$token = $token;

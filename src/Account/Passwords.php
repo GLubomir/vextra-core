@@ -20,6 +20,7 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Account;
 
+use Vextra\Core\Guard\ClientIp;
 use Vextra\Core\Guard\RateLimiter;
 use Vextra\Core\Integrations\WooCommerce\WooCommerce;
 use Vextra\Core\Plugin;
@@ -96,6 +97,13 @@ final class Passwords {
 	private static string $old_email = '';
 
 	/**
+	 * New address requested in this save (queued for verification after Woo saved the other fields; '' = none).
+	 *
+	 * @var string
+	 */
+	private static string $requested_email = '';
+
+	/**
 	 * A new password passed the rules in this save.
 	 *
 	 * @var bool
@@ -125,7 +133,46 @@ final class Passwords {
 		add_filter( 'send_password_change_email', [ $this, 'core_mail' ], 99 );
 		add_filter( 'send_email_change_email', [ $this, 'core_mail' ], 99 );
 		add_action( 'wp_enqueue_scripts', [ $this, 'dequeue_meter' ], 100 );
+		add_filter( 'wp_pre_insert_user_data', [ $this, 'display_name_guard' ], 20, 4 );
 		$this->register_admin_notice();
+	}
+
+	/**
+	 * Neutral display name: the first name, else «Покупець» (never the login or the e-mail).
+	 *
+	 * @param string $first First name.
+	 */
+	public static function neutral_name( string $first ): string {
+		$first = trim( wp_strip_all_tags( $first ) );
+		return '' !== $first ? $first : __( 'Покупець', 'vextra-core' );
+	}
+
+	/**
+	 * `wp_pre_insert_user_data` (SEC-089 safety net, customers only): core falls back to the login for an empty display name; a customer's
+	 * display name never becomes the login or the e-mail. Staff accounts are left as they are.
+	 *
+	 * @param mixed $data     Row data.
+	 * @param mixed $update   Update flag.
+	 * @param mixed $user_id  User id (null on insert).
+	 * @param mixed $userdata Raw user data.
+	 * @return mixed
+	 */
+	public function display_name_guard( $data, $update = false, $user_id = null, $userdata = [] ) {
+		unset( $update );
+		if ( ! is_array( $data ) || ! isset( $data['display_name'] ) ) {
+			return $data;
+		}
+		$existing = is_numeric( $user_id ) && (int) $user_id > 0 ? get_userdata( (int) $user_id ) : false;
+		$login    = isset( $data['user_login'] ) ? (string) $data['user_login'] : ( $existing instanceof \WP_User ? (string) $existing->user_login : '' );
+		$role     = is_array( $userdata ) && isset( $userdata['role'] ) && is_string( $userdata['role'] ) ? $userdata['role'] : '';
+		$customer = $existing instanceof \WP_User ? ! self::is_staff( $existing ) : in_array( $role, [ '', 'customer' ], true );
+		$name     = trim( (string) $data['display_name'] );
+		$email    = (string) ( $data['user_email'] ?? '' );
+		if ( $customer && ( '' === $name || ( '' !== $login && 0 === strcasecmp( $name, $login ) ) || ( '' !== $email && 0 === strcasecmp( $name, $email ) ) ) ) {
+			$first                = is_array( $userdata ) && isset( $userdata['first_name'] ) && is_string( $userdata['first_name'] ) ? $userdata['first_name'] : ( $existing instanceof \WP_User ? (string) $existing->first_name : '' );
+			$data['display_name'] = self::neutral_name( $first );
+		}
+		return $data;
 	}
 
 	/**
@@ -203,19 +250,27 @@ final class Passwords {
 	 * @param mixed $user   WP_User.
 	 */
 	public function check_reset( $errors, $user = null ): void {
+		if ( ! $errors instanceof \WP_Error || ! $user instanceof \WP_User ) {
+			return;
+		}
+		// SEC-088: EVERY posted candidate is measured (core wp-login.php saves `pass1`, Woo saves `password_1`): a strong decoy in the other field
+		// cannot carry a weak saved password through. Raw values like core / Woo pass them to the reset; unslashed variants are measured too.
 		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- Woo / core verified the reset key; the password is only measured.
-		$pass = '';
-		foreach ( [ 'password_1', 'pass1' ] as $field ) {
+		$candidates = [];
+		foreach ( [ 'pass1', 'pass2', 'password_1', 'password_2' ] as $field ) {
 			if ( isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) && '' !== $_POST[ $field ] ) {
-				$pass = (string) $_POST[ $field ]; // Raw like Woo / core pass it to the reset.
-				break;
+				$candidates[] = (string) $_POST[ $field ];
+				$candidates[] = (string) wp_unslash( $_POST[ $field ] );
 			}
 		}
 		// phpcs:enable
-		if ( '' === $pass || ! $errors instanceof \WP_Error || ! $user instanceof \WP_User ) {
-			return;
+		foreach ( array_unique( $candidates ) as $pass ) {
+			$check = self::check( $pass, $user, (string) $user->user_email, (string) $user->user_login );
+			if ( $check->has_errors() ) {
+				$this->merge( $errors, $check );
+				return;
+			}
 		}
-		$this->merge( $errors, self::check( $pass, $user, (string) $user->user_email, (string) $user->user_login ) );
 	}
 
 	/**
@@ -229,8 +284,14 @@ final class Passwords {
 			return;
 		}
 		$current = wp_get_current_user();
-		if ( isset( $user->display_name ) && '' !== (string) $user->display_name && 0 === strcasecmp( trim( (string) $user->display_name ), (string) $current->user_login ) ) {
-			$errors->add( 'vx_display_login', __( 'Відображуване ім’я не може збігатися з логіном.', 'vextra-core' ) );
+		if ( isset( $user->display_name ) ) {
+			// SEC-089: judge the value Woo saves (`wc_clean`): empty after cleaning = first name or the neutral default, never the login.
+			$clean = is_string( $user->display_name ) ? trim( (string) wc_clean( $user->display_name ) ) : '';
+			if ( '' !== $clean && ( 0 === strcasecmp( $clean, (string) $current->user_login ) || 0 === strcasecmp( $clean, (string) $current->user_email ) ) ) {
+				$errors->add( 'vx_display_login', __( 'Відображуване ім’я не може збігатися з логіном.', 'vextra-core' ) );
+			} elseif ( '' === $clean ) {
+				$user->display_name = self::neutral_name( isset( $user->first_name ) ? (string) $user->first_name : '' );
+			}
 		}
 		if ( ! empty( $user->user_pass ) && is_string( $user->user_pass ) ) {
 			$email = isset( $user->user_email ) ? (string) $user->user_email : (string) $current->user_email;
@@ -288,7 +349,14 @@ final class Passwords {
 			$this->refuse_email( __( 'Щоб змінити e-mail, введіть правильний поточний пароль.', 'vextra-core' ), $user );
 			return;
 		}
-		self::$old_email = (string) $user->user_email;
+		$ip_hit = RateLimiter::hit( 'acct_email_change_ip', Store::subject( ClientIp::get() ), Config::get( 'email_change_ip_limit' ), Config::get( 'email_change_window' ) );
+		if ( ! $ip_hit['allowed'] || ! is_email( $posted ) ) {
+			$this->refuse_email( $ip_hit['allowed'] ? ClaimRequest::format_text() : __( 'Забагато спроб змінити e-mail. Спробуйте пізніше.', 'vextra-core' ), $user );
+			return;
+		}
+		// SEC-086 / SEC-087: the address is NOT saved here; Woo sees the current one (no "already registered" check), the new one is verified by mail.
+		self::$requested_email  = $posted;
+		$_POST['account_email'] = (string) $user->user_email;
 		// Woo refuses a current password posted without a new one ("fill out all password fields"): here it only authorised the e-mail change.
 		$new1 = isset( $_POST['password_1'] ) && is_string( $_POST['password_1'] ) ? (string) $_POST['password_1'] : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- nonce verified above; presence check only.
 		$new2 = isset( $_POST['password_2'] ) && is_string( $_POST['password_2'] ) ? (string) $_POST['password_2'] : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- presence check only.
@@ -311,11 +379,15 @@ final class Passwords {
 			wp_destroy_other_sessions();
 			Emails::queue_notice( (int) $user->ID, 'password' );
 		}
-		if ( '' !== self::$old_email && 0 !== strcasecmp( self::$old_email, (string) $user->user_email ) ) {
-			Emails::queue_notice( (int) $user->ID, 'email', self::$old_email );
+		if ( '' !== self::$requested_email ) {
+			EmailChange::request( (int) $user->ID, self::$requested_email, Lang::request() );
+			if ( function_exists( 'wc_add_notice' ) ) {
+				wc_add_notice( esc_html( EmailChange::sent_text() ), 'notice' );
+			}
 		}
-		self::$new_password = false;
-		self::$old_email    = '';
+		self::$new_password    = false;
+		self::$old_email       = '';
+		self::$requested_email = '';
 	}
 
 	/**

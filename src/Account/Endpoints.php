@@ -61,6 +61,7 @@ final class Endpoints {
 		add_action( 'woocommerce_login_form_end', [ $this, 'redirect_field' ] );
 		add_filter( 'woocommerce_endpoint_view-order_title', [ $this, 'view_order_title' ], 20, 1 );
 		add_action( 'wp_loaded', [ $this, 'order_again_guard' ], 1 );
+		add_action( 'wp_loaded', [ $this, 'scalar_fields' ], 0 );
 		add_filter( 'woocommerce_my_account_my_orders_query', [ $this, 'orders_page' ], 20 );
 	}
 
@@ -177,7 +178,7 @@ final class Endpoints {
 		header( 'Cache-Control: private, no-store, max-age=0' );
 		header( 'X-Robots-Tag: noindex' );
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- presence of token parameters only.
-		$token_page = Claim::active() || isset( $_GET[ Claim::PARAM ] ) || isset( $_GET['key'] ) || isset( $_GET['reset-token'] ) || isset( $_GET['show-reset-form'] );
+		$token_page = Claim::active() || isset( $_GET[ Claim::PARAM ] ) || isset( $_GET[ EmailChange::PARAM ] ) || isset( $_GET['key'] ) || isset( $_GET['reset-token'] ) || isset( $_GET['show-reset-form'] );
 		if ( $token_page ) {
 			header( 'Referrer-Policy: no-referrer' );
 		}
@@ -194,6 +195,33 @@ final class Endpoints {
 		global $wp;
 		$id = $wp instanceof \WP && isset( $wp->query_vars['view-order'] ) ? absint( $wp->query_vars['view-order'] ) : 0;
 		return $id > 0 && current_user_can( 'view_order', $id ) ? $title : ''; // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce meta capability (own order).
+	}
+
+	/**
+	 * Account / auth form fields that must be strings. An array (`email[]=`) would make Woo / core re-fill code warn (`Array to string`).
+	 */
+	private const SCALAR_FIELDS = [ 'email', 'username', 'password', 'user_login', 'register', 'login', 'redirect', '_wpnonce', 'woocommerce-register-nonce', 'woocommerce-login-nonce', 'woocommerce-lost-password-nonce', 'woocommerce-reset-password-nonce', 'save-account-details-nonce', 'woocommerce-edit-address-nonce', 'account_email', 'account_first_name', 'account_last_name', 'account_display_name', 'password_current', 'password_1', 'password_2', 'pass1', 'pass2', 'reset_key', 'reset_login', 'vx_claim', 'vx_claim_nonce', 'vx_offer_order', 'vx_offer_key', 'vx_offer_nonce', 'action' ];
+
+	/**
+	 * `wp_loaded` 0 (SEC-092): an array where a form expects a string is emptied before any handler or template reads it.
+	 */
+	public function scalar_fields(): void {
+		if ( is_admin() ) {
+			return;
+		}
+		// phpcs:disable WordPress.Security.NonceVerification -- values are only emptied, never used.
+		foreach ( self::SCALAR_FIELDS as $field ) {
+			if ( isset( $_POST[ $field ] ) && ! is_scalar( $_POST[ $field ] ) ) {
+				$_POST[ $field ] = '';
+			}
+			if ( isset( $_GET[ $field ] ) && ! is_scalar( $_GET[ $field ] ) ) {
+				$_GET[ $field ] = '';
+			}
+			if ( isset( $_REQUEST[ $field ] ) && ! is_scalar( $_REQUEST[ $field ] ) ) {
+				$_REQUEST[ $field ] = '';
+			}
+		}
+		// phpcs:enable
 	}
 
 	/**

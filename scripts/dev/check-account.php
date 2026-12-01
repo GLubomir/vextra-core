@@ -27,6 +27,7 @@ if ( 'local' !== wp_get_environment_type() ) {
 	WP_CLI::error( 'Dev scripts run only when WP_ENVIRONMENT_TYPE is "local".' );
 }
 
+use Vextra\Core\Account\Claim;
 use Vextra\Core\Account\ClaimRequest;
 use Vextra\Core\Account\Config;
 use Vextra\Core\Account\Module as Account;
@@ -100,7 +101,7 @@ $check_job = static function ( int $action_id ) use ( $guard ): void {
 	$action = ActionScheduler::store()->fetch_action( $action_id );
 	$hook   = (string) $action->get_hook();
 	$args   = (array) $action->get_args();
-	if ( in_array( $hook, [ 'vextra/account/send_welcome', 'vextra/account/send_notice', 'vextra/account/link_orders', 'vextra/security/send_reset_mail', 'vextra/security/send_reset_mail_woo' ], true ) ) {
+	if ( in_array( $hook, [ 'vextra/account/send_welcome', 'vextra/account/send_notice', 'vextra/account/send_email_change', 'vextra/account/link_orders', 'vextra/security/send_reset_mail', 'vextra/security/send_reset_mail_woo' ], true ) ) {
 		$guard( (int) ( $args[0] ?? 0 ), 'run ' . $hook );
 	} elseif ( 'vextra/account/send_claim' === $hook ) {
 		$row  = get_option( 'vx_acct_q_' . (string) ( $args[0] ?? '' ) );
@@ -384,7 +385,16 @@ $same_hdr     = static function ( array $a, array $b ) use ( $hdr ): bool {
 $ok( 303 === $ra['code'] && $ra['code'] === $rb['code'], 'same status (303) free vs existing', $ra['code'] . '/' . $rb['code'] );
 $ok( $same_hdr( $ra, $rb ) && false !== strpos( $hdr( $ra, 'location' ), 'vx-reg=sent' ), 'same Location / headers / cookies', $hdr( $ra, 'location' ) );
 $ok( md5( $ra['body'] ) === md5( $rb['body'] ), 'same body hash' );
-$ok( abs( $ra['ms'] - $rb['ms'] ) <= 150, 'response times within 150 ms', $ra['ms'] . ' / ' . $rb['ms'] . ' ms' );
+$ms_a = [ $ra['ms'] ];
+$ms_b = [ $rb['ms'] ];
+for ( $round = 0; $round < 2; $round++ ) { // Median of 3 pairs (the extra POSTs only meet the pending job: no mail, no quota).
+	$fresh();
+	$ms_a[] = $post( $free, 11 )['ms'];
+	$ms_b[] = $post( $exist, 12 )['ms'];
+}
+sort( $ms_a );
+sort( $ms_b );
+$ok( abs( $ms_a[1] - $ms_b[1] ) <= 150, 'response times within 150 ms (median of 3 pairs)', $ms_a[1] . ' / ' . $ms_b[1] . ' ms' );
 $ok( $users_before === $users_after, 'no user created by the register POSTs' );
 $neutral = $http( 'GET', $hdr( $ra, 'location' ), [ 'headers' => $ip( 11 ) ] );
 $ok( false !== strpos( $neutral['body'], esc_html( ClaimRequest::text() ) ), 'neutral text on the redirect target' );
@@ -478,7 +488,31 @@ foreach ( $variants as $n => $variant ) {
 	$post( trim( $variant ), 40 + $n );
 	$run_jobs();
 }
-$ok( 3 === count( $mails ), '4th request for one (normalised) e-mail in 24 h sends no mail', (string) count( $mails ) );
+$ok( 1 === count( $mails ), 'SEC-090: variants of one address within 15 min = ONE mail (dedupe, no quota spent)', (string) count( $mails ) );
+// Quota per (address, client IP) pair, in-process (deterministic also without trusted X-Forwarded-For): the 15-min marker is cleared between
+// requests so only the pair quota decides.
+$quota_addr = 't052-quota-' . $stamp . '@example.test';
+$guard( $quota_addr, 'request a claim mail' );
+$quota_key  = Config::email_key( \Vextra\Core\Guard\CheckoutThrottle::normalise_email( $quota_addr ) );
+$remote     = $_SERVER['REMOTE_ADDR'] ?? null;
+$claim_from = static function ( string $addr_ip ) use ( $quota_addr, $quota_key, $run_jobs ): void {
+	$_SERVER['REMOTE_ADDR'] = $addr_ip;
+	ClaimRequest::submit( $quota_addr, 'register', 'uk' );
+	$run_jobs();
+	\Vextra\Core\Guard\RateLimiter::reset( 'acct_sent', Store::subject( 'e:' . $quota_key ) );
+};
+$mails = [];
+for ( $i = 0; $i < 4; $i++ ) {
+	$claim_from( '203.0.113.50' );
+}
+$stranger = count( $mails );
+$claim_from( '203.0.113.51' );
+if ( null === $remote ) {
+	unset( $_SERVER['REMOTE_ADDR'] );
+} else {
+	$_SERVER['REMOTE_ADDR'] = $remote;
+}
+$ok( 3 === $stranger && 4 === count( $mails ), 'SEC-090: 3 mails per (address, IP) pair; another IP is not blocked by a stranger', $stranger . ' / ' . count( $mails ) );
 $fresh();
 
 // ------------------------------------------------------------------------------------------------------------------- AC6 claim
@@ -700,7 +734,9 @@ wp_set_current_user( $exist_id );
 $ok( ! \Vextra\Core\Account\Offer::is_eligible( $of, $of->get_order_key() ), 'logged-in visitor not eligible' );
 wp_set_current_user( 0 );
 $mails = [];
+$offer_key = Config::email_key( \Vextra\Core\Guard\CheckoutThrottle::normalise_email( $offer_free ) );
 for ( $i = 0; $i < 3; $i++ ) {
+	\Vextra\Core\Guard\RateLimiter::reset( 'acct_sent', Store::subject( 'e:' . $offer_key ) ); // Only the per-order bucket decides here.
 	$offer( $of, $of->get_order_key(), $tok_for( $of, $of->get_order_key() ), 80 + $i );
 	$run_jobs();
 }
@@ -1053,19 +1089,43 @@ $save  = static function ( array $fields ) use ( $http, $ip, &$c1, $edit, $field
 	$c1  = $jar( $res, $c1 ); // A password change re-issues the auth cookie (same session token).
 	return $res;
 };
-$newmail = 't052-moved-' . $stamp . '@example.test';
+$newmail  = 't052-moved-' . $stamp . '@example.test';
+$notice   = static fn( array $page ): bool => false !== strpos( $page['body'], esc_html( \Vextra\Core\Account\EmailChange::sent_text() ) );
+$no_known = static fn( array $page ): bool => false === stripos( $page['body'], 'зареєстр' ) && false === stripos( $page['body'], 'зарегистр' ) && false === stripos( $page['body'], 'already registered' );
 $save( [ 'account_email' => $newmail ] );
 clean_user_cache( $cust );
 $ok( $free === get_userdata( $cust )->user_email, 'e-mail change without the current password fails' );
+$mails  = [];
 $save( [ 'account_email' => $exist, 'password_current' => $good_pw ] );
+$after1 = $http( 'GET', '/my-account/edit-account/', [ 'headers' => $ip( 100 ) ], $c1 );
 clean_user_cache( $cust );
-$ok( $free === get_userdata( $cust )->user_email, 'e-mail change to a taken address fails' );
-$mails = [];
-$sv = $save( [ 'account_email' => $newmail, 'password_current' => $good_pw ] );
-clean_user_cache( $cust );
-$ok( $newmail === get_userdata( $cust )->user_email, 'e-mail change with the current password succeeds', $sv['code'] . ' ' . ( 1 === preg_match( '#<ul class="woocommerce-error"[^>]*>(.*?)</ul>#s', $sv['body'], $m ) ? trim( wp_strip_all_tags( $m[1] ) ) : '' ) );
 $run_jobs();
-$ok( 1 === count( $mails_to( $free ) ), 'old address got the change notice (queued job)' );
+$ok( $free === get_userdata( $cust )->user_email && $notice( $after1 ) && $no_known( $after1 ) && array() === $mails, 'SEC-086: taken address = neutral "link sent" answer, nothing changed, NO mail at all' );
+$mails  = [];
+$save( [ 'account_email' => $newmail, 'password_current' => $good_pw ] );
+$after2 = $http( 'GET', '/my-account/edit-account/', [ 'headers' => $ip( 100 ) ], $c1 );
+clean_user_cache( $cust );
+$ok( $free === get_userdata( $cust )->user_email && $notice( $after2 ) && $no_known( $after2 ), 'SEC-087: free address = the same answer, the OLD address stays active until confirmed' );
+$run_jobs();
+$cmail = $mails_to( $newmail );
+$ctok  = 1 === count( $cmail ) && 1 === preg_match( '/vx-email-confirm=([A-Za-z0-9_-]{43})/', $cmail[0]['message'], $m ) ? $m[1] : '';
+$tokens[] = $ctok;
+$ok( '' !== $ctok && 1 === count( $mails ), 'confirmation link mailed to the NEW address only' );
+$anon  = $http( 'GET', '/my-account/?vx-email-confirm=' . $ctok, [ 'headers' => $ip( 102 ) ] );
+clean_user_cache( $cust );
+$ok( $free === get_userdata( $cust )->user_email && is_array( get_option( 'vx_acct_t_' . hash( 'sha256', $ctok ) ) ) && 'no-referrer' === $hdr( $anon, 'referrer-policy' ), 'logged-out visit of the link (mail scanner) changes nothing, token kept' );
+$claim_try = $http( 'GET', '/my-account/?vx-claim=' . $ctok, [ 'headers' => $ip( 102 ) ] );
+$ok( false === strpos( $claim_try['body'], 'name="vx_claim"' ), 'an e-mail-change token is never a sign-up token' );
+$mails = [];
+$conf  = $http( 'GET', '/my-account/?vx-email-confirm=' . $ctok, [ 'headers' => $ip( 100 ) ], $c1 );
+clean_user_cache( $cust );
+wp_cache_delete( 'vx_acct_t_' . hash( 'sha256', $ctok ), 'options' ); // The row was read in this process before: drop the cached copy.
+wp_cache_delete( 'notoptions', 'options' );
+$ok( 302 === $conf['code'] && $newmail === get_userdata( $cust )->user_email && false === get_option( 'vx_acct_t_' . hash( 'sha256', $ctok ), false ), 'owner confirms: address changed, token consumed', $conf['code'] . ' ' . get_userdata( $cust )->user_email );
+$run_jobs();
+$ok( 1 === count( $mails_to( $free ) ) && 1 === count( $mails ), 'the OLD address is notified after the change (only mail)' );
+$again = $http( 'GET', '/my-account/?vx-email-confirm=' . $ctok, [ 'headers' => $ip( 100 ) ], $c1 );
+$ok( 302 !== $again['code'], 'the link works once' );
 $new_pw = 'T052-changed-' . $stamp . '-pw';
 $save( [ 'account_email' => $newmail, 'password_current' => $good_pw, 'password_1' => 'short', 'password_2' => 'short' ] );
 $ok( wp_check_password( $good_pw, get_userdata( $cust )->user_pass, $cust ), 'short new password refused' );
@@ -1078,6 +1138,12 @@ $ok( false === strpos( $second['body'], 'save-account-details-nonce' ), 'the oth
 $run_jobs();
 $ok( 1 === count( $mails_to( $newmail ) ), '"password changed" notice sent' );
 $ok( $save( [ 'account_display_name' => get_userdata( $cust )->user_login ] ) && get_userdata( $cust )->display_name !== get_userdata( $cust )->user_login, 'display name = login refused' );
+foreach ( [ '<b></b>', "\xFF\xFE" ] as $empty_name ) {
+	$save( [ 'account_display_name' => $empty_name ] );
+	clean_user_cache( $cust );
+	$dn = (string) get_userdata( $cust )->display_name;
+	$ok( '' !== $dn && $dn !== get_userdata( $cust )->user_login && $dn !== get_userdata( $cust )->user_email, 'SEC-089: display name that cleans to empty -> first name / neutral, never the login', $dn );
+}
 
 // AC7 logout.
 $dash = $http( 'GET', '/my-account/', [ 'headers' => $ip( 100 ) ], $c1 );
@@ -1148,6 +1214,39 @@ $ok( isset( $rule_row()['active'] ) && false === $rule_row()['active'], 'rule wo
 add_action( 'woocommerce_customer_email_verified', 'wc_update_new_customer_past_orders' ); // Simulated re-enable (a plugin re-hooks it).
 $ok( true === ( $rule_row()['active'] ?? null ), 'rule warns when the linking callback is re-hooked' );
 remove_action( 'woocommerce_customer_email_verified', 'wc_update_new_customer_past_orders' );
+
+// ------------------------------------------------------------------------------------------------------------------- round 5: reset decoy, array params
+WP_CLI::line( 'SEC-088 / SEC-092' );
+$fresh();
+$rp_mail = 't052-rp-' . $stamp . '@example.test';
+$rp_pw   = 'Rp-start-' . $stamp . '-ok';
+$rp_id   = $mk_user( $rp_mail, $rp_pw );
+$guard( $rp_id, 'create a reset key' );
+$rp_user = get_userdata( $rp_id );
+$rp_key  = get_password_reset_key( $rp_user );
+$weak    = 'qwertyuiop';
+$rp      = $http(
+	'POST',
+	'/wp-login.php?action=resetpass',
+	[
+		'headers' => $ip( 130 ),
+		'body'    => [
+			'pass1'      => $weak,
+			'pass2'      => $weak,
+			'password_1' => 'Strong-decoy-' . $stamp . '-x',
+			'rp_key'     => is_string( $rp_key ) ? $rp_key : '',
+			'wp-submit'  => 'Reset',
+		],
+	],
+	[ 'wp-resetpass-' . COOKIEHASH => rawurlencode( $rp_user->user_login . ':' . ( is_string( $rp_key ) ? $rp_key : '' ) ) ]
+);
+clean_user_cache( $rp_id );
+$ok( ! wp_check_password( $weak, get_userdata( $rp_id )->user_pass, $rp_id ) && wp_check_password( $rp_pw, get_userdata( $rp_id )->user_pass, $rp_id ), 'SEC-088: wp-login resetpass with a weak pass1 + strong decoy password_1 refused', (string) $rp['code'] );
+clearstatcache();
+$lines_before = is_file( WP_CONTENT_DIR . '/debug.log' ) ? count( (array) file( WP_CONTENT_DIR . '/debug.log' ) ) : 0;
+$arr = $http( 'POST', '/my-account/', [ 'headers' => $ip( 131 ) + [ 'Content-Type' => 'application/x-www-form-urlencoded' ], 'body' => 'email[]=t052-arr%40example.test&_wpnonce[]=x&register=1&woocommerce-register-nonce[]=y&username[]=a&password[]=b&login=1' ] );
+clearstatcache();
+$ok( in_array( $arr['code'], [ 200, 303 ], true ) && ( is_file( WP_CONTENT_DIR . '/debug.log' ) ? count( (array) file( WP_CONTENT_DIR . '/debug.log' ) ) : 0 ) === $lines_before, 'SEC-092: array-typed form fields log no PHP warning', (string) $arr['code'] );
 
 // ------------------------------------------------------------------------------------------------------------------- passwords unit
 WP_CLI::line( 'passwords' );

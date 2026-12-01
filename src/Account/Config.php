@@ -22,23 +22,26 @@ final class Config {
 	 * Default numbers.
 	 */
 	public const DEFAULTS = [
-		'token_ttl'           => 86400, // Claim link lifetime, seconds (single use).
-		'email_limit'         => 3,     // Claim requests per normalised e-mail (register + offer together) per `email_window`.
-		'email_window'        => 86400,
-		'offer_order_limit'   => 3,     // Offer submits per order per `offer_order_window`.
-		'offer_order_window'  => 86400,
-		'offer_ip_limit'      => 10,    // Offer submits per client IP per hour.
-		'offer_ip_window'     => 3600,
-		'global_limit'        => 100,   // Claim mails queued per hour for the whole store (ceiling).
-		'global_window'       => 3600,
-		'wishlist_limit'      => 60,    // Wishlist writes per user per `wishlist_window`.
-		'wishlist_window'     => 600,
-		'email_change_limit'  => 5,     // Edit-account e-mail change attempts per user per hour.
-		'email_change_window' => 3600,
-		'min_age'             => 3,     // Register form time trap: seconds between render and submit.
-		'password_min'        => 10,    // Customers (Resolved Q5).
-		'password_min_staff'  => 12,    // Staff roles.
-		'link_batch'          => 100,   // Guest orders linked per run.
+		'token_ttl'             => 86400, // Claim link lifetime, seconds (single use).
+		'email_limit'           => 3,     // Claim mails per (normalised e-mail, client IP) pair per `email_window` (SEC-090: a stranger only burns his own pair).
+		'email_window'          => 86400,
+		'email_cap'             => 10,    // Claim mails per normalised e-mail across all IPs per `email_window` (nuisance ceiling for one mailbox).
+		'dedupe_window'         => 900,   // No new claim mail (and no quota spent) while one went out to the same address this recently (SEC-090).
+		'offer_order_limit'     => 3,     // Offer submits per order per `offer_order_window`.
+		'offer_order_window'    => 86400,
+		'offer_ip_limit'        => 10,    // Offer submits per client IP per hour.
+		'offer_ip_window'       => 3600,
+		'global_limit'          => 100,   // Claim mails queued per hour for the whole store (ceiling).
+		'global_window'         => 3600,
+		'wishlist_limit'        => 60,    // Wishlist writes per user per `wishlist_window`.
+		'wishlist_window'       => 600,
+		'email_change_limit'    => 5,     // Edit-account e-mail change attempts per user per hour.
+		'email_change_window'   => 3600,
+		'email_change_ip_limit' => 10,  // Edit-account e-mail change requests per client IP per `email_change_window` (SEC-086).
+		'min_age'               => 3,     // Register form time trap: seconds between render and submit.
+		'password_min'          => 10,    // Customers (Resolved Q5).
+		'password_min_staff'    => 12,    // Staff roles.
+		'link_batch'            => 100,   // Guest orders linked per run.
 	];
 
 	/**

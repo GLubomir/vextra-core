@@ -6,9 +6,10 @@
  * pending). Every caller then answers with `text()`, whatever happened. The job decides: no account -> claim link mail (token), account ->
  * "you already have an account" mail (login + lost-password links, no token). Mail goes only to that address.
  *
- * Buckets (keys = HMAC of the normalised e-mail, never the address): `acct_email` (3 / 24 h, register + offer together, counted for every
- * request whatever the account state), `acct_claim_all` (store-wide ceiling per hour). Over a bucket = no mail, same answer, one sampled log
- * line with the reason only.
+ * Buckets (keys = HMAC of the normalised e-mail, never the address), counted the same whatever the account state (round 5, SEC-090): a mail to
+ * the address within `dedupe_window` (15 min) or a pending job = no new mail and NO quota spent; `acct_email` 3 / 24 h per (address, client IP)
+ * pair, so a stranger cannot burn the owner's quota; `acct_email_all` 10 / 24 h per address (nuisance ceiling); `acct_claim_all` store-wide
+ * per hour. Over a bucket = no mail, same answer, one sampled log line with the reason only.
  *
  * @package Vextra\Core
  */
@@ -18,6 +19,7 @@ declare(strict_types=1);
 namespace Vextra\Core\Account;
 
 use Vextra\Core\Guard\CheckoutThrottle;
+use Vextra\Core\Guard\ClientIp;
 use Vextra\Core\Guard\Failsafe;
 use Vextra\Core\Guard\RateLimiter;
 use Vextra\Core\Guard\Responder;
@@ -118,7 +120,19 @@ final class ClaimRequest {
 		}
 		if ( ! $ok ) {
 			Log::warning( 'Claim mail not sent', [ 'ref' => substr( $key, 0, 12 ) ], 'account' );
+			return;
 		}
+		// Same marker for both kinds of mail: the request thread never learns which one went out.
+		RateLimiter::hit( 'acct_sent', Store::subject( 'e:' . Config::email_key( CheckoutThrottle::normalise_email( $email ) ) ), 1, max( 60, Config::get( 'dedupe_window' ) ) );
+	}
+
+	/**
+	 * Was a claim / already-registered mail sent to this address within `dedupe_window`?
+	 *
+	 * @param string $key E-mail HMAC.
+	 */
+	private static function recently_mailed( string $key ): bool {
+		return RateLimiter::peek( 'acct_sent', Store::subject( 'e:' . $key ), 1 )['count'] > 0;
 	}
 
 	/**
@@ -135,8 +149,19 @@ final class ClaimRequest {
 			return;
 		}
 		$key = Config::email_key( $norm );
-		if ( ! RateLimiter::hit( 'acct_email', Store::subject( 'e:' . $key ), Config::get( 'email_limit' ), Config::get( 'email_window' ) )['allowed'] ) {
+		$woo = Plugin::instance()->integration( 'woocommerce' );
+		$as  = $woo instanceof WooCommerce && $woo->has_action_scheduler();
+		// SEC-090: a mail of the last `dedupe_window` (or a pending job) for this address = nothing new and NO quota spent.
+		if ( self::recently_mailed( $key ) || ( $as && as_has_scheduled_action( self::JOB, [ $key ], self::GROUP ) ) ) {
+			Responder::log( 'dedupe', 'claim-' . $source, 'account' );
+			return;
+		}
+		if ( ! RateLimiter::hit( 'acct_email', Store::subject( 'e:' . $key . '|' . ClientIp::hash() ), Config::get( 'email_limit' ), Config::get( 'email_window' ) )['allowed'] ) {
 			Responder::log( 'email-limit', 'claim-' . $source, 'account' );
+			return;
+		}
+		if ( ! RateLimiter::hit( 'acct_email_all', Store::subject( 'e:' . $key ), Config::get( 'email_cap' ), Config::get( 'email_window' ) )['allowed'] ) {
+			Responder::log( 'email-cap', 'claim-' . $source, 'account' );
 			return;
 		}
 		if ( ! RateLimiter::hit( 'acct_claim_all', Store::subject( 'all' ), Config::get( 'global_limit' ), Config::get( 'global_window' ) )['allowed'] ) {
@@ -144,11 +169,6 @@ final class ClaimRequest {
 			return;
 		}
 
-		$woo = Plugin::instance()->integration( 'woocommerce' );
-		$as  = $woo instanceof WooCommerce && $woo->has_action_scheduler();
-		if ( $as && as_has_scheduled_action( self::JOB, [ $key ], self::GROUP ) ) {
-			return; // One mail per address while a job is pending.
-		}
 		$payload = [
 			'email'  => $email,
 			'lang'   => Lang::valid( $lang ),

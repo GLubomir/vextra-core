@@ -94,6 +94,32 @@ final class Emails {
 	}
 
 	/**
+	 * E-mail change confirmation, sent to the NEW address (round 5, SEC-086).
+	 *
+	 * @param string $email New address.
+	 * @param string $lang  Language slug.
+	 * @param string $token Raw token (kind `change`).
+	 */
+	public static function email_change_link( string $email, string $lang, string $token ): bool {
+		return self::send(
+			$email,
+			$lang,
+			static function () use ( $lang, $token ): array {
+				$site = self::site_name();
+				$url  = add_query_arg( EmailChange::PARAM, rawurlencode( $token ), Lang::account_url( $lang ) );
+				return [
+					'subject' => __( 'Підтвердіть нову адресу e-mail', 'vextra-core' ),
+					'heading' => __( 'Підтвердіть нову адресу e-mail', 'vextra-core' ),
+					/* translators: %s: store name. */
+					'lines'   => [ sprintf( __( 'Хтось (можливо, ви) попросив змінити e-mail акаунта в магазині %s на цю адресу.', 'vextra-core' ), $site ), __( 'Щоб підтвердити, увійдіть в акаунт і перейдіть за посиланням. Посилання діє 24 години й спрацьовує один раз.', 'vextra-core' ) ],
+					'button'  => [ __( 'Підтвердити e-mail', 'vextra-core' ), $url ],
+					'after'   => [ __( 'Якщо це були не ви, просто проігноруйте цей лист.', 'vextra-core' ) ],
+				];
+			}
+		);
+	}
+
+	/**
 	 * "You already have an account" mail: login + lost-password links, never a token.
 	 *
 	 * @param string $email Recipient.
