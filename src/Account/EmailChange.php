@@ -44,8 +44,13 @@ final class EmailChange {
 
 	/**
 	 * The neutral answer of an e-mail change request.
+	 *
+	 * @param bool $combined True when other account fields were saved in the same request.
 	 */
-	public static function sent_text(): string {
+	public static function sent_text( bool $combined = false ): string {
+		if ( $combined ) {
+			return __( 'Інші дані збережено. На нову адресу надіслано посилання для підтвердження, поки що діє поточна адреса.', 'vextra-core' );
+		}
 		return __( 'Ми надіслали посилання для підтвердження на нову адресу. До підтвердження діє поточний e-mail.', 'vextra-core' );
 	}
 
