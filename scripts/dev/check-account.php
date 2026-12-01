@@ -523,7 +523,7 @@ $meantime = $http( 'GET', '/my-account/?vx-claim=' . $taken, [ 'headers' => $ip(
 $inv      = __( 'Посилання недійсне або застаріло. Увійдіть або попросіть новий лист.', 'vextra-core' );
 $all_inv  = true;
 foreach ( [ $reuse, $random, $expired, $meantime ] as $r ) {
-	$all_inv = $all_inv && 200 === $r['code'] && false !== strpos( $r['body'], esc_html( $inv ) ) && false === strpos( $r['body'], 'name="vx_claim"' );
+	$all_inv = $all_inv && 200 === $r['code'] && false === strpos( $r['body'], 'name="vx_claim"' ) && false === strpos( $r['body'], 'name="password_1"' ); // Text: theme (052b) or plugin fallback.
 }
 $ok( $all_inv, 'used / random / expired / registered-meanwhile token = one identical invalid state' );
 $ok( $norm( $reuse['body'] ) === $norm( $random['body'] ) && $norm( $random['body'] ) === $norm( $expired['body'] ), 'invalid pages identical (normalised)' );
@@ -917,13 +917,24 @@ foreach ( [ '/my-account/', '/my-account/orders/', '/my-account/edit-account/', 
 	$r = $http( 'GET', $path, [ 'headers' => $ip( 100 ) ], $c1 );
 	$ok( 200 === $r['code'] && false !== strpos( $hdr( $r, 'cache-control' ), 'no-store' ) && false !== stripos( $hdr( $r, 'x-robots-tag' ), 'noindex' ), 'logged-in ' . $path . ' = 200 no-store noindex' );
 }
+clearstatcache();
+$log_lines = is_file( WP_CONTENT_DIR . '/debug.log' ) ? count( (array) file( WP_CONTENT_DIR . '/debug.log' ) ) : 0;
+$odd       = $http( 'GET', '/my-account/orders/page/2/', [ 'headers' => $ip( 100 ) ], $c1 );
+clearstatcache();
+$ok( 200 === $odd['code'] && ( is_file( WP_CONTENT_DIR . '/debug.log' ) ? count( (array) file( WP_CONTENT_DIR . '/debug.log' ) ) : 0 ) === $log_lines, '/orders/page/2/ (non-numeric page) = no SQL error (Woo LIMIT -10 clamped)', (string) $odd['code'] );
+$orders_page = $http( 'GET', '/my-account/orders/', [ 'headers' => $ip( 100 ) ], $c1 );
+$ok( false === strpos( $orders_page['body'], 'wc_send_verification' ), 'Woo verification prompt absent on the Orders panel' );
+foreach ( [ '?wc_send_verification=1&_wpnonce=abcdef1234', '?wc_verify_email_user=' . $cust . '&wc_verify_email_key=t052key' ] as $query ) {
+	$r = $http( 'GET', '/my-account/orders/' . $query, [ 'headers' => $ip( 100 ) ], $c1 );
+	$ok( 200 === $r['code'] && false === strpos( $hdr( $r, 'location' ), 'wc_verify_notice' ), 'Woo verification handler ignored: ' . strtok( $query, '=' ), (string) $r['code'] );
+}
 $addr = $http( 'GET', '/my-account/edit-address/', [ 'headers' => $ip( 100 ) ], $c1 );
 $ok( false !== strpos( $addr['body'], 'name="billing_first_name"' ) && false === strpos( $addr['body'], 'name="shipping_first_name"' ), '/edit-address/ = ONE (billing) form' );
 foreach ( [ '/my-account/downloads/', '/my-account/payment-methods/', '/ru/my-account/downloads/', '/ru/my-account/payment-methods/' ] as $path ) {
 	$ok( 404 === $http( 'GET', $path, [ 'headers' => $ip( 100 ) ], $c1 )['code'], 'logged-in ' . $path . ' = 404' );
 }
 $dash = $http( 'GET', '/my-account/', [ 'headers' => $ip( 100 ) ], $c1 );
-$ok( false === strpos( $dash['body'], 'navigation-link--downloads' ) && false === strpos( $dash['body'], 'navigation-link--payment-methods' ) && false !== strpos( $dash['body'], 'navigation-link--orders' ), 'menu without downloads / payment methods' );
+$ok( false === strpos( $dash['body'], '/my-account/downloads/' ) && false === strpos( $dash['body'], '/my-account/payment-methods/' ) && false !== strpos( $dash['body'], '/my-account/orders/' ), 'menu without downloads / payment methods (no link to them)' );
 $ok( false !== strpos( $dash['body'], '"account":{"nonce"' ) && false !== strpos( $dash['body'], 'vextra\/v1\/lists\/wishlist' ) || false !== strpos( $dash['body'], 'vextra/v1/lists/wishlist' ), 'vxConfig.account printed for the logged-in user' );
 $rest_nonce = 1 === preg_match( '/"account":\{"nonce":"([a-f0-9]{10})"/', $dash['body'], $m ) ? $m[1] : '';
 $wl         = $http( 'GET', rest_url( 'vextra/v1/lists/wishlist' ), [ 'headers' => $ip( 100 ) + [ 'X-WP-Nonce' => $rest_nonce ] ], $c1 );
@@ -1061,6 +1072,28 @@ foreach ( [ 'customer' => $exist_id, 'staff' => is_wp_error( $staff_id ) ? 0 : (
 	$want   = 'staff' === $kind ? 1 : 0;
 	$ok( $want === $core && $want === $woo, $kind . ' reset: ' . $want . ' admin mail per path (core / Woo)', $core . ' / ' . $woo );
 }
+
+// ------------------------------------------------------------------------------------------------------------------- round 3: Woo e-mail verification off
+WP_CLI::line( 'Woo e-mail verification: not a linking path' );
+$verify_opt = get_option( \Vextra\Core\Integrations\WooCommerce\WooCommerce::EMAIL_VERIFICATION_OPTION, [] );
+$ok( is_array( $verify_opt ) && 'no' === ( $verify_opt['enabled'] ?? '' ), 'Woo verification e-mail disabled (apply-config)' );
+$ok( false === has_action( 'woocommerce_customer_email_verified', 'wc_update_new_customer_past_orders' ), 'Woo linking callback unhooked' );
+$ok( $oe instanceof WC_Order && 0 === (int) wc_get_order( $oe->get_id() )->get_customer_id(), 'password resets (Woo marks the e-mail verified) linked no guest order', $oe instanceof WC_Order ? (string) wc_get_order( $oe->get_id() )->get_customer_id() : '' );
+$guard( $exist_id, 'fire the Woo verified action' );
+do_action( 'woocommerce_customer_email_verified', $exist_id ); // phpcs:ignore WooCommerce.Commenting.CommentHooks.MissingHookComment -- simulated Woo event on a test account.
+$ok( 0 === (int) wc_get_order( $oe->get_id() )->get_customer_id(), 'woocommerce_customer_email_verified links nothing' );
+$rule_row = static function (): array {
+	foreach ( \Vextra\Core\Plugin::instance()->conflicts()->evaluate() as $row ) {
+		if ( 'woo-email-verification-linking' === $row['id'] ) {
+			return $row;
+		}
+	}
+	return [];
+};
+$ok( isset( $rule_row()['active'] ) && false === $rule_row()['active'], 'rule woo-email-verification-linking inactive' );
+add_action( 'woocommerce_customer_email_verified', 'wc_update_new_customer_past_orders' ); // Simulated re-enable (a plugin re-hooks it).
+$ok( true === ( $rule_row()['active'] ?? null ), 'rule warns when the linking callback is re-hooked' );
+remove_action( 'woocommerce_customer_email_verified', 'wc_update_new_customer_past_orders' );
 
 // ------------------------------------------------------------------------------------------------------------------- passwords unit
 WP_CLI::line( 'passwords' );

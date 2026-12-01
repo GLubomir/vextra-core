@@ -447,6 +447,16 @@ final class Conflicts {
 				'scope'    => self::SCOPE_SETTINGS,
 			],
 			[
+				'id'       => 'woo-email-verification-linking',
+				'title'    => static fn(): string => __( 'Увімкнено підтвердження e-mail WooCommerce: другий шлях прив’язки гостьових замовлень поруч із перевіреним акаунтом vextra-core', 'vextra-core' ),
+				'module'   => 'account',
+				'detector' => fn() => $this->detect_woo_email_verification(),
+				'action'   => self::ACTION_WARN,
+				'blocking' => false,
+				'fix_hint' => static fn(): string => __( 'Гостьові замовлення прив’язує лише перевірене посилання vextra-core. Виконайте `wp vextra cart apply-config` (лист WooCommerce «Підтвердьте e-mail» вимкнено) і приберіть плагін / код, що знову чіпляє wc_update_new_customer_past_orders до woocommerce_customer_email_verified.', 'vextra-core' ),
+				'scope'    => self::SCOPE_SETTINGS,
+			],
+			[
 				'id'       => 'account-settings',
 				'title'    => static fn(): string => __( 'Налаштування облікових записів WooCommerce відрізняються від потрібних кабінету', 'vextra-core' ),
 				'module'   => 'account',
@@ -627,6 +637,27 @@ final class Conflicts {
 			}
 		}
 		return array() === $diff ? false : implode( ', ', $diff );
+	}
+
+	/**
+	 * TASK-052a round 3: Woo 11 customer e-mail verification re-enabled (its mail setting not `no`) or its order-linking callback hooked again.
+	 *
+	 * @return string|false What is on, or false.
+	 */
+	private function detect_woo_email_verification() {
+		$woo = Plugin::instance()->integration( 'woocommerce' );
+		if ( ! $woo instanceof WooCommerce || ! $woo->is_available() || ! $this->module_active( 'account' ) ) {
+			return false;
+		}
+		$on       = [];
+		$settings = get_option( WooCommerce::EMAIL_VERIFICATION_OPTION, [] );
+		if ( 'no' !== ( is_array( $settings ) && isset( $settings['enabled'] ) ? (string) $settings['enabled'] : 'yes' ) ) {
+			$on[] = WooCommerce::EMAIL_VERIFICATION_OPTION . '[enabled]';
+		}
+		if ( $woo->email_verification_links_orders() ) {
+			$on[] = 'woocommerce_customer_email_verified -> wc_update_new_customer_past_orders';
+		}
+		return array() === $on ? false : implode( ', ', $on );
 	}
 
 	/**

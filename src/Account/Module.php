@@ -59,6 +59,12 @@ final class Module implements ModuleInterface {
 		( new ClaimRequest() )->register_jobs();
 		( new Emails() )->register();
 		add_action( self::JOB_PURGE, [ $this, 'purge' ] );
+		// Round 3: the verified claim is the ONLY guest-order linking path; Woo 11's own e-mail verification (prompt, handler, mail, linking) is off
+		// in every context (also WP-CLI, where Action Scheduler and password resets may fire its action).
+		$woo = Plugin::instance()->integration( 'woocommerce' );
+		if ( $woo instanceof WooCommerce ) {
+			$woo->disable_customer_email_verification();
+		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			( new Endpoints() )->register_query_vars();

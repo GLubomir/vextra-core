@@ -21,6 +21,7 @@ namespace Vextra\Core\Cart;
 
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
+use Vextra\Core\Integrations\WooCommerce\WooCommerce;
 use Vextra\Core\Plugin;
 
 final class Cli {
@@ -136,6 +137,18 @@ final class Cli {
 			$this->changes[] = [ $name, '' === $have ? '(empty)' : $have, $want ];
 			if ( ! $dry ) {
 				update_option( $name, $want );
+			}
+		}
+
+		// TASK-052a round 3: Woo 11's customer e-mail verification (second guest-order linking path) stays off: its e-mail setting `enabled` = no.
+		$verify = get_option( WooCommerce::EMAIL_VERIFICATION_OPTION, [] );
+		$verify = is_array( $verify ) ? $verify : [];
+		$state  = isset( $verify['enabled'] ) ? (string) $verify['enabled'] : '(default yes)';
+		if ( 'no' !== $state ) {
+			$this->changes[] = [ WooCommerce::EMAIL_VERIFICATION_OPTION . '[enabled]', $state, 'no' ];
+			if ( ! $dry ) {
+				$verify['enabled'] = 'no';
+				update_option( WooCommerce::EMAIL_VERIFICATION_OPTION, $verify );
 			}
 		}
 

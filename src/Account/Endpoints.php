@@ -61,6 +61,7 @@ final class Endpoints {
 		add_action( 'woocommerce_login_form_end', [ $this, 'redirect_field' ] );
 		add_filter( 'woocommerce_endpoint_view-order_title', [ $this, 'view_order_title' ], 20, 1 );
 		add_action( 'wp_loaded', [ $this, 'order_again_guard' ], 1 );
+		add_filter( 'woocommerce_my_account_my_orders_query', [ $this, 'orders_page' ], 20 );
 	}
 
 	/**
@@ -207,6 +208,20 @@ final class Endpoints {
 		if ( $id <= 0 || ! is_user_logged_in() || ! current_user_can( 'order_again', $id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce meta capability (own order).
 			unset( $_GET['order_again'] );
 		}
+	}
+
+	/**
+	 * `woocommerce_my_account_my_orders_query`: Woo turns a non-numeric orders value (`/orders/page/2/`, `/orders/abc/`) into page 0, i.e.
+	 * `LIMIT -10, 10` (SQL error in Woo 11.3). Page < 1 = page 1.
+	 *
+	 * @param mixed $args Query args.
+	 * @return mixed
+	 */
+	public function orders_page( $args ) {
+		if ( is_array( $args ) && ( ! isset( $args['page'] ) || (int) $args['page'] < 1 ) ) {
+			$args['page'] = 1;
+		}
+		return $args;
 	}
 
 	/**
