@@ -90,6 +90,7 @@ final class RankMath extends AbstractIntegration {
 		$robots = get_post_meta( $post_id, 'rank_math_robots', true );
 		$robots = is_array( $robots ) ? $robots : [];
 		if ( ! in_array( 'noindex', $robots, true ) ) {
+			$robots   = array_values( array_diff( $robots, [ 'index' ] ) ); // `index` + `noindex` together would be contradictory.
 			$robots[] = 'noindex';
 			update_post_meta( $post_id, 'rank_math_robots', $robots );
 		}

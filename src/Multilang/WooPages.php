@@ -28,7 +28,7 @@ final class WooPages {
 	/**
 	 * Woo page keys mapped per language (option `woocommerce_<key>_page_id`).
 	 */
-	public const MAPPED = [ 'shop', 'cart', 'checkout', 'myaccount', 'terms', 'refund_returns' ];
+	public const MAPPED = [ 'shop', 'cart', 'checkout', 'myaccount', 'terms' ];
 
 	/**
 	 * Pages whose RU twin shares the UA slug.
@@ -77,9 +77,25 @@ final class WooPages {
 		foreach ( self::MAPPED as $key ) {
 			add_filter( 'woocommerce_get_' . $key . '_page_id', [ $this, 'map_page_id' ] );
 		}
+		// TASK-057 G2: the untranslated Woo default page `refund_returns` duplicated `warranty` and is retired (`wp vextra seo cleanup-pages`);
+		// WooCommerce must not recreate it on install / update.
+		add_filter( 'woocommerce_create_pages', [ $this, 'no_refund_page' ] );
 		add_filter( 'wp_unique_post_slug', [ $this, 'share_slug' ], 10, 6 );
 		add_filter( 'request', [ $this, 'resolve_shared_slug' ], 5 );
 		$this->rank_math->exclude_posts_from_sitemap( [ $this, 'excluded_post_ids' ] );
+	}
+
+	/**
+	 * Pages WooCommerce creates on install / update: without the refund page (retired, TASK-057).
+	 *
+	 * @param mixed $pages Page definitions keyed by page key.
+	 * @return mixed
+	 */
+	public function no_refund_page( $pages ) {
+		if ( is_array( $pages ) ) {
+			unset( $pages['refund_returns'] );
+		}
+		return $pages;
 	}
 
 	/**
