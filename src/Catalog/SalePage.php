@@ -49,6 +49,35 @@ final class SalePage {
 		$this->rank_math->filter_canonical( [ $this, 'canonical' ] );
 		add_filter( 'wp_unique_post_slug', [ $this, 'share_slug' ], 10, 6 );
 		add_filter( 'request', [ $this, 'resolve_shared_slug' ], 5 );
+
+		// Consumers that cache the sale page URL (theme deals block) drop their entries on this signal (TASK-055 A4).
+		foreach ( [ 'add_option_' . self::OPTION, 'update_option_' . self::OPTION, 'delete_option_' . self::OPTION ] as $hook ) {
+			add_action( $hook, [ self::class, 'announce_change' ] );
+		}
+		foreach ( [ 'trashed_post', 'untrashed_post', 'deleted_post' ] as $hook ) {
+			add_action( $hook, [ $this, 'maybe_announce' ] );
+		}
+	}
+
+	/**
+	 * Tell cache owners the sale page map changed.
+	 */
+	public static function announce_change(): void {
+		/**
+		 * Fires when the sale page map changed or a sale page was trashed / restored / deleted.
+		 */
+		do_action( 'vextra/catalog/sale_page_changed' );
+	}
+
+	/**
+	 * Post status change of a sale page.
+	 *
+	 * @param mixed $post_id Post id.
+	 */
+	public function maybe_announce( $post_id ): void {
+		if ( '' !== self::language_of( (int) $post_id ) ) {
+			self::announce_change();
+		}
 	}
 
 	/**
