@@ -134,7 +134,7 @@ final class Counts {
 	 */
 	public static function key( array $scope, array $state ): string {
 		$state['orderby'] = ''; // Counts do not depend on the sort: one entry serves every sort.
-		return 'b4:' . md5( (string) wp_json_encode( $scope ) ) . ':' . Params::hash( $state ) . ':' . ( DiscountMeta::ready() ? 'd' : 'n' );
+		return 'b5:' . md5( (string) wp_json_encode( $scope ) ) . ':' . Params::hash( $state ) . ':' . ( DiscountMeta::ready() ? 'd' : 'n' );
 	}
 
 	/**

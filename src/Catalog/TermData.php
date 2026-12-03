@@ -6,7 +6,9 @@
  * cached under WP-CLI), flushed by `Catalog` on product / term / stock changes. Every link is a clean `get_term_link()` URL; only
  * non-empty categories (hierarchical `Seo\TermCounts`) are ever listed (empty ones are noindex and never linked). Counts are returned
  * as data, never put into anchor text (SEO MINOR-6).
- * Row shape: `[ id, name, url, count, thumb_id ]`; shop-root cards add `subs` (up to 6 `[ id, name, url ]`, biggest count first) and
+ * Row shape: `[ id, name, url, count, thumb_id, thumb_src ]`; `thumb_id` = the term's own `thumbnail_id` (`thumb_src` `term`, wins), else the
+ * featured image of the most popular listable in-stock product of the term and its descendants (`product`, TASK-056: `total_sales` desc,
+ * `menu_order`, date, id; picked for ALL rows of a bundle in ONE statement), else 0 (`none`). Shop-root cards add `subs` (up to 6 `[ id, name, url ]`, biggest count first) and
  * `subs_total` (all non-empty children, int).
  *
  * @package Vextra\Core
@@ -18,6 +20,7 @@ namespace Vextra\Core\Catalog;
 
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
+use Vextra\Core\Integrations\WooCommerce\WooCommerce;
 use Vextra\Core\Plugin;
 use Vextra\Core\Seo\TermCounts;
 use Vextra\Core\Support\Cache;
@@ -69,7 +72,7 @@ final class TermData {
 	public static function bundle( int $term_id ): array {
 		$data = Cache::remember(
 			self::GROUP,
-			'term:' . self::lang() . ':' . $term_id,
+			'term2:' . self::lang() . ':' . $term_id,
 			self::TTL,
 			fn(): array => self::build( $term_id, self::lang() )
 		);
@@ -97,19 +100,21 @@ final class TermData {
 	 * Row of a term.
 	 *
 	 * @param \WP_Term $term Term.
-	 * @return array{id:int,name:string,url:string,count:int,thumb_id:int}|null
+	 * @return array{id:int,name:string,url:string,count:int,thumb_id:int,thumb_src:string}|null
 	 */
 	private static function row( \WP_Term $term ): ?array {
 		$url = get_term_link( $term );
 		if ( ! is_string( $url ) ) {
 			return null;
 		}
+		$thumb = (int) get_term_meta( (int) $term->term_id, 'thumbnail_id', true );
 		return [
-			'id'       => (int) $term->term_id,
-			'name'     => $term->name,
-			'url'      => $url,
-			'count'    => self::counts()->count( (int) $term->term_id ),
-			'thumb_id' => (int) get_term_meta( (int) $term->term_id, 'thumbnail_id', true ),
+			'id'        => (int) $term->term_id,
+			'name'      => $term->name,
+			'url'       => $url,
+			'count'     => self::counts()->count( (int) $term->term_id ),
+			'thumb_id'  => $thumb,
+			'thumb_src' => $thumb > 0 ? 'term' : 'none',
 		];
 	}
 
@@ -190,8 +195,86 @@ final class TermData {
 				$out['siblings'] = self::children( (int) $term->parent, $lang );
 			}
 		}
+		self::fill_thumbs( $out );
 		$out['accessories'] = AccessoryRules::for_term( $term_id, self::counts(), '' !== $lang ? $lang : self::lang() );
 		return $out;
+	}
+
+	/**
+	 * Photo fallback (TASK-056): rows without an own term image get the featured image of their most popular product. ONE statement for
+	 * every row of the bundle (children, siblings, parent), however many there are; nothing is queried when every row has an own image.
+	 *
+	 * @param array<string,mixed> $out Bundle (by reference).
+	 */
+	private static function fill_thumbs( array &$out ): void {
+		$targets = [];
+		foreach ( [ 'children', 'siblings' ] as $key ) {
+			foreach ( $out[ $key ] as $row ) {
+				if ( 0 === (int) $row['thumb_id'] ) {
+					$targets[ (int) $row['id'] ] = true;
+				}
+			}
+		}
+		if ( is_array( $out['parent'] ) && 0 === (int) $out['parent']['thumb_id'] ) {
+			$targets[ (int) $out['parent']['id'] ] = true;
+		}
+		if ( array() === $targets ) {
+			return;
+		}
+		$woo = Plugin::instance()->integration( 'woocommerce' );
+		if ( ! $woo instanceof WooCommerce || ! $woo->is_available() ) {
+			return;
+		}
+		$subtrees = [];
+		foreach ( array_keys( $targets ) as $id ) {
+			$subtrees[ $id ] = array_merge( [ $id ], array_map( 'intval', (array) get_term_children( $id, 'product_cat' ) ) );
+		}
+		$all  = array_unique( array_merge( ...array_values( $subtrees ) ) );
+		$pick = self::pick_thumbs( $subtrees, $woo->lookup()->thumbnail_candidates( $all, $woo->hidden_term_tt(), 'yes' === get_option( 'woocommerce_hide_out_of_stock_items' ) ) );
+
+		foreach ( [ 'children', 'siblings' ] as $key ) {
+			foreach ( $out[ $key ] as $i => $row ) {
+				if ( isset( $pick[ (int) $row['id'] ] ) ) {
+					$out[ $key ][ $i ]['thumb_id']  = $pick[ (int) $row['id'] ];
+					$out[ $key ][ $i ]['thumb_src'] = 'product';
+				}
+			}
+		}
+		if ( is_array( $out['parent'] ) && isset( $pick[ (int) $out['parent']['id'] ] ) ) {
+			$out['parent']['thumb_id']  = $pick[ (int) $out['parent']['id'] ];
+			$out['parent']['thumb_src'] = 'product';
+		}
+	}
+
+	/**
+	 * Pure picker: the first candidate (candidates arrive ranked best first) whose term belongs to the subtree of a target.
+	 *
+	 * @param array<int,int[]>                                          $subtrees   Target term id => ids of the term and its descendants.
+	 * @param array<int,array{term_id:int,product_id:int,thumb_id:int}> $candidates Ranked rows (best first).
+	 * @return array<int,int> Target term id => attachment id (targets without a candidate are absent).
+	 */
+	public static function pick_thumbs( array $subtrees, array $candidates ): array {
+		$owners = [];
+		foreach ( $subtrees as $target => $ids ) {
+			foreach ( $ids as $id ) {
+				$owners[ (int) $id ][] = (int) $target;
+			}
+		}
+		$pick = [];
+		foreach ( $candidates as $c ) {
+			if ( $c['thumb_id'] <= 0 ) {
+				continue;
+			}
+			foreach ( $owners[ $c['term_id'] ] ?? [] as $target ) {
+				if ( ! isset( $pick[ $target ] ) ) {
+					$pick[ $target ] = $c['thumb_id'];
+				}
+			}
+			if ( count( $pick ) === count( $subtrees ) ) {
+				break;
+			}
+		}
+		return $pick;
 	}
 
 	/**
