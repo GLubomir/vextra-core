@@ -81,7 +81,12 @@ final class AttributeTranslation {
 	 * @return mixed
 	 */
 	public function filter_label( $label ) {
-		return is_string( $label ) && ! is_admin() ? self::label( $label ) : $label;
+		if ( ! is_string( $label ) || is_admin() ) {
+			return $label;
+		}
+		// Store API / wc-ajax answer in the language of the calling page (Polylang has no language there), TASK-057 F1.
+		$async = defined( 'REST_REQUEST' ) || isset( $_GET['wc-ajax'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		return self::label( $label, $async && null !== self::$pll ? self::$pll->request_language() : '' );
 	}
 
 	/**

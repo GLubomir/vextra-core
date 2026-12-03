@@ -62,6 +62,61 @@ final class Organization {
 	 * @return mixed
 	 */
 	public function filter( $graph ) {
+		$graph = $this->enrich_publisher( $graph );
+		return is_array( $graph ) ? $this->fill_seller_logo( $graph ) : $graph;
+	}
+
+	/**
+	 * Fill `offers.seller.logo` of every Product node (Rank Math prints the seller as an inline Organization with `"logo": ""`).
+	 * Only an EMPTY logo is filled, with the same sanitized logo as the Organization node (one `#logo` ImageObject id, F2).
+	 *
+	 * @param array<string,mixed> $graph JSON-LD nodes.
+	 * @return array<string,mixed>
+	 */
+	private function fill_seller_logo( array $graph ): array {
+		$logo = $this->data()['logo'];
+		if ( '' === $logo ) {
+			return $graph;
+		}
+		$image = [
+			'@type' => 'ImageObject',
+			'@id'   => trailingslashit( (string) get_option( 'home' ) ) . '#logo',
+			'url'   => $logo,
+		];
+		foreach ( $graph as $key => $node ) {
+			if ( is_array( $node ) && in_array( 'Product', (array) ( $node['@type'] ?? [] ), true ) && isset( $node['offers'] ) && is_array( $node['offers'] ) ) {
+				$graph[ $key ]['offers'] = $this->fill_offers( $node['offers'], $image );
+			}
+		}
+		return $graph;
+	}
+
+	/**
+	 * Offer, AggregateOffer or a list of offers: fill the empty seller logo (recursive over nested `offers`).
+	 *
+	 * @param array<mixed>        $offers Offer node or list.
+	 * @param array<string,mixed> $image  Logo ImageObject.
+	 * @return array<mixed>
+	 */
+	private function fill_offers( array $offers, array $image ): array {
+		if ( isset( $offers['seller'] ) && is_array( $offers['seller'] ) && empty( $offers['seller']['logo'] ) ) {
+			$offers['seller']['logo'] = $image;
+		}
+		foreach ( $offers as $key => $value ) {
+			if ( 'seller' !== $key && is_array( $value ) ) {
+				$offers[ $key ] = $this->fill_offers( $value, $image );
+			}
+		}
+		return $offers;
+	}
+
+	/**
+	 * Enrich `$graph['publisher']` when it is an Organization.
+	 *
+	 * @param mixed $graph JSON-LD nodes.
+	 * @return mixed
+	 */
+	private function enrich_publisher( $graph ) {
 		if ( ! is_array( $graph ) || ! isset( $graph['publisher'] ) || ! is_array( $graph['publisher'] ) || ! $this->is_organization( $graph['publisher'] ) ) {
 			return $graph;
 		}
