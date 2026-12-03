@@ -60,6 +60,8 @@ final class Conflicts {
 		'imgformat' => [ 'webp-express', 'webp-converter-for-media', 'imagify', 'shortpixel-image-optimiser', 'ewww-image-optimizer', 'ewww-image-optimizer-cloud', 'optimole-wp', 'wp-smushit', 'wp-smush-pro', 'smush-pro', 'tiny-compress-images', 'robin-image-optimizer', 'sirv' ],
 		// Side-cart / checkout-replacement / one-page-checkout plugins: the cart and checkout are WooCommerce blocks restyled by the theme + vextra-core (TASK-045a). Folder names from wordpress.org / the vendors (best effort, 2026-11; extend through the rules filter).
 		'cart'      => [ 'fluid-checkout', 'fluid-checkout-pro', 'cartflows', 'cartflows-pro', 'funnel-builder', 'funnel-builder-pro', 'woofunnels-aero-checkout', 'cart-for-woocommerce', 'side-cart-woocommerce', 'woo-side-cart', 'woo-side-cart-premium', 'woocommerce-direct-checkout', 'flux-checkout', 'iconic-woo-flux-checkout', 'woocommerce-one-page-checkout', 'woo-one-page-checkout', 'wc-one-page-checkout', 'checkout-for-woocommerce' ],
+		// Cookie-banner / consent plugins: the theme owns the consent banner, the `vextra/consent` API and the `vx_consent` cookie (TASK-058). Slugs from wordpress.org (2026-12), best effort, not exhaustive.
+		'cookie'    => [ 'cookie-notice', 'cookie-law-info', 'gdpr-cookie-compliance', 'complianz-gdpr', 'complianz-gdpr-premium', 'cookiebot', 'cookie-script-com', 'real-cookie-banner', 'iubenda-cookie-law-solution', 'borlabs-cookie', 'termly-cookie-consent', 'cookiehub', 'wp-cookie-consent', 'gdpr-cookie-consent' ],
 		// Table-of-contents plugins: the theme builds the TOC of `vx-document` pages (TASK-047a). Slugs from wordpress.org (2026-11).
 		'toc'       => [ 'easy-table-of-contents', 'luckywp-table-of-contents', 'table-of-contents-plus', 'fixed-toc', 'wp-table-of-contents' ],
 		// Favicon / site-icon plugins: the theme prints the icon tags and `/favicon.ico` from `assets/brand` (TASK-049a); they yield. Slugs from wordpress.org (2026-11), not exhaustive.
@@ -323,6 +325,16 @@ final class Conflicts {
 				'action'   => self::ACTION_WARN,
 				'blocking' => true,
 				'fix_hint' => static fn(): string => __( 'Кошик і оформлення — блоки WooCommerce, які стилізує тема, а vextra-core веде лічильник кошика, Turnstile, ліміти спроб і правила полів. Бічний кошик / Fluid Checkout / CartFlows / FunnelKit / «Direct Checkout» / Flux Checkout / one-page checkout підміняють ці сторінки й ламають ці правила: деактивуйте плагін.', 'vextra-core' ),
+				'scope'    => self::SCOPE_PLUGINS,
+			],
+			[
+				'id'       => 'duplicate-cookie-banner-plugin',
+				'title'    => static fn(): string => __( 'Активний плагін банера cookie поряд із банером згоди теми (vextra/consent)', 'vextra-core' ),
+				'module'   => 'consent',
+				'detector' => fn() => $this->detect_plugins( self::PLUGINS['cookie'] ),
+				'action'   => self::ACTION_WARN,
+				'blocking' => false,
+				'fix_hint' => static fn(): string => __( 'Банер згоди, cookie vx_consent і API vextra/consent веде тема. Два банери конфліктують, а скрипти аналітики мають вантажитися лише після згоди з нашого API: вимкніть банер плагіна (або деактивуйте плагін).', 'vextra-core' ),
 				'scope'    => self::SCOPE_PLUGINS,
 			],
 			[
