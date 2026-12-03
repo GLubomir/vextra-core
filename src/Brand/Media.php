@@ -2,7 +2,7 @@
 /**
  * Brand media import with an idempotency record (TASK-049a).
  *
- * Three theme files become attachments, once: record = option `vx_brand_media` (`key => attachment id`, autoload off) AND meta
+ * Three theme files become attachments, once: record = option `vx_brand_media` (`key => attachment id`, autoloaded: read on every page by the theme favicons, TASK-055 A3) AND meta
  * `_vx_brand_key` + `_vx_brand_hash` (md5 of the source file) on the attachment. Same hash = reuse; changed hash = import the new file and
  * delete the old attachment we created; lost option = found again by `_vx_brand_key`. No Polylang language is assigned (neutral media).
  *
@@ -184,11 +184,11 @@ final class Media {
 	}
 
 	/**
-	 * Store the record (autoload off).
+	 * Store the record (autoloaded: read on every front-end request, so a non-autoloaded option costs a query each time).
 	 *
 	 * @param array<string,int> $record Key => id.
 	 */
 	public function save( array $record ): void {
-		update_option( self::OPTION, $record, false );
+		update_option( self::OPTION, $record, true );
 	}
 }

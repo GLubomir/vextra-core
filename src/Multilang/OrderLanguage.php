@@ -95,6 +95,13 @@ final class OrderLanguage {
 	 */
 	private array $switched = [];
 
+	/**
+	 * Gateway texts replaced per open switch (restored with it).
+	 *
+	 * @var array<int,array<string,array<string,mixed>>>
+	 */
+	private array $gateway_stack = [];
+
 	public function __construct( Polylang $polylang ) {
 		$this->polylang = $polylang;
 	}
@@ -102,10 +109,15 @@ final class OrderLanguage {
 	public function register(): void {
 		add_action( 'woocommerce_checkout_create_order', [ $this, 'store' ] );
 		add_action( 'woocommerce_store_api_checkout_update_order_meta', [ $this, 'store' ] );
+		// TASK-055 A2: the Store API checkout request runs in the order language, so payment title, notes and e-mails are created in it.
+		add_filter( 'rest_pre_dispatch', [ $this, 'enter_checkout_language' ], 10, 3 );
 
 		foreach ( self::TEXT_EMAIL_IDS as $id ) {
 			add_filter( 'woocommerce_email_subject_' . $id, [ $this, 'email_subject' ], 10, 3 );
 			add_filter( 'woocommerce_email_heading_' . $id, [ $this, 'email_heading' ], 10, 3 );
+			if ( ! in_array( $id, self::ADMIN_EMAIL_IDS, true ) ) {
+				add_filter( 'woocommerce_email_additional_content_' . $id, [ $this, 'email_additional_content' ], 10, 3 );
+			}
 		}
 		foreach ( self::EMAIL_HOOKS as $hook ) {
 			add_action( $hook, [ $this, 'switch_locale' ], 1 );
@@ -137,10 +149,109 @@ final class OrderLanguage {
 		$this->wrap_admin_triggers( (string) current_filter() );
 		$opened = false;
 		$locale = $this->locale_for( $payload );
+		$prev   = [];
 		if ( '' !== $locale && get_locale() !== $locale ) {
 			$opened = (bool) switch_to_locale( $locale );
+			if ( $opened ) {
+				$prev = $this->localize_gateways();
+			}
 		}
-		$this->switched[] = $opened;
+		$this->switched[]      = $opened;
+		$this->gateway_stack[] = $prev;
+	}
+
+	/**
+	 * Store API checkout (REST, no Polylang front-end language): enter the order language before the order is built.
+	 * Language source = the same as `_vx_order_lang` (`detect()`: same-host referer resolved by Polylang to a configured language, never a client value).
+	 *
+	 * @param mixed $result  Pre-dispatch result (passed through).
+	 * @param mixed $server  REST server (unused).
+	 * @param mixed $request Request.
+	 * @return mixed
+	 */
+	public function enter_checkout_language( $result, $server = null, $request = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+		if ( ! $request instanceof \WP_REST_Request || 0 !== strpos( $request->get_route(), '/wc/store/v1/checkout' ) ) {
+			return $result;
+		}
+		$locale = $this->polylang->locale_of( $this->detect() );
+		if ( '' === $locale ) {
+			return $result;
+		}
+		if ( get_locale() !== $locale ) {
+			switch_to_locale( $locale );
+		}
+		// Gateway texts are frozen in the site default language at WooCommerce init; something else may already have switched the locale, so compare with that.
+		if ( $locale !== $this->polylang->locale_of( $this->polylang->default_language() ) ) {
+			$this->localize_gateways();
+		}
+		return $result;
+	}
+
+	/**
+	 * Gateway title / description / instructions are read once at WooCommerce init (site language) and frozen on the gateway object.
+	 * Re-resolve them under the active locale on a hook-less clone (settings re-read, so a text the owner saved is kept as saved) and
+	 * apply them to the live object. Returns the previous values for `restore_gateways()`.
+	 *
+	 * @return array<string,array<string,mixed>>
+	 */
+	private function localize_gateways(): array {
+		$prev = [];
+		if ( ! function_exists( 'WC' ) || ! WC() || ! method_exists( WC(), 'payment_gateways' ) ) {
+			return $prev;
+		}
+		$gateways = WC()->payment_gateways();
+		if ( ! is_object( $gateways ) || ! method_exists( $gateways, 'payment_gateways' ) ) {
+			return $prev;
+		}
+		foreach ( (array) $gateways->payment_gateways() as $id => $gateway ) {
+			if ( ! $gateway instanceof \WC_Payment_Gateway || 'yes' !== $gateway->enabled ) {
+				continue;
+			}
+			$fresh              = clone $gateway;
+			$fresh->form_fields = [];
+			$fresh->settings    = [];
+			$fresh->init_form_fields();
+			$fresh->init_settings();
+			foreach ( [ 'title', 'description', 'instructions' ] as $prop ) {
+				if ( ! property_exists( $gateway, $prop ) || ! isset( $fresh->form_fields[ $prop ] ) ) {
+					continue;
+				}
+				$prev[ (string) $id ][ $prop ] = $gateway->$prop;
+				$gateway->$prop                = $fresh->get_option( $prop );
+			}
+		}
+		return $prev;
+	}
+
+	/**
+	 * Put back gateway texts changed by `localize_gateways()`.
+	 *
+	 * @param array<string,array<string,mixed>> $prev Previous values per gateway id.
+	 */
+	private function restore_gateways( array $prev ): void {
+		if ( [] === $prev || ! function_exists( 'WC' ) || ! WC() ) {
+			return;
+		}
+		foreach ( (array) WC()->payment_gateways()->payment_gateways() as $id => $gateway ) {
+			foreach ( $prev[ (string) $id ] ?? [] as $prop => $value ) {
+				$gateway->$prop = $value;
+			}
+		}
+	}
+
+	/**
+	 * Additional content: the Woo default re-resolved in the active locale (text saved by the owner is kept).
+	 *
+	 * @param mixed $content Formatted content.
+	 * @param mixed $order_or_object Order / object (unused).
+	 * @param mixed $email   WC_Email.
+	 * @return mixed
+	 */
+	public function email_additional_content( $content, $order_or_object = null, $email = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+		if ( $email instanceof \WC_Email && method_exists( $email, 'get_default_additional_content' ) && ! $this->is_customised( $email, 'additional_content' ) ) {
+			return $email->format_string( $email->get_default_additional_content() );
+		}
+		return $content;
 	}
 
 	/**
@@ -228,7 +339,9 @@ final class OrderLanguage {
 	}
 
 	public function restore_locale(): void {
+		$prev = array_pop( $this->gateway_stack );
 		if ( array_pop( $this->switched ) ) {
+			$this->restore_gateways( is_array( $prev ) ? $prev : [] );
 			restore_previous_locale();
 		}
 	}
