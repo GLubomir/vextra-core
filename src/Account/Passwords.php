@@ -104,6 +104,20 @@ final class Passwords {
 	private static string $requested_email = '';
 
 	/**
+	 * True when the edit-account POST changes more than the e-mail (name / password): one combined notice.
+	 *
+	 * @var bool
+	 */
+	private static bool $other_changed = false;
+
+	/**
+	 * True between our e-mail-change notice and Woo's own "details changed" success notice (dropped once).
+	 *
+	 * @var bool
+	 */
+	private static bool $drop_saved = false;
+
+	/**
 	 * A new password passed the rules in this save.
 	 *
 	 * @var bool
@@ -130,6 +144,7 @@ final class Passwords {
 		add_action( 'user_profile_update_errors', [ $this, 'check_profile' ], 10, 3 );
 		add_action( 'template_redirect', [ $this, 'pre_save_account' ], 9 );
 		add_action( 'woocommerce_save_account_details', [ $this, 'after_save' ], 10, 1 );
+		add_filter( 'woocommerce_add_success', [ $this, 'drop_saved_notice' ], 10, 1 );
 		add_filter( 'send_password_change_email', [ $this, 'core_mail' ], 99 );
 		add_filter( 'send_email_change_email', [ $this, 'core_mail' ], 99 );
 		add_action( 'wp_enqueue_scripts', [ $this, 'dequeue_meter' ], 100 );
@@ -357,12 +372,43 @@ final class Passwords {
 		// SEC-086 / SEC-087: the address is NOT saved here; Woo sees the current one (no "already registered" check), the new one is verified by mail.
 		self::$requested_email  = $posted;
 		$_POST['account_email'] = (string) $user->user_email;
+		// TASK-053 A4: remember whether anything besides the e-mail changes, so after_save() prints ONE message, not "saved" + "link sent".
+		$other  = false;
+		$fields = [
+			'account_first_name'   => 'first_name',
+			'account_last_name'    => 'last_name',
+			'account_display_name' => 'display_name',
+		];
+		foreach ( $fields as $field => $prop ) {
+			$val = isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) ? sanitize_text_field( wp_unslash( $_POST[ $field ] ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified above.
+			if ( null !== $val && (string) $user->$prop !== $val ) {
+				$other = true;
+			}
+		}
+		if ( isset( $_POST['password_1'] ) && is_string( $_POST['password_1'] ) && '' !== $_POST['password_1'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- presence check only.
+			$other = true;
+		}
+		self::$other_changed = $other;
 		// Woo refuses a current password posted without a new one ("fill out all password fields"): here it only authorised the e-mail change.
 		$new1 = isset( $_POST['password_1'] ) && is_string( $_POST['password_1'] ) ? (string) $_POST['password_1'] : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- nonce verified above; presence check only.
 		$new2 = isset( $_POST['password_2'] ) && is_string( $_POST['password_2'] ) ? (string) $_POST['password_2'] : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput -- presence check only.
 		if ( '' === $new1 && '' === $new2 ) {
 			unset( $_POST['password_current'] );
 		}
+	}
+
+	/**
+	 * `woocommerce_add_success`: drops Woo's "Account details changed successfully." notice once, right after an e-mail change request.
+	 *
+	 * @param mixed $message Notice text.
+	 * @return mixed
+	 */
+	public function drop_saved_notice( $message ) {
+		if ( self::$drop_saved ) {
+			self::$drop_saved = false;
+			return '';
+		}
+		return $message;
 	}
 
 	/**
@@ -382,12 +428,21 @@ final class Passwords {
 		if ( '' !== self::$requested_email ) {
 			EmailChange::request( (int) $user->ID, self::$requested_email, Lang::request() );
 			if ( function_exists( 'wc_add_notice' ) ) {
-				wc_add_notice( esc_html( EmailChange::sent_text() ), 'notice' );
+				// Woo queues "Account details changed successfully." AFTER this action (class-wc-form-handler.php): suppress that one notice
+				// via `woocommerce_add_success` (see drop_saved_notice) so ONE message shows. Only the e-mail changed -> the blue notice;
+				// other fields changed too -> ONE combined success message (never "saved" next to "current e-mail stays").
+				if ( self::$other_changed ) {
+					wc_add_notice( esc_html( EmailChange::sent_text( true ) ), 'success' );
+				} else {
+					wc_add_notice( esc_html( EmailChange::sent_text() ), 'notice' );
+				}
+				self::$drop_saved = true; // after our own add (a success add would hit the filter).
 			}
 		}
 		self::$new_password    = false;
 		self::$old_email       = '';
 		self::$requested_email = '';
+		self::$other_changed   = false;
 	}
 
 	/**

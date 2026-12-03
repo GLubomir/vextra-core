@@ -115,6 +115,16 @@ $ok( 1864 === Pool::twin( 1864, 'uk' ) && $ru[0] === Pool::twin( 1864, 'ru' ), '
 // ---------------------------------------------------------------------------------------------------------------- AC4 compare
 WP_CLI::line( 'AC4 compare' );
 add_filter( 'vextra/cache/allow_cli', '__return_true' );
+// TASK-053b: Woo's `wc_term_counts` transient is deleted by every product save (the other checks save products) and its recompute costs one
+// termmeta query per term on the next read. That is a one-off of Woo, not part of the compare budget: warm it, as card-data does for its own budget.
+$vx_warm_term_counts = static function (): void {
+	foreach ( [ 'product_cat', 'product_tag', 'product_brand' ] as $tx ) {
+		if ( taxonomy_exists( $tx ) ) {
+			get_terms( [ 'taxonomy' => $tx, 'hide_empty' => false ] );
+		}
+	}
+};
+$vx_warm_term_counts();
 Pool::reset();
 $ids = [ 1866, 1864, 2682, 1868 ];
 $q0  = $wpdb->num_queries;
@@ -153,6 +163,15 @@ $ok( 1868 === 1868 && strpos( $r4->get_data()['groups'][0]['html'], 'data-produc
 $ok( strpos( $r3->get_data()['groups'][0]['html'], 'data-product-id="1868"' ) !== false, 'same set, other order = columns follow the requested order' );
 // 12 ids query budget (every demo product).
 $twelve = array_slice( array_map( 'intval', wc_get_products( [ 'limit' => 12, 'return' => 'ids', 'lang' => 'uk', 'orderby' => 'ID', 'order' => 'ASC' ] ) ), 0, 12 );
+$vx_warm_term_counts();
+// TASK-053b: "cold" = object cache empty, NOT "every dependent transient was wiped by the checks that ran before". Earlier checks save products,
+// which deletes Woo's wc_var_prices_* transients and the vx_carddata entries; their rebuild (+14..+42 queries, state dependent: 68/83/41 in
+// consecutive runs) is a one-off of those modules, not the compare budget. Warm them with one request, then drop ONLY the compare entries
+// (listed in the rows option) so the measured request still rebuilds the compare payload from a flushed object cache.
+$get( '/vextra/v1/compare', [ 'ids' => implode( ',', $twelve ) ] );
+foreach ( (array) get_option( 'vx_core_rows_compare', [] ) as $vx_entry ) {
+	delete_transient( (string) $vx_entry );
+}
 wp_cache_flush();
 wp_load_alloptions();
 Pool::reset();
