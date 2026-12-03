@@ -42,6 +42,7 @@ final class Catalog implements ModuleInterface {
 		'woocommerce_scheduled_sales',
 		'vextra/catalog/recompute_discount',
 		'vextra/catalog/product_exposure_changed',
+		'delete_attachment', // A deleted featured image must not stay as a category photo (TASK-056, SEO MINOR-5).
 	];
 
 	public const PURGE_HOOK = 'vextra/catalog/purge';

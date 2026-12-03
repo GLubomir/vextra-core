@@ -265,6 +265,57 @@ final class Lookup {
 	}
 
 	/**
+	 * Photo candidates of a set of `product_cat` terms in ONE statement (TASK-056 Phase 2a): every (term, product, featured image) row of
+	 * the listable, catalog-visible products that have a featured image attached to an existing attachment post: in-stock first, then most
+	 * popular (`total_sales` desc, `menu_order` asc, date desc, id asc). Out-of-stock products rank last (a category made only of sold-out
+	 * products is still listed by `TermCounts`, so it keeps a photo) and are dropped when the store hides out-of-stock items. A product in several of the terms yields several rows. The caller
+	 * picks the first row per target. Capped at MAX_SCOPE rows (a larger scope yields what fits, never an error).
+	 *
+	 * @param int[] $term_ids       Term ids (targets and all their descendants).
+	 * @param int   $hidden_term_tt `exclude-from-catalog` term_taxonomy_id (0 = none).
+	 * @param bool  $hide_oos       Store setting "hide out of stock items".
+	 * @return array<int,array{term_id:int,product_id:int,thumb_id:int}>
+	 */
+	public function thumbnail_candidates( array $term_ids, int $hidden_term_tt, bool $hide_oos = false ): array {
+		global $wpdb;
+
+		$term_ids = array_values( array_unique( array_filter( array_map( 'absint', $term_ids ) ) ) );
+		if ( ! $this->available() || array() === $term_ids ) {
+			return [];
+		}
+		$sql  = 'SELECT tt.term_id AS term_id, p.ID AS product_id, CAST( pm.meta_value AS UNSIGNED ) AS thumb_id
+			FROM ' . $wpdb->posts . ' p
+			INNER JOIN ' . self::table() . ' l ON l.product_id = p.ID
+			INNER JOIN ' . $wpdb->term_relationships . ' tr ON tr.object_id = p.ID
+			INNER JOIN ' . $wpdb->term_taxonomy . ' tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = %s
+			INNER JOIN ' . $wpdb->postmeta . ' pm ON pm.post_id = p.ID AND pm.meta_key = %s
+			INNER JOIN ' . $wpdb->posts . ' a ON a.ID = CAST( pm.meta_value AS UNSIGNED ) AND a.post_type = %s
+			WHERE p.post_type = %s AND p.post_status = %s' . Listable::sql( 'p' ) . '
+			AND tt.term_id IN ( ' . $this->placeholders_d( $term_ids ) . ' )';
+		$args = array_merge( [ 'product_cat', '_thumbnail_id', 'attachment', 'product', 'publish' ], $term_ids );
+		if ( $hidden_term_tt > 0 ) {
+			$sql   .= ' AND p.ID NOT IN ( SELECT hr.object_id FROM ' . $wpdb->term_relationships . ' hr WHERE hr.term_taxonomy_id = %d )';
+			$args[] = $hidden_term_tt;
+		}
+		if ( $hide_oos ) {
+			$sql .= " AND l.stock_status <> 'outofstock'";
+		}
+		$sql   .= " ORDER BY ( l.stock_status = 'outofstock' ) ASC, l.total_sales DESC, p.menu_order ASC, p.post_date DESC, p.ID ASC LIMIT %d";
+		$args[] = self::MAX_SCOPE;
+
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$out  = [];
+		foreach ( (array) $rows as $row ) {
+			$out[] = [
+				'term_id'    => (int) $row['term_id'],
+				'product_id' => (int) $row['product_id'],
+				'thumb_id'   => (int) $row['thumb_id'],
+			];
+		}
+		return $out;
+	}
+
+	/**
 	 * Published products by units sold: id => `total_sales`, most sold first, ties by id. Optional language filter by the `language`
 	 * taxonomy term id (Polylang stores a post's language as a term of that taxonomy). One statement.
 	 *
