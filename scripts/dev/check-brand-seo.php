@@ -393,7 +393,7 @@ foreach (
 	$t = LowercasePaths::target( $in, home_url() );
 	$ok( "lowercase unit $in", $home . $want === $t, $t );
 }
-foreach ( [ '/catalog/', '/%D0%B1%D1%80%D0%B5%D0%BD%D0%B4/acme/', '/wp-json/Wp/V2/', '/wp-admin/Index.php', '/wp-content/uploads/Foo.PNG', '/sitemap_index.xml', '/Sitemap.xml', '/robots.txt', '/WP-Login.php', "/a%0aX/", '/a%0DX/', '/a\\X/', '/a b/X', '' ] as $in ) {
+foreach ( [ '/catalog/', '/%D0%B1%D1%80%D0%B5%D0%BD%D0%B4/acme/', '/wp-json/Wp/V2/', '/.well-known/Acme-Challenge/Tok', '/WC-API/Gateway_X/', '/Pay/?wc-api=WC_Gateway_X', '/wp-admin/Index.php', '/wp-content/uploads/Foo.PNG', '/sitemap_index.xml', '/Sitemap.xml', '/robots.txt', '/WP-Login.php', "/a%0aX/", '/a%0DX/', '/a\\X/', '/a b/X', '' ] as $in ) {
 	$ok( "lowercase unit untouched: $in", '' === LowercasePaths::target( $in, home_url() ), LowercasePaths::target( $in, home_url() ) );
 }
 $parts = wp_parse_url( LowercasePaths::target( '//Evil.com/X', home_url() ) );

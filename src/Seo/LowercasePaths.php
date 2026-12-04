@@ -19,7 +19,7 @@ namespace Vextra\Core\Seo;
 
 final class LowercasePaths {
 
-	private const SKIP = [ 'wp-admin', 'wp-json', 'wp-content', 'wp-includes', 'wp-login.php', 'wp-cron.php', 'xmlrpc.php', 'robots.txt' ];
+	private const SKIP = [ 'wp-admin', 'wp-json', 'wp-content', 'wp-includes', 'wp-login.php', 'wp-cron.php', 'xmlrpc.php', 'robots.txt', '.well-known', 'wc-api' ];
 
 	public function register(): void {
 		add_action( 'init', [ $this, 'maybe_redirect' ], 1 );
@@ -73,6 +73,10 @@ final class LowercasePaths {
 			$rest = ltrim( substr( $rest, strlen( $base ) ), '/' );
 		}
 		$first = strtolower( (string) strtok( $rest, '/' ) );
+		// Gateway callbacks (`/wc-api/x` or `?wc-api=Name`, the name is case sensitive) and ACME / security.txt paths are never rewritten.
+		if ( 1 === preg_match( '/(?:^|[?&])wc-api=/i', $query ) ) {
+			return '';
+		}
 		if ( in_array( $first, self::SKIP, true ) || str_starts_with( $first, 'sitemap' ) || str_starts_with( $first, 'wp-sitemap' ) ) {
 			return '';
 		}
