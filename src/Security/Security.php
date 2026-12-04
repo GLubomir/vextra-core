@@ -35,6 +35,7 @@ final class Security implements ModuleInterface {
 		Registration::class,
 		UserEnumeration::class,
 		Abilities::class,
+		RestUserWrites::class,
 		OwnerBotRole::class,
 		AppPasswords::class,
 		TurnstileForms::class,

@@ -6,7 +6,7 @@
  *   Config); `woocommerce_store_api_rate_limit_id` makes it key anonymous clients by our trusted-proxy-aware IP.
  * - `rest_pre_dispatch` (priority 5; also fires for sub-requests of `/wc/store/v1/batch`, so batch cannot smuggle a blocked
  *   route) blocks the unused product-listing Store API routes for anonymous clients (401, logged-in non-exempt 403), applies the
- *   coupon bucket, the Store API bad-UA rule, an anonymous bucket for every other route and the `per_page` cap of wp/v2 product listings.
+ *   coupon bucket, the Store API bad-UA rule, an anonymous bucket for every other route and the `per_page` cap of every wp/v2 collection (SEC-105) and the anonymous attachment `image_meta` trim.
  * Cart, checkout, batch and cart/* routes stay open (header hydration, add-to-cart).
  *
  * @package Vextra\Core
@@ -28,7 +28,7 @@ final class StoreApi {
 
 	private const COUPON_ROUTE = '#^/wc/store(?:/v\d+)?/cart/(?:apply-coupon|coupons)(?:/|$)#i';
 	private const STORE_ROUTE  = '#^/wc/store(?:/|$)#i';
-	private const LISTING      = '#^/wp/v2/(?:product|product_cat|product_tag)(?:/|$)#i';
+	private const LISTING      = '#^/wp/v2(?:/|$)#i';
 	private const REVIEWS      = '#^/wc/store(?:/v\d+)?/products/reviews/?$#i';
 	public const CHECKOUT      = '#^/wc/store(?:/v\d+)?/checkout/?$#i';
 
@@ -37,6 +37,7 @@ final class StoreApi {
 		add_filter( 'woocommerce_store_api_rate_limit_id', [ $this, 'limiter_id' ], 20 );
 		add_filter( 'rest_pre_dispatch', [ $this, 'pre_dispatch' ], 5, 3 );
 		add_filter( 'rest_post_dispatch', [ $this, 'retry_after_header' ], 10, 1 );
+		add_filter( 'rest_prepare_attachment', [ $this, 'trim_image_meta' ], 20, 1 );
 	}
 
 	/**
@@ -115,6 +116,25 @@ final class StoreApi {
 			return $result;
 		}
 		return Failsafe::run( 'rest', fn() => $this->check( $server, $request ), $result );
+	}
+
+	/**
+	 * SEC-105: an anonymous media response carries no EXIF-derived `image_meta` (camera, GPS-adjacent, author fields).
+	 * Signed-in users (block editor media library) are unchanged.
+	 *
+	 * @param mixed $response WP_REST_Response of one attachment.
+	 * @return mixed
+	 */
+	public function trim_image_meta( $response ) {
+		if ( is_user_logged_in() || ! $response instanceof \WP_REST_Response ) {
+			return $response;
+		}
+		$data = $response->get_data();
+		if ( is_array( $data ) && isset( $data['media_details'] ) && is_array( $data['media_details'] ) && array_key_exists( 'image_meta', $data['media_details'] ) ) {
+			unset( $data['media_details']['image_meta'] );
+			$response->set_data( $data );
+		}
+		return $response;
 	}
 
 	/**
