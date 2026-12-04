@@ -63,15 +63,23 @@ final class Seo implements ModuleInterface {
 			4
 		);
 
+		$brands = new BrandIndexing( $rank );
+		$brands->register();
+		( new BrandUrls() )->register();
+		( new LowercasePaths() )->register();
+		$product_brand = new ProductBrand( $pll );
+		$product_brand->register();
+
 		$launch = LaunchPages::shared( $pll );
-		( new Robots( $rank, $counts, $launch ) )->register();
+		( new Robots( $rank, $counts, $launch, $brands ) )->register();
 		$rank->exclude_posts_from_sitemap( [ $launch, 'sitemap_excluded' ] );
-		( new Sitemap( $rank, $counts, $pll ) )->register();
+		( new Sitemap( $rank, $counts, $pll, $brands ) )->register();
 
 		$templates = new Templates( $pll, $rank );
 		$templates->register();
 		( new Breadcrumbs( $pll, $rank, $templates ) )->register();
-		( new Schema( $rank ) )->register();
+		( new BrandBreadcrumbs( $rank ) )->register();
+		( new Schema( $rank, $product_brand ) )->register();
 		( new Organization( $rank, $pll ) )->register();
 		( new Attributes( $rank ) )->register();
 		( new TermRedirects( $rank ) )->register();

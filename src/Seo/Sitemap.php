@@ -8,7 +8,9 @@
  *    then filtered by `TermCounts::is_indexable()`.
  * 2. Polylang adds the current-language filter to `get_terms`; the sitemap request runs in the default language, so RU terms
  *    never appear. During a sitemap request `lang` is set to '' (all languages).
- * 3. The product sitemap lists the shop archive `/catalog/` first, the page sitemap lists the shop PAGE: the archive row is removed
+ * 3. `product_brand` terms (TASK-064) follow the same widening and are listed only when `BrandIndexing::is_indexable()` (curated description +
+ *    minimum products); the shared predicate also drives robots and hreflang.
+ * 4. The product sitemap lists the shop archive `/catalog/` first, the page sitemap lists the shop PAGE: the archive row is removed
  *    (the page, both languages, stays).
  *
  * @package Vextra\Core
@@ -53,10 +55,18 @@ final class Sitemap {
 	 */
 	private Polylang $polylang;
 
-	public function __construct( RankMath $rank_math, TermCounts $counts, Polylang $polylang ) {
+	/**
+	 * Brand predicate (null = brands not filtered).
+	 *
+	 * @var BrandIndexing|null
+	 */
+	private ?BrandIndexing $brands;
+
+	public function __construct( RankMath $rank_math, TermCounts $counts, Polylang $polylang, ?BrandIndexing $brands = null ) {
 		$this->rank_math = $rank_math;
 		$this->counts    = $counts;
 		$this->polylang  = $polylang;
+		$this->brands    = $brands;
 	}
 
 	public function register(): void {
@@ -126,18 +136,24 @@ final class Sitemap {
 	}
 
 	/**
-	 * `get_terms_args`: sitemap requests only, `product_cat` only.
+	 * `get_terms_args`: sitemap requests only, `product_cat` / `product_brand` only.
 	 *
 	 * @param mixed $args       WP_Term_Query args.
 	 * @param mixed $taxonomies Queried taxonomies.
 	 * @return mixed
 	 */
 	public function widen_term_query( $args, $taxonomies ) {
-		if ( ! is_array( $args ) || array( TermCounts::TAXONOMY ) !== array_values( (array) $taxonomies ) || ! $this->rank_math->is_sitemap_request() ) {
+		$list = array_values( (array) $taxonomies );
+		if ( ! is_array( $args ) || ( array( TermCounts::TAXONOMY ) !== $list && array( BrandIndexing::TAXONOMY ) !== $list ) || ! $this->rank_math->is_sitemap_request() ) {
 			return $args;
 		}
 		$args['hide_empty'] = false;
 		$args['lang']       = '';
+		// Sitemap INDEX (Rank Math asks for ids to count the terms): a brand sitemap with no indexable brand is not announced at all.
+		if ( array( BrandIndexing::TAXONOMY ) === $list && null !== $this->brands && 'ids' === ( $args['fields'] ?? '' ) ) {
+			$ids             = $this->brands->indexable_ids();
+			$args['include'] = array() === $ids ? array( 0 ) : $ids;
+		}
 		return $args;
 	}
 
@@ -150,6 +166,9 @@ final class Sitemap {
 	 * @return mixed
 	 */
 	public function filter_entry( $url, $type = '', $term = null ) {
+		if ( 'term' === $type && $term instanceof \WP_Term && BrandIndexing::TAXONOMY === $term->taxonomy ) {
+			return null === $this->brands || $this->brands->is_indexable( $term ) ? $url : [];
+		}
 		if ( 'term' !== $type || ! $term instanceof \WP_Term || TermCounts::TAXONOMY !== $term->taxonomy ) {
 			return $url;
 		}

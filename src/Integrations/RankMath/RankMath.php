@@ -28,7 +28,7 @@ final class RankMath extends AbstractIntegration {
 	 * Rank Math sitemap options option name and its writable key (TASK-044a `apply-config`: the featured image is listed in the image sitemap).
 	 */
 	public const SITEMAP_OPTION   = 'rank-math-options-sitemap';
-	public const WRITABLE_SITEMAP = [ 'include_featured_image' ];
+	public const WRITABLE_SITEMAP = [ 'include_featured_image', 'tax_product_brand_sitemap' ];
 
 	/**
 	 * Rank Math titles options option name and its writable keys (`apply-config`: password-protected pages / products are `noindex`; `brand apply`: default social image URL + attachment id).

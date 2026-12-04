@@ -215,6 +215,24 @@ final class WooCommerce extends AbstractIntegration {
 	}
 
 	/**
+	 * Current My Account view (TASK-064, per-view `<title>`): '' when this is not the account page, `login` (logged out), `dashboard`, or
+	 * the endpoint slug (`orders`, `view-order`, `downloads`, `edit-address`, `edit-account`, `lost-password`). Public conditional tags only.
+	 */
+	public function account_endpoint(): string {
+		if ( ! $this->is_available() || ! function_exists( 'is_account_page' ) || ! is_account_page() ) {
+			return '';
+		}
+		if ( function_exists( 'is_wc_endpoint_url' ) ) {
+			foreach ( [ 'lost-password', 'view-order', 'orders', 'downloads', 'edit-address', 'edit-account' ] as $endpoint ) {
+				if ( is_wc_endpoint_url( $endpoint ) ) {
+					return $endpoint;
+				}
+			}
+		}
+		return is_user_logged_in() ? 'dashboard' : 'login';
+	}
+
+	/**
 	 * Parent-resolved product ids of a cart (variation -> parent), without starting a session: without an argument the cart is read
 	 * only when Woo has already loaded it (`WC()->cart`). Fallback: [].
 	 *
