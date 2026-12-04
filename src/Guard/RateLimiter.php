@@ -139,6 +139,7 @@ final class RateLimiter {
 			wp_cache_delete( $key . ':e', self::GROUP );
 			return;
 		}
+		delete_option( self::option_name( $key ) );
 		delete_transient( self::transient_name( $key ) );
 	}
 
@@ -149,7 +150,14 @@ final class RateLimiter {
 	 * @return mixed
 	 */
 	private static function read( string $key ) {
-		return wp_using_ext_object_cache() ? wp_cache_get( $key, self::GROUP ) : get_transient( self::transient_name( $key ) );
+		if ( wp_using_ext_object_cache() ) {
+			return wp_cache_get( $key, self::GROUP );
+		}
+		global $wpdb;
+		// Direct read: `get_option()` of a missing / non-autoloaded option costs the same single query but would go through the option cache the write below bypasses.
+		$raw   = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", self::option_name( $key ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$state = null === $raw ? false : maybe_unserialize( $raw );
+		return is_array( $state ) && isset( $state[0], $state[1] ) && (int) $state[1] > time() ? $state : false;
 	}
 
 	/**
@@ -164,7 +172,44 @@ final class RateLimiter {
 			wp_cache_set( $key, $state, self::GROUP, $ttl );
 			return;
 		}
-		set_transient( self::transient_name( $key ), $state, $ttl );
+		// One non-autoloaded option holding [ count, window end ] (TASK-067): a transient is TWO options (value + timeout) = 6 queries per hit
+		// without an object cache, this is 2 (one SELECT, one upsert). Expiry lives in the value; `purge_expired()` removes the leftovers.
+		unset( $ttl );
+		global $wpdb;
+		// ONE upsert (`update_option()` = autoload lookup + `SHOW FULL COLUMNS` + UPDATE = 3 queries). Never autoloaded, never in the option cache.
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off') ON DUPLICATE KEY UPDATE option_value = VALUES(option_value)", self::option_name( $key ), maybe_serialize( $state ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * Option name of a bucket entry (no object cache).
+	 *
+	 * @param string $key Entry key.
+	 */
+	private static function option_name( string $key ): string {
+		return 'vx_guard_rl_' . md5( $key );
+	}
+
+	/**
+	 * Delete the expired entries of the option store (daily job, bounded). No-op with an object cache.
+	 *
+	 * @return int Rows removed.
+	 */
+	public static function purge_expired(): int {
+		if ( wp_using_ext_object_cache() ) {
+			return 0;
+		}
+		global $wpdb;
+		$names = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 2000", $wpdb->esc_like( 'vx_guard_rl_' ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$gone  = 0;
+		$now   = time();
+		foreach ( (array) $names as $row ) {
+			$state = maybe_unserialize( $row['option_value'] );
+			if ( ! is_array( $state ) || ! isset( $state[1] ) || (int) $state[1] <= $now ) {
+				delete_option( (string) $row['option_name'] );
+				++$gone;
+			}
+		}
+		return $gone;
 	}
 
 	private static function transient_name( string $key ): string {

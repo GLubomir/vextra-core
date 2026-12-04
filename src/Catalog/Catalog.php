@@ -109,6 +109,7 @@ final class Catalog implements ModuleInterface {
 	public static function purge(): void {
 		if ( ! wp_using_ext_object_cache() ) {
 			delete_expired_transients( true );
+			\Vextra\Core\Guard\RateLimiter::purge_expired(); // TASK-067: rate-limit state is an option, not a transient.
 		}
 	}
 
