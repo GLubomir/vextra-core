@@ -63,48 +63,92 @@ final class Organization {
 	 */
 	public function filter( $graph ) {
 		$graph = $this->enrich_publisher( $graph );
-		return is_array( $graph ) ? $this->fill_seller_logo( $graph ) : $graph;
+		return is_array( $graph ) ? $this->fill_sellers( $graph ) : $graph;
 	}
 
 	/**
-	 * Fill `offers.seller.logo` of every Product node (Rank Math prints the seller as an inline Organization with `"logo": ""`).
-	 * Only an EMPTY logo is filled, with the same sanitized logo as the Organization node (one `#logo` ImageObject id, F2).
+	 * Seller of every offer (SEO-008): a reference `{"@id": "<home>#organization"}` when the SAME graph holds that Organization node with a
+	 * `name` (Google resolves the reference only then), otherwise Rank Math's inline Organization with the empty `logo` filled from the
+	 * sanitized provider logo (one `#logo` ImageObject id, F2).
 	 *
 	 * @param array<string,mixed> $graph JSON-LD nodes.
 	 * @return array<string,mixed>
 	 */
-	private function fill_seller_logo( array $graph ): array {
-		$logo = $this->data()['logo'];
-		if ( '' === $logo ) {
-			return $graph;
-		}
-		$image = [
+	private function fill_sellers( array $graph ): array {
+		$org_id = trailingslashit( (string) get_option( 'home' ) ) . '#organization';
+		$by_ref = $this->graph_has_organization( $graph, $org_id );
+		$logo   = $this->data()['logo'];
+		$image  = '' === $logo ? [] : [
 			'@type' => 'ImageObject',
 			'@id'   => trailingslashit( (string) get_option( 'home' ) ) . '#logo',
 			'url'   => $logo,
 		];
 		foreach ( $graph as $key => $node ) {
-			if ( is_array( $node ) && in_array( 'Product', (array) ( $node['@type'] ?? [] ), true ) && isset( $node['offers'] ) && is_array( $node['offers'] ) ) {
-				$graph[ $key ]['offers'] = $this->fill_offers( $node['offers'], $image );
+			if ( is_array( $node ) && array_intersect( [ 'Product', 'ProductGroup' ], (array) ( $node['@type'] ?? [] ) ) ) {
+				$graph[ $key ] = $this->fill_node( $node, $org_id, $by_ref, $image );
 			}
 		}
 		return $graph;
 	}
 
 	/**
-	 * Offer, AggregateOffer or a list of offers: fill the empty seller logo (recursive over nested `offers`).
+	 * Offers of a Product / ProductGroup node and of its variants.
+	 *
+	 * @param array<string,mixed> $node   Product node.
+	 * @param string              $org_id Organization `@id`.
+	 * @param bool                $by_ref Reference the Organization node.
+	 * @param array<string,mixed> $image  Logo ImageObject ([] = none).
+	 * @return array<string,mixed>
+	 */
+	private function fill_node( array $node, string $org_id, bool $by_ref, array $image ): array {
+		if ( isset( $node['offers'] ) && is_array( $node['offers'] ) ) {
+			$node['offers'] = $this->fill_offers( $node['offers'], $org_id, $by_ref, $image );
+		}
+		if ( isset( $node['hasVariant'] ) && is_array( $node['hasVariant'] ) ) {
+			foreach ( $node['hasVariant'] as $i => $variant ) {
+				if ( is_array( $variant ) ) {
+					$node['hasVariant'][ $i ] = $this->fill_node( $variant, $org_id, $by_ref, $image );
+				}
+			}
+		}
+		return $node;
+	}
+
+	/**
+	 * Whether a node with the Organization `@id` and a `name` exists in the graph (top level or the `publisher` entry).
+	 *
+	 * @param array<string,mixed> $graph  JSON-LD nodes.
+	 * @param string              $org_id Organization `@id`.
+	 */
+	private function graph_has_organization( array $graph, string $org_id ): bool {
+		foreach ( $graph as $node ) {
+			if ( is_array( $node ) && ( $node['@id'] ?? '' ) === $org_id && is_string( $node['name'] ?? null ) && '' !== trim( (string) $node['name'] ) && $this->is_organization( $node ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Offer, AggregateOffer or a list of offers: set the seller (recursive over nested `offers`).
 	 *
 	 * @param array<mixed>        $offers Offer node or list.
-	 * @param array<string,mixed> $image  Logo ImageObject.
+	 * @param string              $org_id Organization `@id`.
+	 * @param bool                $by_ref Reference the Organization node.
+	 * @param array<string,mixed> $image  Logo ImageObject ([] = none).
 	 * @return array<mixed>
 	 */
-	private function fill_offers( array $offers, array $image ): array {
-		if ( isset( $offers['seller'] ) && is_array( $offers['seller'] ) && empty( $offers['seller']['logo'] ) ) {
-			$offers['seller']['logo'] = $image;
+	private function fill_offers( array $offers, string $org_id, bool $by_ref, array $image ): array {
+		if ( isset( $offers['seller'] ) && is_array( $offers['seller'] ) ) {
+			if ( $by_ref ) {
+				$offers['seller'] = [ '@id' => $org_id ];
+			} elseif ( [] !== $image && empty( $offers['seller']['logo'] ) ) {
+				$offers['seller']['logo'] = $image;
+			}
 		}
 		foreach ( $offers as $key => $value ) {
 			if ( 'seller' !== $key && is_array( $value ) ) {
-				$offers[ $key ] = $this->fill_offers( $value, $image );
+				$offers[ $key ] = $this->fill_offers( $value, $org_id, $by_ref, $image );
 			}
 		}
 		return $offers;
