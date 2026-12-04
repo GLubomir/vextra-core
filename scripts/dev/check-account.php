@@ -1090,7 +1090,7 @@ $save  = static function ( array $fields ) use ( $http, $ip, &$c1, $edit, $field
 	return $res;
 };
 $newmail  = 't052-moved-' . $stamp . '@example.test';
-$notice   = static fn( array $page ): bool => false !== strpos( $page['body'], esc_html( \Vextra\Core\Account\EmailChange::sent_text() ) );
+$notice   = static fn( array $page ): bool => false !== strpos( $page['body'], esc_html( \Vextra\Core\Account\EmailChange::sent_text() ) ) || false !== strpos( $page['body'], esc_html( \Vextra\Core\Account\EmailChange::sent_text( true ) ) ); // TASK-053: combined text when names change in the same save.
 $no_known = static fn( array $page ): bool => false === stripos( $page['body'], 'зареєстр' ) && false === stripos( $page['body'], 'зарегистр' ) && false === stripos( $page['body'], 'already registered' );
 $save( [ 'account_email' => $newmail ] );
 clean_user_cache( $cust );
