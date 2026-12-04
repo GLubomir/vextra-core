@@ -6,7 +6,9 @@
  * non-paged pages and passes it through filter `pll_rel_hreflang_attributes` (array code => URL). This class rewrites
  * that array; it never prints anything itself. Dropped (empty array = nothing printed): search, 404, feeds, cart/checkout/
  * account pages, posts set to noindex in Rank Math, any language whose translation is not published, and (`product_cat`
- * archives) any language whose category twin is not indexable (no products in itself or descendants, or manual noindex).
+ * archives) any language whose category twin is not indexable (no products in itself or descendants, or manual noindex). `product_brand`
+ * archives (TASK-064): the set is emitted ONLY when the brand AND every twin pass `BrandIndexing::is_indexable()`; otherwise no member carries hreflang
+ * (an alternate that is noindex is invalid and the cluster would not be reciprocal).
  * `<html lang>` is untouched (`uk` / `ru-RU`).
  *
  * @package Vextra\Core
@@ -21,6 +23,7 @@ use Vextra\Core\Catalog\SalePage;
 use Vextra\Core\Catalog\SaleProducts;
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
+use Vextra\Core\Seo\BrandIndexing;
 use Vextra\Core\Seo\LaunchPages;
 use Vextra\Core\Seo\TermCounts;
 
@@ -52,10 +55,18 @@ final class Hreflang {
 	 */
 	private TermCounts $counts;
 
-	public function __construct( Polylang $polylang, RankMath $rank_math, TermCounts $counts ) {
+	/**
+	 * Brand archive predicate.
+	 *
+	 * @var BrandIndexing|null
+	 */
+	private ?BrandIndexing $brands;
+
+	public function __construct( Polylang $polylang, RankMath $rank_math, TermCounts $counts, ?BrandIndexing $brands = null ) {
 		$this->polylang  = $polylang;
 		$this->rank_math = $rank_math;
 		$this->counts    = $counts;
+		$this->brands    = $brands;
 	}
 
 	public function register(): void {
@@ -95,10 +106,11 @@ final class Hreflang {
 					$group[ (string) $lang ] = $link;
 				}
 			}
-		} elseif ( is_tax( TermCounts::TAXONOMY ) ) {
-			$group = [];
+		} elseif ( is_tax( TermCounts::TAXONOMY ) || is_tax( BrandIndexing::TAXONOMY ) ) {
+			$taxonomy = is_tax( BrandIndexing::TAXONOMY ) ? BrandIndexing::TAXONOMY : TermCounts::TAXONOMY;
+			$group    = [];
 			foreach ( $this->polylang->term_translations( (int) get_queried_object_id() ) as $lang => $id ) {
-				$link = get_term_link( (int) $id, TermCounts::TAXONOMY );
+				$link = get_term_link( (int) $id, $taxonomy );
 				if ( is_string( $link ) && '' !== $link ) {
 					$group[ (string) $lang ] = $link;
 				}
@@ -203,6 +215,11 @@ final class Hreflang {
 		if ( is_tax( TermCounts::TAXONOMY ) ) {
 			return ! $this->counts->is_indexable( (int) get_queried_object_id() );
 		}
+		if ( is_tax( BrandIndexing::TAXONOMY ) ) {
+			// The whole group must be indexable: a noindex twin means no hreflang on any member (fails closed without the predicate).
+			$id = (int) get_queried_object_id();
+			return null === $this->brands || ! $this->brands->all_indexable( array_values( [] !== $this->polylang->term_translations( $id ) ? $this->polylang->term_translations( $id ) : [ $id ] ) );
+		}
 		return false;
 	}
 
@@ -220,6 +237,9 @@ final class Hreflang {
 				}
 			}
 			return $out;
+		}
+		if ( is_tax( BrandIndexing::TAXONOMY ) ) {
+			return array_map( 'strval', array_keys( $this->polylang->term_translations( (int) get_queried_object_id() ) ) ); // Gate is in is_suppressed().
 		}
 		if ( ! is_singular() ) {
 			return null;

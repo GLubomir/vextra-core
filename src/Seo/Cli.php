@@ -222,7 +222,12 @@ final class Cli {
 			'pt_page_default_rich_snippet' => 'off',
 		];
 		$titles       = $this->rank_math->write_titles_settings( $title_values );
-		$sitemap      = $this->rank_math->write_sitemap_settings( [ 'include_featured_image' => 'on' ] );
+		$sitemap      = $this->rank_math->write_sitemap_settings(
+			[
+				'include_featured_image'    => 'on',
+				'tax_product_brand_sitemap' => 'on', // TASK-064: brand terms are sitemap-eligible; Seo\Sitemap lists only the indexable ones.
+			]
+		);
 		if ( null === $changed || null === $titles || null === $sitemap ) {
 			\WP_CLI::error( 'Could not write the Rank Math options; set the four settings by hand (docs/system/modules/seo.md).' );
 		}
@@ -250,7 +255,9 @@ final class Cli {
 		foreach ( $overrides as $page_id ) {
 			\WP_CLI::log( sprintf( 'page %d has a per-post schema override: %s (not changed)', $page_id, (string) get_post_meta( (int) $page_id, 'rank_math_rich_snippet', true ) ) );
 		}
-		\WP_CLI::log( sprintf( 'sitemap.include_featured_image = %s%s', $this->rank_math->stored_sitemap_setting( 'include_featured_image' ), array() !== $sitemap ? ' (changed)' : '' ) );
+		foreach ( [ 'include_featured_image', 'tax_product_brand_sitemap' ] as $key ) {
+			\WP_CLI::log( sprintf( 'sitemap.%s = %s%s', $key, $this->rank_math->stored_sitemap_setting( $key ), in_array( $key, $sitemap, true ) ? ' (changed)' : '' ) );
+		}
 		$total = count( $changed ) + count( $titles ) + count( $sitemap );
 		\WP_CLI::success( 0 === $total ? 'Already applied, nothing changed.' : sprintf( 'Applied %d setting(s).', $total ) );
 	}
