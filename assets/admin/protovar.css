@@ -37,6 +37,14 @@
 .vx-pv-cats select { max-width: 22rem; width: 100%; }
 .vx-pv-cats tr[hidden] { display: none; }
 @media (max-width: 782px) {
-	.vx-pv-cats select { max-width: 12rem; }
+	/* 375: the table fits the viewport (fixed layout, ID column hidden - search still matches ids, names wrap). */
+	.vx-pv .vx-pv-scroll { max-width: 100%; }
+	.vx-pv-cats { table-layout: fixed; width: 100%; }
+	.vx-pv-cats th:nth-child(1), .vx-pv-cats td:nth-child(1) { display: none; }
+	.vx-pv-cats th:nth-child(3), .vx-pv-cats td:nth-child(3) { width: 3rem; }
+	.vx-pv-cats th:nth-child(4), .vx-pv-cats td:nth-child(4) { width: 42%; }
+	.vx-pv-cats th:nth-child(5), .vx-pv-cats td:nth-child(5) { width: 3rem; }
+	.vx-pv-cats th, .vx-pv-cats td { padding: 6px 4px; overflow-wrap: anywhere; word-break: break-word; }
+	.vx-pv-cats select { max-width: 100%; min-width: 0; }
 	.vx-pv-actions form { display: inline-block; margin: 0 0 .5rem; }
 }

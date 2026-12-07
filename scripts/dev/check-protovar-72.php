@@ -68,6 +68,40 @@ $demo0 = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE met
 $home  = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 $src   = rtrim( (string) getenv( 'VXPV_FEED_DIR' ), '/\\' );
 
+// ---------------------------------------------------------------- Restore registry: runs on EVERY exit (success, FAIL exit, fatal),
+// so a re-run always starts from clean data (idempotent). Each closure is safe to run twice.
+$restore = [];
+register_shutdown_function(
+	static function () use ( &$restore ): void {
+		foreach ( array_reverse( $restore ) as $fn ) {
+			try {
+				$fn();
+			} catch ( \Throwable $e ) {
+				echo 'restore error: ' . $e->getMessage() . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+		}
+		$restore = [];
+	}
+);
+// Self-heal residue of an aborted earlier run: the test slug suffix carries the t072 marker.
+foreach ( $wpdb->get_results( "SELECT ID, post_name FROM {$wpdb->posts} WHERE post_type = 'product' AND post_name LIKE '%-t072man'" ) as $row ) {
+	wp_update_post(
+		[
+			'ID'        => (int) $row->ID,
+			'post_name' => substr( (string) $row->post_name, 0, -8 ),
+		]
+	);
+}
+$orig_breaker = get_option( 'vextra_pv_breaker', null );
+$restore[]    = static function () use ( $orig_breaker ): void {
+	if ( null === $orig_breaker ) {
+		delete_option( 'vextra_pv_breaker' );
+	} else {
+		update_option( 'vextra_pv_breaker', $orig_breaker, false );
+	}
+	delete_transient( 'vx_core_pv_overview' );
+};
+
 // ---------------------------------------------------------------- HTTP guard.
 $allow_feed = false;
 $http_log   = [];
@@ -346,6 +380,10 @@ if ( $static ) {
 
 // ================================================================ FULL MODE (writes; everything restored at the end).
 $cats_orig = get_option( Sync::CATS );
+$restore[] = static function () use ( $cats_orig ): void {
+	update_option( Sync::CATS, $cats_orig, false );
+	delete_option( Sync::LOCK );
+};
 $tmp_dir   = trailingslashit( get_temp_dir() ) . 'vx-t072-' . wp_generate_password( 6, false );
 wp_mkdir_p( $tmp_dir );
 $fixture_dir = '';
@@ -471,6 +509,16 @@ foreach ( array_filter( [ $pick_price, $o_b, $o_c, $o_d, $o_e, $o_f ] ) as $oid 
 }
 $orig_slug_e = $snap[ $o_e ]['slug'];
 $manual_e    = $orig_slug_e . '-t072man';
+$restore[]   = static function () use ( $pid, $o_e, $orig_slug_e ): void {
+	if ( get_post_field( 'post_name', $pid( $o_e ) ) !== $orig_slug_e ) {
+		wp_update_post(
+			[
+				'ID'        => $pid( $o_e ),
+				'post_name' => $orig_slug_e,
+			]
+		);
+	}
+};
 wp_update_post(
 	[
 		'ID'        => $pid( $o_e ),
@@ -480,6 +528,13 @@ wp_update_post(
 $pf = wc_get_product( $pid( $o_f ) );
 $pf->update_meta_data( ProductBuilder::META_LOCK, '1' );
 $pf->save_meta_data();
+$restore[] = static function () use ( $pid, $o_f ): void {
+	$p = wc_get_product( $pid( $o_f ) );
+	if ( $p instanceof WC_Product && '' !== (string) $p->get_meta( ProductBuilder::META_LOCK ) ) {
+		$p->delete_meta_data( ProductBuilder::META_LOCK );
+		$p->save_meta_data();
+	}
+};
 
 // ---- t072 offers (new products; pictures reuse already-imported files = no download).
 $pics_ok  = $base[ $o_b ]->pictures;
@@ -618,6 +673,13 @@ foreach ( $index as [ $id ] ) {
 	$pre_prices[ $id ] = wc_get_product( $id )->get_regular_price();
 }
 $saved_rules = get_option( Rules::OPTION, null );
+$restore[]   = static function () use ( $saved_rules ): void {
+	if ( null === $saved_rules ) {
+		delete_option( Rules::OPTION );
+	} else {
+		update_option( Rules::OPTION, $saved_rules, false );
+	}
+};
 $alt         = Rules::defaults()->to_array();
 $alt['tiers'][0]['value'] = 150.0; // < 200 UAH tier: +150 instead of +120.
 update_option( Rules::OPTION, $alt, false );
@@ -847,6 +909,15 @@ $tmp_cats['cats']['888888'] = [ $hostile, 1 ];
 update_option( Sync::CATS, $tmp_cats, false );
 EventLog::add( 'error', 'import', 'Hostile t072 ' . $hostile );
 $out = '';
+set_transient( // Огляд would call /me + /balance: the HTTP guard blocks them and the breaker would count 5 failures (test residue).
+	'vx_core_pv_overview',
+	[
+		'name'    => 't072',
+		'status'  => 'ok',
+		'balance' => [],
+	],
+	60
+);
 foreach ( [ 'categories', 'products', 'log', 'overview', 'pricing' ] as $tab ) {
 	$_GET['tab'] = $tab;
 	ob_start();
