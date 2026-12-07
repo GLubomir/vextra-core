@@ -55,6 +55,8 @@ final class CheckoutBlock implements IntegrationInterface {
 	}
 
 	/**
+	 * Script handles (the picker; Woo enqueues them on the Checkout block only).
+	 *
 	 * @return string[]
 	 */
 	public function get_script_handles(): array {
@@ -63,6 +65,8 @@ final class CheckoutBlock implements IntegrationInterface {
 	}
 
 	/**
+	 * No editor script (the picker is a SlotFill, not an editor block).
+	 *
 	 * @return string[]
 	 */
 	public function get_editor_script_handles(): array {
@@ -105,6 +109,7 @@ final class CheckoutBlock implements IntegrationInterface {
 				'rate'          => __( 'Забагато запитів, спробуйте за хвилину', 'vextra-core' ),
 				'error'         => __( 'Не вдалося завантажити список. Перевірте з’єднання', 'vextra-core' ),
 				'retry'         => __( 'Повторити', 'vextra-core' ),
+				/* translators: %d: number of results */
 				'found'         => __( 'Знайдено %d', 'vextra-core' ),
 				'reqCity'       => __( 'Оберіть місто зі списку', 'vextra-core' ),
 				'reqWh'         => __( 'Оберіть відділення або поштомат зі списку', 'vextra-core' ),
