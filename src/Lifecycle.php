@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace Vextra\Core;
 
 use Vextra\Core\Guard\DraftOrders;
+use Vextra\Core\Integrations\Partners\EventLog;
 use Vextra\Core\Security\OwnerBotRole;
+use Vextra\Core\Support\Schema;
 
 final class Lifecycle {
 
@@ -30,6 +32,7 @@ final class Lifecycle {
 		}
 
 		update_option( 'vextra_core_version', VEXTRA_CORE_VERSION, false );
+		Schema::install();
 		DraftOrders::ensure_scheduled();
 		OwnerBotRole::ensure(); // Deactivation keeps the role.
 	}
@@ -42,6 +45,7 @@ final class Lifecycle {
 
 		// Modules unschedule their own Action Scheduler hooks here.
 		DraftOrders::unschedule();
+		EventLog::unschedule();
 
 		$value   = $wpdb->esc_like( '_transient_vx_core_' ) . '%';
 		$timeout = $wpdb->esc_like( '_transient_timeout_vx_core_' ) . '%';
