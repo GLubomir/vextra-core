@@ -788,3 +788,6 @@ msgid_plural "Відмова / повернення <span class=\"count\">(%s)</
 msgstr[0] "Отказ / возврат <span class=\"count\">(%s)</span>"
 msgstr[1] "Отказ / возврат <span class=\"count\">(%s)</span>"
 msgstr[2] "Отказ / возврат <span class=\"count\">(%s)</span>"
+
+msgid "Оплата готівкою при отриманні."
+msgstr "Оплата наличными при получении."

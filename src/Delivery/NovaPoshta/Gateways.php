@@ -1,7 +1,9 @@
 <?php
 /**
  * COD gateway rules (TASK-073a): title / description stored in Ukrainian and translated at render (the order language wins), and only COD is
- * offered while every cart item is a Protovar product (a mixed cart keeps the other enabled gateways; today only COD is enabled anyway).
+ * offered while every cart item is a Protovar product. TASK-074 QA: the stored UA `instructions` (thank-you page + customer e-mails) are translated
+ * the same way, also outside the settings screen in admin (e-mails sent from the order screen run in the order locale via
+ * `Multilang\OrderLanguage::localize_gateways()`, which re-reads this option). A mixed cart keeps the other enabled gateways (today only COD is enabled anyway).
  *
  * @package Vextra\Core
  */
@@ -14,8 +16,9 @@ use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
 
 final class Gateways {
 
-	public const TITLE_UK       = 'Накладений платіж';
-	public const DESCRIPTION_UK = 'Оплата при отриманні у відділенні Нової Пошти';
+	public const TITLE_UK        = 'Накладений платіж';
+	public const DESCRIPTION_UK  = 'Оплата при отриманні у відділенні Нової Пошти';
+	public const INSTRUCTIONS_UK = 'Оплата готівкою при отриманні.';
 
 	public function register(): void {
 		// Block checkout data and the Store API order title read the stored settings, not get_title(): translate at option read.
@@ -32,7 +35,13 @@ final class Gateways {
 	 * @return mixed
 	 */
 	public function settings( $settings ) {
-		if ( ! is_array( $settings ) || ( is_admin() && ! wp_doing_ajax() ) ) {
+		if ( ! is_array( $settings ) ) {
+			return $settings;
+		}
+		if ( isset( $settings['instructions'] ) && ! self::on_settings_screen() && self::INSTRUCTIONS_UK === $settings['instructions'] ) {
+			$settings['instructions'] = __( 'Оплата готівкою при отриманні.', 'vextra-core' );
+		}
+		if ( is_admin() && ! wp_doing_ajax() ) {
 			return $settings;
 		}
 		if ( isset( $settings['title'] ) ) {
@@ -42,6 +51,14 @@ final class Gateways {
 			$settings['description'] = $this->description( $settings['description'], 'cod' );
 		}
 		return $settings;
+	}
+
+	/**
+	 * Woo > Settings (the owner edits the stored UA text there; never show a translation in the form).
+	 */
+	private static function on_settings_screen(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- screen detection only.
+		return is_admin() && ! wp_doing_ajax() && isset( $_GET['page'] ) && 'wc-settings' === sanitize_key( wp_unslash( $_GET['page'] ) );
 	}
 
 	/**
