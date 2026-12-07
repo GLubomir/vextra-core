@@ -22,6 +22,7 @@ use Vextra\Core\Checkout\Module as Checkout;
 use Vextra\Core\Compat\Compat;
 use Vextra\Core\Compat\Conflicts;
 use Vextra\Core\Contracts\ModuleInterface;
+use Vextra\Core\Delivery\Module as Delivery;
 use Vextra\Core\Dev\Dev;
 use Vextra\Core\Guard\Guard;
 use Vextra\Core\Health\Health;
@@ -72,6 +73,7 @@ final class Plugin {
 		Partners::class,
 		Cart::class,
 		Checkout::class,
+		Delivery::class,
 		Orders::class,
 		Account::class,
 		Brand::class,
