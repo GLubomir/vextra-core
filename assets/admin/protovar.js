@@ -117,7 +117,7 @@
 
 	function schedule() {
 		window.clearTimeout(timer);
-		timer = window.setTimeout(preview, 300);
+		timer = window.setTimeout(preview, 150);
 	}
 
 	document.getElementById('vx-pv-add-tier').addEventListener('click', function () {
