@@ -2,7 +2,8 @@
 /**
  * Product data fields of the Recommend module (TASK-038): partner, commission, stock-synced-at.
  *
- * - `_vx_partner_id`: slug `[a-z0-9_-]{0,40}`; empty = the store's default partner (ADR-009). Same partner as the anchor ranks first.
+ * - `_vx_partner_id`: slug `[a-z0-9_-]{0,40}`, optionally followed by `:<partner offer id>` (TASK-072 importer identity, e.g. `protovar:132552997`);
+ *   the partner = the part before `:`; empty = the store's default partner (ADR-009). Same partner as the anchor ranks first.
  * - `_vx_commission`: decimal percent 0..100, empty allowed (Phase 2 margin weight; stored only now).
  * - `_vx_stock_synced_at`: unix time of the last supplier stock sync, written by the import (E7); read-only in the admin.
  * Registered with `register_post_meta` (sanitised, NOT in REST). Admin: a small "Vextra" block on the product General tab; it is saved
@@ -72,7 +73,13 @@ final class Fields {
 	 */
 	public static function sanitize_partner( $value ): string {
 		$value = is_scalar( $value ) ? strtolower( (string) $value ) : '';
-		return substr( (string) preg_replace( '/[^a-z0-9_-]/', '', $value ), 0, 40 );
+		$parts = explode( ':', $value, 2 );
+		$slug  = substr( (string) preg_replace( '/[^a-z0-9_-]/', '', $parts[0] ), 0, 40 );
+		if ( isset( $parts[1] ) && '' !== $slug ) {
+			$offer = substr( (string) preg_replace( '/[^a-z0-9_-]/', '', $parts[1] ), 0, 40 );
+			return '' === $offer ? $slug : $slug . ':' . $offer; // TASK-072: importer identity `<partner>:<offer id>`.
+		}
+		return $slug;
 	}
 
 	/**
@@ -106,7 +113,8 @@ final class Fields {
 	 * @param int $product_id Product id.
 	 */
 	public static function partner( int $product_id ): string {
-		return self::sanitize_partner( get_post_meta( $product_id, self::PARTNER, true ) );
+		$value = self::sanitize_partner( get_post_meta( $product_id, self::PARTNER, true ) );
+		return explode( ':', $value, 2 )[0]; // `protovar:<offer id>` -> `protovar`.
 	}
 
 	/**

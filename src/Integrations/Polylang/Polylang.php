@@ -277,6 +277,62 @@ final class Polylang extends AbstractIntegration {
 	}
 
 	/**
+	 * Set the language of a term (TASK-072 importer: `pa_*` / brand twins).
+	 *
+	 * @param int    $term_id Term ID.
+	 * @param string $lang    Language slug.
+	 */
+	public function set_term_language( int $term_id, string $lang ): void {
+		if ( $this->is_ready() && $term_id > 0 && '' !== $lang && function_exists( 'pll_set_term_language' ) ) {
+			pll_set_term_language( $term_id, $lang );
+		}
+	}
+
+	/**
+	 * Link terms as translations of each other (TASK-072 importer).
+	 *
+	 * @param array<string,int> $group Language slug => term ID.
+	 */
+	public function save_term_translations( array $group ): void {
+		if ( $this->is_ready() && function_exists( 'pll_save_term_translations' ) ) {
+			pll_save_term_translations( $group );
+		}
+	}
+
+	/**
+	 * Store the translation of a registered string ("Strings translations" screen) when it is still untranslated. Polylang has no public
+	 * setter: this uses `PLL_MO` (import_from_db / add_entry / export_to_db), the same storage its admin screen writes; guarded, no-op when
+	 * the class or a method is missing (registered in docs/compat/integrations.md, TASK-072). An existing translation is never replaced.
+	 *
+	 * @param string $lang        Language slug.
+	 * @param string $source      Source string.
+	 * @param string $translation Translation.
+	 * @return bool True when written.
+	 */
+	public function set_string_translation( string $lang, string $source, string $translation ): bool {
+		if ( ! $this->is_ready() || '' === $lang || '' === $source || '' === $translation || ! class_exists( 'PLL_MO' ) || ! function_exists( 'PLL' ) ) {
+			return false;
+		}
+		$pll = PLL();
+		if ( ! is_object( $pll ) || ! isset( $pll->model ) || ! method_exists( $pll->model, 'get_language' ) ) {
+			return false;
+		}
+		$language = $pll->model->get_language( $lang );
+		$mo       = new \PLL_MO();
+		if ( ! $language || ! method_exists( $mo, 'import_from_db' ) || ! method_exists( $mo, 'export_to_db' ) ) {
+			return false;
+		}
+		$mo->import_from_db( $language );
+		$current = $mo->translate( $source );
+		if ( '' !== $current && $current !== $source ) {
+			return false;
+		}
+		$mo->add_entry( $mo->make_entry( $source, $translation ) );
+		$mo->export_to_db( $language );
+		return true;
+	}
+
+	/**
 	 * WordPress locale (e.g. `ru_RU`) of a language slug, '' when unknown.
 	 *
 	 * @param string $lang Language slug.

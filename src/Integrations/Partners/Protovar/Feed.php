@@ -2,8 +2,10 @@
 /**
  * Protovar YML feed reader (ADR-009): streaming, memory-flat. UA feed `<name>` / `<name_ua>` = Ukrainian, RU feed `<name>` = Russian.
  *
- * Download: `wp_remote_get( stream => true )` into a private temp file (never inside the web root; fallback
- * `uploads/vextra-private/` with a deny file), deleted in `finally`. Parse: `XMLReader` with LIBXML_NONET, no entity substitution,
+ * Download: `wp_safe_remote_get( stream => true, redirection => 0 )`, https only (SEC-119), into a private temp file created under
+ * `umask(0077)` + chmod 0600 (SEC-118; never inside the web root; fallback `uploads/vextra-private/` with a deny file), deleted in `finally`.
+ * Local fixture (TASK-072, dev only): filter `vextra/protovar/feed_source` ( '' , 'UA'|'RU' ) may return a readable local XML path; it is
+ * honoured ONLY when `wp_get_environment_type()` is `local` (the file is read in place, never deleted). Parse: `XMLReader` with LIBXML_NONET, no entity substitution,
  * no DTD loading (no XXE), one `<offer>` at a time. Failures return/record a WP_Error + an EventLog row; the API breaker is untouched.
  *
  * @package Vextra\Core
@@ -50,6 +52,13 @@ final class Feed {
 	 */
 	private int $ru_count = 0;
 
+	/**
+	 * Offers per partner category after offers() ran.
+	 *
+	 * @var array<string,int>
+	 */
+	private array $category_counts = [];
+
 	public function is_configured(): bool {
 		return '' !== Protovar::setting( 'FEED_URL' ) && '' !== Protovar::setting( 'FEED_URL_RU' );
 	}
@@ -67,17 +76,27 @@ final class Feed {
 	}
 
 	/**
+	 * Offers per partner category id (filled by offers()).
+	 *
+	 * @return array<string,int>
+	 */
+	public function category_counts(): array {
+		return $this->category_counts;
+	}
+
+	/**
 	 * Stream merged offers: pass 1 builds `id => RU name` from the RU feed, pass 2 streams the UA feed.
 	 * On a fatal problem the generator ends early and error() holds the reason.
 	 *
 	 * @return \Generator<int,OfferDto>
 	 */
 	public function offers(): \Generator {
-		$this->error      = null;
-		$this->ru_error   = null;
-		$this->categories = null;
-		$this->ru_count   = 0;
-		$t0               = microtime( true );
+		$this->error           = null;
+		$this->ru_error        = null;
+		$this->categories      = null;
+		$this->ru_count        = 0;
+		$this->category_counts = [];
+		$t0                    = microtime( true );
 
 		$ua_url = Protovar::setting( 'FEED_URL' );
 		if ( '' === $ua_url ) {
@@ -90,7 +109,8 @@ final class Feed {
 		if ( '' === $ru_url ) {
 			$this->ru_error = new \WP_Error( 'vx_pv_feed_not_configured', 'Фід RU не задано.' );
 		} else {
-			$ru_file = $this->download( $ru_url, 'RU' );
+			$ru_local = $this->local_source( 'RU' );
+			$ru_file  = '' !== $ru_local ? $ru_local : $this->download( $ru_url, 'RU' );
 			if ( is_wp_error( $ru_file ) ) {
 				$this->ru_error = $ru_file;
 			} else {
@@ -103,13 +123,16 @@ final class Feed {
 				} catch ( \Throwable $e ) {
 					$this->ru_error = $this->fail( new \WP_Error( 'vx_pv_feed_parse', $e->getMessage() ), 'RU' );
 				} finally {
-					$this->discard( $ru_file );
+					if ( '' === $ru_local ) {
+						$this->discard( $ru_file );
+					}
 				}
 			}
 		}
 		$this->ru_count = count( $ru_map );
 
-		$ua_file = $this->download( $ua_url, 'UA' );
+		$ua_local = $this->local_source( 'UA' );
+		$ua_file  = '' !== $ua_local ? $ua_local : $this->download( $ua_url, 'UA' );
 		if ( is_wp_error( $ua_file ) ) {
 			$this->error = $ua_file;
 			return;
@@ -124,8 +147,10 @@ final class Feed {
 					continue;
 				}
 				++$n;
-				$this->categories = $cats;
-				$ru               = $ru_map[ $item['id'] ] ?? '';
+				$this->categories              = $cats;
+				$cid                           = (string) $item['category'];
+				$this->category_counts[ $cid ] = ( $this->category_counts[ $cid ] ?? 0 ) + 1; // phpcs:ignore WordPress.Arrays.MultipleStatementAlignment
+				$ru                            = $ru_map[ $item['id'] ] ?? '';
 				yield $this->dto( $item, $ru );
 			}
 			$this->categories = $cats;
@@ -133,7 +158,9 @@ final class Feed {
 		} catch ( \Throwable $e ) {
 			$this->fail( new \WP_Error( 'vx_pv_feed_parse', $e->getMessage() ), 'UA' );
 		} finally {
-			$this->discard( $ua_file );
+			if ( '' === $ua_local ) {
+				$this->discard( $ua_file );
+			}
 		}
 	}
 
@@ -150,7 +177,8 @@ final class Feed {
 		if ( '' === $url ) {
 			return $this->fail( new \WP_Error( 'vx_pv_feed_not_configured', 'Фід UA не задано.' ), 'UA' );
 		}
-		$file = $this->download( $url, 'UA' );
+		$local = $this->local_source( 'UA' );
+		$file  = '' !== $local ? $local : $this->download( $url, 'UA' );
 		if ( is_wp_error( $file ) ) {
 			return $file;
 		}
@@ -166,7 +194,9 @@ final class Feed {
 		} catch ( \Throwable $e ) {
 			return $this->fail( new \WP_Error( 'vx_pv_feed_parse', $e->getMessage() ), 'UA' );
 		} finally {
-			$this->discard( $file );
+			if ( '' === $local ) {
+				$this->discard( $file );
+			}
 		}
 		$this->categories = $cats;
 		return $cats;
@@ -332,6 +362,9 @@ final class Feed {
 	 * @return string|\WP_Error
 	 */
 	private function download( string $url, string $label ): string|\WP_Error {
+		if ( 'https' !== strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) ) ) {
+			return $this->fail( new \WP_Error( 'vx_pv_feed_scheme', 'Фід ' . $label . ': дозволено лише https.' ), $label );
+		}
 		$dir = $this->private_dir();
 		if ( is_wp_error( $dir ) ) {
 			return $this->fail( $dir, $label );
@@ -339,14 +372,22 @@ final class Feed {
 		if ( ! function_exists( 'wp_tempnam' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
-		$tmp = wp_tempnam( 'vxpv-' . strtolower( $label ) . '.xml', $dir );
+		$tmp   = '';
+		$umask = umask( 0077 ); // SEC-118: the temp file is never world/group readable, even for a moment.
+		try {
+			$tmp = wp_tempnam( 'vxpv-' . strtolower( $label ) . '.xml', $dir );
+			if ( '' !== $tmp && is_string( $tmp ) ) {
+				@chmod( $tmp, 0600 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
+			}
+		} finally {
+			umask( $umask );
+		}
 		if ( '' === $tmp || ! is_string( $tmp ) ) {
 			return $this->fail( new \WP_Error( 'vx_pv_feed_tmp', 'Не вдалося створити тимчасовий файл.' ), $label );
 		}
-		@chmod( $tmp, 0600 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
 
 		$t0  = microtime( true );
-		$res = wp_remote_get(
+		$res = wp_safe_remote_get(
 			$url,
 			[
 				'stream'              => true,
@@ -354,7 +395,7 @@ final class Feed {
 				'timeout'             => 60,
 				'limit_response_size' => self::MAX_BYTES,
 				'user-agent'          => Client::user_agent(),
-				'redirection'         => 3,
+				'redirection'         => 0, // SEC-119: a redirect is a failure (no hop to another host / private IP).
 			]
 		);
 		$ms  = (int) round( ( microtime( true ) - $t0 ) * 1000 );
@@ -387,7 +428,7 @@ final class Feed {
 	 *
 	 * @return string|\WP_Error
 	 */
-	private function private_dir(): string|\WP_Error {
+	public function private_dir(): string|\WP_Error {
 		$tmp  = rtrim( wp_normalize_path( get_temp_dir() ), '/' );
 		$root = rtrim( wp_normalize_path( ABSPATH ), '/' );
 		if ( '' !== $tmp && is_dir( $tmp ) && wp_is_writable( $tmp ) && 0 !== stripos( $tmp . '/', $root . '/' ) ) {
@@ -408,6 +449,25 @@ final class Feed {
 			}
 		}
 		return $dir;
+	}
+
+	/**
+	 * Local fixture file for a feed (dev only, `WP_ENVIRONMENT_TYPE=local`), '' = use the real feed.
+	 *
+	 * @param string $label UA|RU.
+	 */
+	private function local_source( string $label ): string {
+		if ( 'local' !== wp_get_environment_type() || ! has_filter( 'vextra/protovar/feed_source' ) ) {
+			return '';
+		}
+		/**
+		 * Local fixture XML path for a feed (dev/test only; ignored outside the local environment).
+		 *
+		 * @param string $path  '' = real feed.
+		 * @param string $label UA|RU.
+		 */
+		$path = (string) apply_filters( 'vextra/protovar/feed_source', '', $label );
+		return '' !== $path && is_file( $path ) && is_readable( $path ) ? $path : '';
 	}
 
 	private function discard( string $file ): void {

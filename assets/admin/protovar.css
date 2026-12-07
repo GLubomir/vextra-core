@@ -32,3 +32,11 @@
 	.vx-pv .vx-pv-preview label{display:flex;flex-direction:column;align-items:stretch;margin-right:0;margin-bottom:8px;width:100%}
 	.vx-pv .vx-pv-preview select,.vx-pv .vx-pv-preview input{width:100%;min-width:0}
 }
+/* TASK-072: Категорії / Товари */
+.vx-pv-cats td, .vx-pv-cats th { vertical-align: middle; }
+.vx-pv-cats select { max-width: 22rem; width: 100%; }
+.vx-pv-cats tr[hidden] { display: none; }
+@media (max-width: 782px) {
+	.vx-pv-cats select { max-width: 12rem; }
+	.vx-pv-actions form { display: inline-block; margin: 0 0 .5rem; }
+}

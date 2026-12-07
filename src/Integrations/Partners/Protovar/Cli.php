@@ -1,7 +1,7 @@
 <?php
 /**
- * WP-CLI: `wp vextra protovar status` and `wp vextra protovar feed-stats`. CLI only. Output passes the Redactor and never
- * contains the key, feed URLs or fragments of them.
+ * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072). CLI only. Output passes the Redactor and
+ * never contains the key, feed URLs or fragments of them.
  *
  * @package Vextra\Core
  */
@@ -30,6 +30,189 @@ final class Cli {
 	public function register(): void {
 		\WP_CLI::add_command( 'vextra protovar status', [ $this, 'status' ], [ 'shortdesc' => 'Protovar connection: constants, /me, /balance, circuit breaker. Never prints secrets.' ] );
 		\WP_CLI::add_command( 'vextra protovar feed-stats', [ $this, 'feed_stats' ], [ 'shortdesc' => 'Stream both feeds and print statistics (no products or terms are written). Flags: --top=<N> (default 20), --format=table|json.' ] );
+		\WP_CLI::add_command( 'vextra protovar map', [ $this, 'map' ], [ 'shortdesc' => 'Category mapping. `map 152:28 188:29` or `--set=152:28,188:29` (import ON; `--no-import` = mapping only, `152:0` removes); no args = list.' ] );
+		\WP_CLI::add_command( 'vextra protovar import', [ $this, 'import' ], [ 'shortdesc' => 'Import mapped categories (UA + RU twins), DB dump first. Flags: --dry-run, --limit=<N>, --category=<partner id>.' ] );
+		\WP_CLI::add_command( 'vextra protovar sync', [ $this, 'sync' ], [ 'shortdesc' => 'Run the feed sync now, inline (no dump). --enqueue = queue it in Action Scheduler instead.' ] );
+		\WP_CLI::add_command( 'vextra protovar reprice', [ $this, 'reprice' ], [ 'shortdesc' => 'Re-price every imported product with the saved rules (DB dump first). --enqueue = Action Scheduler.' ] );
+	}
+
+	/**
+	 * Map.
+	 *
+	 * @param array<int,string>   $args  Positional `partner:term` pairs.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function map( array $args, array $assoc ): void {
+		$pairs = $args;
+		if ( isset( $assoc['set'] ) && is_string( $assoc['set'] ) ) {
+			$pairs = array_merge( $pairs, explode( ',', $assoc['set'] ) );
+		}
+		if ( array() === $pairs ) {
+			$rows = [];
+			foreach ( CategoryMap::all() as $id => $row ) {
+				$t      = get_term( $row['term'], 'product_cat' );
+				$rows[] = [
+					'partner'   => $id,
+					'name'      => $row['name'],
+					'term'      => $row['term'],
+					'term_name' => $t instanceof \WP_Term ? $t->name : '?',
+					'import'    => $row['import'] ? 'yes' : 'no',
+				];
+			}
+			\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $rows ), [ 'partner', 'name', 'term', 'term_name', 'import' ] );
+			return;
+		}
+		$import = ! isset( $assoc['import'] ) || ! in_array( (string) $assoc['import'], [ '0', 'false', 'no' ], true );
+		$rows   = [];
+		foreach ( $pairs as $pair ) {
+			if ( 1 !== preg_match( '/^\s*(\d{1,12})\s*:\s*(\d{1,12})\s*$/', (string) $pair, $m ) ) {
+				\WP_CLI::error( 'Формат: <partner id>:<term id>.' );
+			}
+			$rows[ $m[1] ] = [
+				'term'   => (int) $m[2],
+				'import' => $import && (int) $m[2] > 0,
+			];
+		}
+		$opt   = get_option( Sync::CATS, [] );
+		$names = [];
+		foreach ( is_array( $opt ) && isset( $opt['cats'] ) ? (array) $opt['cats'] : [] as $id => $row ) {
+			$names[ (int) $id ] = (string) ( $row[0] ?? '' );
+		}
+		if ( array() === $names ) {
+			$cats = $this->partner->feed()->categories();
+			if ( is_array( $cats ) ) {
+				Sync::store_categories( $cats, [] );
+				$names = $cats;
+			}
+		}
+		foreach ( array_keys( $rows ) as $id ) {
+			if ( (int) $rows[ $id ]['term'] > 0 && ! isset( $names[ (int) $id ] ) ) {
+				\WP_CLI::error( 'Категорії партнера #' . $id . ' немає у фіді.' );
+			}
+		}
+		$errors = CategoryMap::merge( $rows, $names );
+		if ( array() !== $errors ) {
+			foreach ( $errors as $id => $e ) {
+				\WP_CLI::warning( '#' . $id . ': ' . $e );
+			}
+			\WP_CLI::error( 'Мапінг не збережено.' );
+		}
+		$pll = \Vextra\Core\Plugin::instance()->integration( 'polylang' );
+		if ( $pll instanceof \Vextra\Core\Integrations\Polylang\Polylang ) {
+			$created = ( new ProductBuilder( $pll, new Images( $pll ) ) )->ensure_attributes();
+			if ( array() !== $created ) {
+				\WP_CLI::log( 'Створено атрибути: ' . implode( ', ', $created ) );
+			}
+		}
+		Sync::ensure_scheduled();
+		foreach ( $rows as $id => $row ) {
+			\WP_CLI::log( sprintf( '#%s «%s» -> %d (%s)', $id, (string) Redactor::clean( (string) ( $names[ (int) $id ] ?? '' ) ), $row['term'], $row['import'] ? 'імпорт' : 'без імпорту' ) );
+		}
+		\WP_CLI::success( 'Мапінг збережено.' );
+	}
+
+	/**
+	 * Import.
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function import( array $args, array $assoc ): void {
+		unset( $args );
+		$opts = [
+			'inline' => true,
+			'dry'    => ! empty( $assoc['dry-run'] ),
+			'limit'  => isset( $assoc['limit'] ) ? max( 0, (int) $assoc['limit'] ) : 0,
+			'tick'   => static function ( array $s ): void {
+				\WP_CLI::log( sprintf( '... %d/%d', (int) ( $s['created'] ?? 0 ) + (int) ( $s['created_draft'] ?? 0 ) + (int) ( $s['updated'] ?? 0 ) + (int) ( $s['unchanged'] ?? 0 ) + (int) ( $s['skipped_price'] ?? 0 ) + (int) ( $s['error'] ?? 0 ), (int) ( $s['total'] ?? 0 ) ) );
+			},
+		];
+		if ( isset( $assoc['category'] ) ) {
+			$opts['category'] = (string) absint( $assoc['category'] );
+		}
+		$this->run( 'import', $opts );
+	}
+
+	/**
+	 * Sync.
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function sync( array $args, array $assoc ): void {
+		unset( $args );
+		if ( ! empty( $assoc['enqueue'] ) ) {
+			\WP_CLI::log( Sync::enqueue_now() );
+			return;
+		}
+		$this->run( 'sync', [ 'inline' => true ] );
+	}
+
+	/**
+	 * Reprice.
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function reprice( array $args, array $assoc ): void {
+		unset( $args );
+		if ( ! empty( $assoc['enqueue'] ) ) {
+			\WP_CLI::log( Reprice::enqueue() );
+			return;
+		}
+		$stats = ( new Reprice() )->run_inline();
+		if ( ! isset( $stats['finished'] ) ) {
+			\WP_CLI::error( 'Перерахунок не виконано (див. Журнал).' );
+		}
+		\WP_CLI::success( sprintf( 'Перевірено %d, змінено %d, помилок %d.', (int) $stats['checked'], (int) $stats['changed'], (int) $stats['errors'] ) );
+	}
+
+	/**
+	 * Run import / sync inline and print the summary.
+	 *
+	 * @param string              $mode import|sync.
+	 * @param array<string,mixed> $opts Options.
+	 */
+	private function run( string $mode, array $opts ): void {
+		$res = ( new Sync() )->start( $mode, $opts );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( (string) Redactor::clean( $res->get_error_message() ) );
+		}
+		if ( ! empty( $opts['dry'] ) ) {
+			$rows = [];
+			foreach ( (array) $res['categories'] as $cat => $c ) {
+				$rows[] = [
+					'category'        => (string) $cat,
+					'would_create'    => $c['would_create'],
+					'would_draft'     => $c['would_draft'],
+					'would_update'    => $c['would_update'],
+					'unchanged'       => $c['unchanged'],
+					'skipped_price'   => $c['skipped_price'],
+					'skipped_trashed' => $c['skipped_trashed'],
+				];
+			}
+			\WP_CLI::log( 'Offers in feed: ' . (int) $res['feed'] );
+			\WP_CLI\Utils\format_items( 'table', $rows, [ 'category', 'would_create', 'would_draft', 'would_update', 'unchanged', 'skipped_price', 'skipped_trashed' ] );
+			foreach ( (array) $res['drafts'] as $line ) {
+				\WP_CLI::log( 'draft: ' . (string) Redactor::clean( (string) $line ) );
+			}
+			\WP_CLI::success( 'Dry run: nothing written.' );
+			return;
+		}
+		$rows = [];
+		foreach ( (array) $res as $k => $v ) {
+			if ( is_scalar( $v ) ) {
+				$rows[] = [
+					'metric' => (string) $k,
+					'value'  => 'started' === $k || 'finished' === $k ? wp_date( 'Y-m-d H:i:s', (int) $v ) : (string) $v,
+				];
+			}
+		}
+		\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $rows ), [ 'metric', 'value' ] );
+		if ( 'ok' !== ( $res['status'] ?? '' ) ) {
+			\WP_CLI::error( 'Run finished with an error (see Журнал).' );
+		}
+		\WP_CLI::success( 'Done.' );
 	}
 
 	/**
@@ -93,6 +276,25 @@ final class Cli {
 		$rows[] = [
 			'item'  => 'Circuit breaker',
 			'value' => $client->breaker()->is_open() ? 'відкрито до ' . wp_date( 'H:i', $b['open_until'] ) . ', fails ' . $b['fails'] . '/' . Breaker::THRESHOLD : 'закрито, fails ' . $b['fails'] . '/' . Breaker::THRESHOLD,
+		];
+
+		foreach ( Counters::get() as $k => $v ) {
+			$rows[] = [
+				'item'  => 'Товари: ' . $k,
+				'value' => (string) $v,
+			];
+		}
+		$stats = get_option( Sync::STATS, [] );
+		if ( is_array( $stats ) && isset( $stats['last']['finished'] ) ) {
+			$rows[] = [
+				'item'  => 'Останній запуск',
+				'value' => $stats['last']['mode'] . ' ' . wp_date( 'Y-m-d H:i', (int) $stats['last']['finished'] ) . ' ' . $stats['last']['status'],
+			];
+		}
+		$next   = function_exists( 'as_next_scheduled_action' ) ? as_next_scheduled_action( Sync::HOOK, [], Sync::GROUP ) : false;
+		$rows[] = [
+			'item'  => 'Наступна синхронізація',
+			'value' => is_int( $next ) ? wp_date( 'Y-m-d H:i', $next ) : ( true === $next ? 'виконується' : '—' ),
 		];
 
 		\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $rows ), [ 'item', 'value' ] );
@@ -192,6 +394,7 @@ final class Cli {
 			'peak_memory_abs_mb'     => round( $peak / 1048576, 1 ),
 		];
 		update_option( self::STATS_OPTION, $sum + [ 'at' => time() ], false );
+		Sync::store_categories( $categories, $cats );
 
 		if ( 'json' === $fmt ) {
 			\WP_CLI::line( (string) Redactor::clean( (string) wp_json_encode( $sum + [ 'top_categories' => $topc ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) ) );

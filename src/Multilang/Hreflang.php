@@ -8,7 +8,8 @@
  * account pages, posts set to noindex in Rank Math, any language whose translation is not published, and (`product_cat`
  * archives) any language whose category twin is not indexable (no products in itself or descendants, or manual noindex). `product_brand`
  * archives (TASK-064): the set is emitted ONLY when the brand AND every twin pass `BrandIndexing::is_indexable()`; otherwise no member carries hreflang
- * (an alternate that is noindex is invalid and the cluster would not be reciprocal).
+ * (an alternate that is noindex is invalid and the cluster would not be reciprocal). Products whose translation group is untranslated
+ * (`UntranslatedRu::is_untranslated()`, TASK-072) print no hreflang on any member.
  * `<html lang>` is untouched (`uk` / `ru-RU`).
  *
  * @package Vextra\Core
@@ -209,6 +210,9 @@ final class Hreflang {
 			$id = (int) get_queried_object_id();
 			if ( SalePage::is_sale_page() && 0 === SaleProducts::count( SalePage::language_of( $id ) ) ) {
 				return true;
+			}
+			if ( is_singular( 'product' ) && UntranslatedRu::is_untranslated( $id ) ) {
+				return true; // RU twin noindex while untranslated: no alternate pair on either member.
 			}
 			return ! LaunchPages::shared( $this->polylang )->is_indexable( $id, $this->rank_math );
 		}
