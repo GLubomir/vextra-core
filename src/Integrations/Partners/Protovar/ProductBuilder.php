@@ -30,26 +30,27 @@ use Vextra\Core\Seo\Transliterator;
 
 final class ProductBuilder {
 
-	public const PARTNER      = 'protovar';
-	public const META_PARTNER = '_vx_partner';
-	public const META_ID      = '_vx_partner_id';
-	public const META_SKU     = '_vx_partner_sku';
-	public const META_DROP    = '_vx_drop_price';
-	public const META_DROP_AT = '_vx_drop_price_at';
-	public const META_SOURCE  = '_vx_desc_source';
-	public const META_THIN    = '_vx_thin';
-	public const META_GROUP   = '_vx_group_hint';
-	public const META_SYNCED  = '_vx_stock_synced_at';
-	public const META_HASH    = '_vx_pv_hash';
-	public const META_CHASH   = '_vx_pv_content_hash';
-	public const META_PICS    = '_vx_pv_pics';
-	public const META_MISSING = '_vx_pv_missing_since';
-	public const META_DRAFT   = '_vx_pv_draft_reason';
-	public const META_LOCK    = '_vx_lock_content';
-	public const META_RU      = '_vx_ru_untranslated';
-	public const THIN_CHARS   = 150;
-	public const SYNC_REFRESH = 12 * HOUR_IN_SECONDS; // `_vx_stock_synced_at` (unix; Recommend stale check 72 h) refresh of unchanged offers.
-	private const BRAND_TAX   = 'product_brand';
+	public const PARTNER         = 'protovar';
+	public const META_PARTNER    = '_vx_partner';
+	public const META_ID         = '_vx_partner_id';
+	public const META_SKU        = '_vx_partner_sku';
+	public const META_DROP       = '_vx_drop_price';
+	public const META_DROP_AT    = '_vx_drop_price_at';
+	public const META_SOURCE     = '_vx_desc_source';
+	public const META_THIN       = '_vx_thin';
+	public const META_GROUP      = '_vx_group_hint';
+	public const META_SYNCED     = '_vx_stock_synced_at';
+	public const META_HASH       = '_vx_pv_hash';
+	public const META_CHASH      = '_vx_pv_content_hash';
+	public const META_PICS       = '_vx_pv_pics';
+	public const META_MISSING    = '_vx_pv_missing_since';
+	public const META_DRAFT      = '_vx_pv_draft_reason';
+	public const META_LOCK       = '_vx_lock_content';
+	public const META_RU         = '_vx_ru_untranslated';
+	public const THIN_CHARS      = 150;
+	public const CONTENT_VERSION = 2; // Bump when the mapping rules change: every imported product gets one content update (slugs never).
+	public const SYNC_REFRESH    = 12 * HOUR_IN_SECONDS; // `_vx_stock_synced_at` (unix; Recommend stale check 72 h) refresh of unchanged offers.
+	private const BRAND_TAX      = 'product_brand';
 
 	/**
 	 * Polylang adapter.
@@ -112,7 +113,7 @@ final class ProductBuilder {
 	 * @param OfferDto $o Offer.
 	 */
 	public static function content_hash( OfferDto $o ): string {
-		return md5( (string) wp_json_encode( [ $o->nameUa, $o->nameRu, $o->description, $o->params, $o->pictures, $o->vendor, $o->vendorCode ] ) );
+		return md5( (string) wp_json_encode( [ self::CONTENT_VERSION, $o->nameUa, $o->nameRu, $o->description, $o->params, $o->pictures, $o->vendor, $o->vendorCode ] ) );
 	}
 
 	/**
@@ -123,9 +124,9 @@ final class ProductBuilder {
 	 * @return array<string,mixed>
 	 */
 	public function plan( OfferDto $o, int $term_id ): array {
-		$name_ua = TextSanitizer::name( $o->nameUa );
+		$name_ua = AttributeNormalizer::fix_colour_words( TextSanitizer::name( $o->nameUa ), 'uk' );
 		$name_ru = TextSanitizer::name( $o->nameRu );
-		$name_ru = '' === $name_ru ? $name_ua : $name_ru;
+		$name_ru = AttributeNormalizer::fix_colour_words( '' === $name_ru ? $name_ua : $name_ru, 'ru' );
 		$attrs   = AttributeNormalizer::classify( $o->params );
 
 		$title_ua = $name_ua;
@@ -142,7 +143,7 @@ final class ProductBuilder {
 		$pics    = array_values( array_unique( $o->pictures ) ); // All go to Images (rejections are logged there).
 		$usable  = array_filter( $pics, [ Images::class, 'url_ok' ] );
 		$vendor  = TextSanitizer::value( $o->vendor, 100 );
-		$vendor  = 'vextra' === mb_strtolower( trim( $vendor ), 'UTF-8' ) ? '' : $vendor;
+		$vendor  = 'vextra' === mb_strtolower( trim( $vendor ), 'UTF-8' ) ? '' : AttributeNormalizer::brand( $vendor );
 		$reasons = [];
 		if ( '' === $name_ua ) {
 			$reasons[] = 'немає назви';
@@ -280,6 +281,7 @@ final class ProductBuilder {
 		$ru_plan = null;
 		if ( $content && ! $locked ) {
 			$cat = $term_id > 0 ? $term_id : ( (array) $p->get_category_ids() )[0] ?? 0;
+			$this->refresh_alts( $p, (string) $p->get_name( 'edit' ), (string) $plan['title_ua'] );
 			$p->set_name( (string) $plan['title_ua'] );
 			$this->content( $p, $o, $plan, (int) $cat );
 			$this->brand( $id, (string) $plan['vendor'] );
@@ -676,6 +678,7 @@ final class ProductBuilder {
 			$dirty = true;
 		}
 		if ( null !== $plan && '1' === (string) $t->get_meta( self::META_RU, true ) ) {
+			$this->refresh_alts( $t, (string) $t->get_name( 'edit' ), (string) $plan['title_ru'] );
 			$t->set_name( (string) $plan['title_ru'] );
 			$t->set_description( (string) $plan['desc'] );
 			$attrs = $t->get_attributes( 'edit' );
@@ -696,6 +699,34 @@ final class ProductBuilder {
 			ProductSync::guarded( static fn() => $t->save() );
 			if ( null !== $plan ) {
 				$this->ru_alts( $ru_id, (string) $plan['title_ru'] );
+			}
+		}
+	}
+
+	/**
+	 * Title changed: pictures whose alt still is the old-name pattern get the new one (a shared picture carrying another product's
+	 * name is left alone).
+	 *
+	 * @param \WC_Product $p   Product.
+	 * @param string      $old Old title.
+	 * @param string      $new New title.
+	 */
+	private function refresh_alts( \WC_Product $p, string $old, string $new ): void {
+		if ( $old === $new || '' === $old ) {
+			return;
+		}
+		$ids = array_merge( [ (int) $p->get_image_id( 'edit' ) ], array_map( 'intval', (array) $p->get_gallery_image_ids( 'edit' ) ) );
+		$n   = 0;
+		foreach ( $ids as $aid ) {
+			++$n;
+			if ( $aid > 0 && (string) get_post_meta( $aid, '_wp_attachment_image_alt', true ) === Images::alt( $old, $n ) ) {
+				update_post_meta( $aid, '_wp_attachment_image_alt', Images::alt( $new, $n ) );
+				wp_update_post(
+					[
+						'ID'         => $aid,
+						'post_title' => Images::alt( $new, $n ),
+					]
+				);
 			}
 		}
 	}

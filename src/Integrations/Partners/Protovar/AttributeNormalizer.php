@@ -170,14 +170,68 @@ final class AttributeNormalizer {
 	}
 
 	/**
+	 * Colour words of the OTHER language in a name -> this language's dictionary form (whole words, nominative forms of the
+	 * dictionary only): UA name `... рожевый` -> `... рожевий`, RU name `... чорний` -> `... чёрный`. First-letter case is kept.
+	 *
+	 * @param string $name Sanitised name.
+	 * @param string $lang uk|ru (language of the name).
+	 */
+	public static function fix_colour_words( string $name, string $lang ): string {
+		$stems = (array) ( self::config()['colour_stems'] ?? [] );
+		$map   = [];
+		foreach ( (array) ( self::config()['values'] ?? [] ) as $key => $pair ) {
+			$ua = mb_strtolower( (string) $pair[0], 'UTF-8' );
+			$ru = mb_strtolower( (string) $pair[1], 'UTF-8' );
+			if ( $ua === $ru || ! self::starts_with_any( $ua, $stems ) ) {
+				continue;
+			}
+			$target = 'ru' === $lang ? $ru : $ua;
+			foreach ( array_unique( [ (string) $key, $ua, $ru ] ) as $form ) {
+				if ( $form !== $target ) {
+					$map[ $form ] = $target;
+				}
+			}
+		}
+		if ( array() === $map ) {
+			return $name;
+		}
+		$alt = implode( '|', array_map( static fn( $w ): string => preg_quote( (string) $w, '/' ), array_keys( $map ) ) );
+		return (string) preg_replace_callback(
+			'/(?<![\p{L}])(' . $alt . ')(?![\p{L}])/iu',
+			static function ( array $m ) use ( $map ): string {
+				$to    = $map[ mb_strtolower( $m[1], 'UTF-8' ) ] ?? $m[1];
+				$first = mb_substr( $m[1], 0, 1 );
+				return mb_strtoupper( $first, 'UTF-8' ) === $first && mb_strtolower( $first, 'UTF-8' ) !== $first ? mb_strtoupper( mb_substr( $to, 0, 1 ), 'UTF-8' ) . mb_substr( $to, 1 ) : $to;
+			},
+			$name
+		);
+	}
+
+	/**
+	 * Brand name for a vendor: alias map (data `brand_aliases` + filter `vextra/protovar/brand_aliases`), else the vendor itself.
+	 *
+	 * @param string $vendor Sanitised vendor.
+	 */
+	public static function brand( string $vendor ): string {
+		$key = mb_strtolower( trim( (string) preg_replace( '/\s+/u', ' ', $vendor ) ), 'UTF-8' );
+		/**
+		 * Brand aliases: normalised vendor (lower-case, single spaces) => brand term name.
+		 *
+		 * @param array<string,string> $aliases Aliases.
+		 */
+		$aliases = (array) apply_filters( 'vextra/protovar/brand_aliases', (array) ( self::config()['brand_aliases'] ?? [] ) );
+		return isset( $aliases[ $key ] ) && is_string( $aliases[ $key ] ) && '' !== $aliases[ $key ] ? $aliases[ $key ] : $vendor;
+	}
+
+	/**
 	 * Is a colour value already named in the title (stem match).
 	 *
 	 * @param string $title  Title.
 	 * @param string $colour Colour value.
 	 */
 	public static function colour_in( string $title, string $colour ): bool {
-		$t = mb_strtolower( $title, 'UTF-8' );
-		$c = mb_strtolower( $colour, 'UTF-8' );
+		$t = str_replace( 'ё', 'е', mb_strtolower( $title, 'UTF-8' ) );
+		$c = str_replace( 'ё', 'е', mb_strtolower( $colour, 'UTF-8' ) );
 		if ( '' === $c ) {
 			return true;
 		}
@@ -193,6 +247,21 @@ final class AttributeNormalizer {
 	 */
 	private static function clean_name( string $name ): string {
 		return self::unify( TextSanitizer::value( $name, 100 ) );
+	}
+
+	/**
+	 * Starts with one of the stems.
+	 *
+	 * @param string   $word  Word.
+	 * @param string[] $stems Stems.
+	 */
+	private static function starts_with_any( string $word, array $stems ): bool {
+		foreach ( $stems as $s ) {
+			if ( '' !== $s && str_starts_with( $word, (string) $s ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static function global_slug( string $name ): ?string {

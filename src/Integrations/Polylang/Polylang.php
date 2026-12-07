@@ -314,7 +314,7 @@ final class Polylang extends AbstractIntegration {
 			return false;
 		}
 		$pll = PLL();
-		if ( ! is_object( $pll ) || ! isset( $pll->model ) || ! method_exists( $pll->model, 'get_language' ) ) {
+		if ( ! is_object( $pll ) || ! isset( $pll->model ) || ! is_callable( [ $pll->model, 'get_language' ] ) ) { // PLL_Model forwards get_language() via __call.
 			return false;
 		}
 		$language = $pll->model->get_language( $lang );

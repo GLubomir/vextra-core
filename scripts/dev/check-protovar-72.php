@@ -187,6 +187,12 @@ $ok( 'Чёрный' === ( $cl['global']['color'][1][1] ?? '' ) && 'Поліес�
 $ok( '200 мл' === ( $cl['global']['volume'][0][0] ?? '' ) && ! isset( $cl['global']['country'] ), 'AC8 volume unit, `-` dropped' );
 $ok( array() === $cl['local'] && 0.35 === ( $cl['package']['weight'] ?? 0 ), 'AC10 Гарантія/Постачальник excluded, package weight -> Woo field' );
 $ok( count( AttributeNormalizer::globals() ) <= 6, 'AC8 at most 6 global attributes' );
+// SEO round 2: colour words per language, brand aliases, RU attribute labels.
+$ok( 'Ліхтар з адаптером рожевий, Чорний' === AttributeNormalizer::fix_colour_words( 'Ліхтар з адаптером рожевый, Черный', 'uk' ) && 'Фонарь чёрный, Белый' === AttributeNormalizer::fix_colour_words( 'Фонарь чорний, Білий', 'ru' ), 'SEO2 colour words normalised per language in names' );
+$ok( 'SNT' === AttributeNormalizer::brand( 'S&T' ) && 'Elisey' === AttributeNormalizer::brand( 'Elisey' ), 'SEO2 brand alias S&T -> SNT' );
+foreach ( AttributeNormalizer::globals() as $def ) {
+	$ok( $def['label'] === $def['label_ru'] || $def['label_ru'] === $pll->translate_string( (string) $def['label'], 'ru' ), "SEO2 RU label of «{$def['label']}» = «{$def['label_ru']}»" );
+}
 
 // ---------------------------------------------------------------- Imported data (AC4-AC6, AC9-AC11).
 $imp   = new Importer();
