@@ -64,6 +64,7 @@ final class Emails {
 		foreach ( self::WOO_IDS as $id ) {
 			add_filter( 'woocommerce_email_subject_' . $id, [ $this, 'subject' ], 20, 3 );
 			add_filter( 'woocommerce_email_heading_' . $id, [ $this, 'heading' ], 20, 3 );
+			add_filter( 'woocommerce_email_additional_content_' . $id, [ $this, 'additional_content' ], 20, 3 );
 		}
 	}
 
@@ -326,6 +327,22 @@ final class Emails {
 			return $email->format_string( $email->get_default_subject() );
 		}
 		return $subject;
+	}
+
+	/**
+	 * Additional content ("Thanks for reading.") of the Woo account mails re-resolved in the active locale (a customised text is kept).
+	 * Woo caches the default at the first form-field build, in whatever locale that was (TASK-069: a RU reset mail ended in Ukrainian).
+	 *
+	 * @param mixed $content Content.
+	 * @param mixed $obj     Object.
+	 * @param mixed $email   WC_Email.
+	 * @return mixed
+	 */
+	public function additional_content( $content, $obj = null, $email = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+		if ( $email instanceof \WC_Email && method_exists( $email, 'get_default_additional_content' ) && ! $this->customised( $email, 'additional_content' ) ) {
+			return $email->format_string( $email->get_default_additional_content() );
+		}
+		return $content;
 	}
 
 	/**
