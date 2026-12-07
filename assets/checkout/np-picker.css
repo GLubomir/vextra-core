@@ -1,0 +1,231 @@
+/* Nova Poshta picker (TASK-073b). Tokens with fallbacks: renders sanely without the vextra theme. */
+.vx-np {
+	position: relative;
+	box-sizing: border-box;
+	flex: 0 0 100%;
+	grid-column: 1 / -1;
+	order: 99;
+	clear: both;
+	width: 100%;
+	min-width: 0;
+	margin: 16px 0 0;
+	padding: 0;
+	border: 0;
+}
+
+.vx-np__legend {
+	margin: 0 0 var(--vx-space-3, 12px);
+	padding: 0;
+	font-weight: var(--vx-weight-semibold, 600);
+	font-size: var(--vx-text-base, 1rem);
+	color: var(--vx-color-text, #1b242b);
+}
+
+.vx-np__field {
+	position: relative;
+	margin: 0 0 var(--vx-space-3, 12px);
+}
+
+.vx-np__label {
+	display: block;
+	margin: 0 0 var(--vx-space-1, 4px);
+	font-size: var(--vx-text-sm, 0.875rem);
+	color: var(--vx-color-text-muted, #5b6670);
+}
+
+.vx-np__control {
+	position: relative;
+}
+
+.vx-np__input {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 48px;
+	padding: 0 44px 0 var(--vx-space-3, 12px);
+	font: inherit;
+	color: var(--vx-color-text, #1b242b);
+	background: var(--vx-color-bg, #fff);
+	border: 1px solid var(--vx-color-border-strong, #b8c1c8);
+	border-radius: var(--vx-radius-md, 12px);
+	transition: border-color var(--vx-dur-fast, 150ms) ease-out, box-shadow var(--vx-dur-fast, 150ms) ease-out;
+}
+
+.vx-np__input:hover:not(:disabled) {
+	border-color: var(--vx-color-text, #1b242b);
+}
+
+.vx-np__input:focus-visible {
+	outline: var(--vx-focus-ring, 2px solid #0f766e);
+	outline-offset: 1px;
+	border-color: var(--vx-color-accent, #0f766e);
+}
+
+.vx-np__input:disabled {
+	color: var(--vx-color-text-muted, #5b6670);
+	background: var(--vx-color-surface, #f5f7f8);
+	cursor: not-allowed;
+}
+
+.has-error .vx-np__input {
+	border-color: var(--vx-color-danger, #c62828);
+}
+
+.vx-np__clear {
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 44px;
+	height: 48px;
+	padding: 0;
+	font-size: 1.25rem;
+	line-height: 1;
+	color: var(--vx-color-text-muted, #5b6670);
+	background: none;
+	border: 0;
+	border-radius: var(--vx-radius-md, 12px);
+	cursor: pointer;
+}
+
+.vx-np__clear:hover {
+	color: var(--vx-color-text, #1b242b);
+}
+
+.vx-np__clear:focus-visible,
+.vx-np__retry:focus-visible,
+.vx-np__seg-btn:focus-visible {
+	outline: var(--vx-focus-ring, 2px solid #0f766e);
+	outline-offset: -2px;
+}
+
+.vx-np__list,
+.vx-np__note {
+	position: absolute;
+	z-index: 20;
+	top: calc(100% + 4px);
+	right: 0;
+	left: 0;
+	box-sizing: border-box;
+	margin: 0;
+	background: var(--vx-color-bg, #fff);
+	border: 1px solid var(--vx-color-border, #e3e7ea);
+	border-radius: var(--vx-radius-md, 12px);
+	box-shadow: var(--vx-shadow-lg, 0 12px 28px rgb(20 28 36 / 14%));
+}
+
+.vx-np__list {
+	max-height: 320px;
+	padding: var(--vx-space-1, 4px) 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	list-style: none;
+	-webkit-overflow-scrolling: touch;
+}
+
+.vx-np__list[hidden] {
+	display: none;
+}
+
+.vx-np__opt {
+	display: flex;
+	align-items: center;
+	min-height: 44px;
+	padding: var(--vx-space-2, 8px) var(--vx-space-3, 12px);
+	cursor: pointer;
+}
+
+.vx-np__opt-text {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow-wrap: anywhere;
+}
+
+.vx-np__opt:hover,
+.vx-np__opt.is-active {
+	background: var(--vx-color-accent-soft, #e6f4f2);
+}
+
+.vx-np__note {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--vx-space-3, 12px);
+	min-height: 44px;
+	padding: var(--vx-space-2, 8px) var(--vx-space-3, 12px);
+	color: var(--vx-color-text-muted, #5b6670);
+}
+
+.vx-np__note.is-error {
+	color: var(--vx-color-danger, #c62828);
+}
+
+.vx-np__retry {
+	min-height: 44px;
+	padding: 0 var(--vx-space-3, 12px);
+	font: inherit;
+	font-weight: var(--vx-weight-semibold, 600);
+	color: var(--vx-color-accent, #0f766e);
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+
+.vx-np__seg {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--vx-space-2, 8px);
+	margin: 0 0 var(--vx-space-3, 12px);
+}
+
+.vx-np__seg-btn {
+	flex: 1 1 auto;
+	min-height: 44px;
+	padding: 0 var(--vx-space-3, 12px);
+	font: inherit;
+	color: var(--vx-color-text, #1b242b);
+	background: var(--vx-color-bg, #fff);
+	border: 1px solid var(--vx-color-border-strong, #b8c1c8);
+	border-radius: var(--vx-radius-pill, 999px);
+	cursor: pointer;
+}
+
+.vx-np__seg-btn.is-active {
+	color: var(--vx-color-accent-contrast, #fff);
+	background: var(--vx-color-accent, #0f766e);
+	border-color: var(--vx-color-accent, #0f766e);
+}
+
+.vx-np__seg-btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.vx-np__hint,
+.vx-np__error {
+	margin: var(--vx-space-1, 4px) 0 0;
+	font-size: var(--vx-text-sm, 0.875rem);
+}
+
+.vx-np__hint {
+	color: var(--vx-color-text-muted, #5b6670);
+}
+
+.vx-np__error {
+	color: var(--vx-color-danger, #c62828);
+}
+
+.vx-np__sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.vx-np__input {
+		transition: none;
+	}
+}

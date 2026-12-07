@@ -44,6 +44,7 @@ final class Module implements ModuleInterface {
 		$turnstile->register();
 		( new Gate( TurnstileCheckout::active() ? $turnstile : null ) )->register();
 		( new Phone() )->register();
+		( new BuyerName() )->register();
 		( new Fields() )->register();
 		( new Privacy() )->register();
 		( new Strings() )->register();

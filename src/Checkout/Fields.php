@@ -3,6 +3,8 @@
  * Ukrainian address fields (TASK-045a, F9): Woo's country locale for `UA` through `woocommerce_get_country_locale` (the block checkout reads the
  * same locale through `wcSettings`, the classic form through the same filter), so one definition feeds both.
  *
+ * TASK-073a: region, apartment and postcode are hidden + optional; city and street are optional (the Nova Poshta picker + `Delivery\NovaPoshta\StoreApi` fill
+ * the shipping city / address_1 on the server from the chosen branch).
  * Result: country hidden (single country, value stays `UA`), postcode hidden and not required, region = `state` (label "Область", required, Woo's UA
  * states: Kyiv city is its own state), city "Місто або село", street "Вулиця та номер будинку", apartment "Квартира, офіс" (optional), phone required.
  * Order: first name, last name, phone, region, city, street, apartment. Labels are msgids in Ukrainian (`vextra-core` text domain, RU in the .po).
@@ -59,7 +61,8 @@ final class Fields {
 			is_array( $ua['state'] ?? null ) ? $ua['state'] : [],
 			[
 				'label'    => __( 'Область', 'vextra-core' ),
-				'required' => true,
+				'required' => false,
+				'hidden'   => true,
 				'priority' => 40,
 			]
 		);
@@ -67,7 +70,8 @@ final class Fields {
 			is_array( $ua['city'] ?? null ) ? $ua['city'] : [],
 			[
 				'label'    => __( 'Місто або село', 'vextra-core' ),
-				'required' => true,
+				'required' => false, // TASK-073a: filled from the Nova Poshta picker (server mirror), not typed.
+				'hidden'   => true,
 				'priority' => 50,
 			]
 		);
@@ -76,7 +80,8 @@ final class Fields {
 			[
 				'label'       => __( 'Вулиця та номер будинку', 'vextra-core' ),
 				'placeholder' => '',
-				'required'    => true,
+				'required'    => false, // TASK-073a: filled from the Nova Poshta picker (server mirror), not typed.
+				'hidden'      => true,
 				'priority'    => 60,
 			]
 		);
@@ -86,6 +91,7 @@ final class Fields {
 				'label'       => __( 'Квартира, офіс', 'vextra-core' ),
 				'placeholder' => '',
 				'required'    => false,
+				'hidden'      => true,
 				'priority'    => 70,
 			]
 		);
