@@ -336,7 +336,7 @@ final class Dumper {
 		$pruned = 0;
 		foreach ( array_slice( $names, $keep ) as $name ) {
 			$path = $dir . '/' . $name;
-			if ( $path === str_replace( '\\', '/', $fresh ) ) {
+			if ( str_replace( '\\', '/', $fresh ) === $path ) {
 				continue;
 			}
 			if ( @unlink( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink

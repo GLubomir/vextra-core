@@ -12,6 +12,8 @@ namespace Vextra\Core\Backup;
 final class Verifier {
 
 	/**
+	 * Verify a dump file.
+	 *
 	 * @param string $file Absolute path of a `.sql.gz` dump.
 	 * @return array{ok:bool,error:string,rows:array<int,array{table:string,file:int,live:string,status:string}>}
 	 */
@@ -105,6 +107,8 @@ final class Verifier {
 	}
 
 	/**
+	 * Classify one dump line.
+	 *
 	 * @param string            $line     Dump line.
 	 * @param array<int,string> $declared Tables of the header.
 	 * @param array<string,int> $creates  CREATE counts.
