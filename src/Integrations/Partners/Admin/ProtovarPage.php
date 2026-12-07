@@ -19,6 +19,7 @@ use Vextra\Core\Integrations\Partners\Protovar\CategoryMap;
 use Vextra\Core\Integrations\Partners\Protovar\Cli as ProtovarCli;
 use Vextra\Core\Integrations\Partners\Protovar\Counters;
 use Vextra\Core\Integrations\Partners\Protovar\Images;
+use Vextra\Core\Integrations\Partners\Protovar\Mode;
 use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
 use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Redactor;
@@ -57,6 +58,10 @@ final class ProtovarPage {
 		'already'       => [ 'warning', 'Запуск уже в черзі.' ],
 		'unavailable'   => [ 'error', 'Action Scheduler недоступний.' ],
 		'reprice'       => [ 'success', 'Перерахунок цін імпортованих товарів поставлено в чергу (з резервною копією БД).' ],
+		'mode_saved'    => [ 'success', 'Режим пересилання замовлень збережено.' ],
+		'mode_invalid'  => [ 'error', 'Невідомий режим.' ],
+		'live_blocked'  => [ 'error', 'Live заблоковано: у wp-config.php не задано VX_PROTOVAR_LIVE_ORDERS = true. Режим не змінено.' ],
+		'live_noack'    => [ 'error', 'Live не увімкнено: поставте позначку і введіть слово підтвердження.' ],
 	];
 
 	/**
@@ -89,6 +94,7 @@ final class ProtovarPage {
 		add_action( 'admin_post_vextra_pv_import', [ $this, 'handle_import' ] );
 		add_action( 'admin_post_vextra_pv_sync_now', [ $this, 'handle_sync_now' ] );
 		add_action( 'admin_post_vextra_pv_reprice', [ $this, 'handle_reprice' ] );
+		add_action( 'admin_post_vextra_pv_save_mode', [ $this, 'handle_save_mode' ] );
 	}
 
 	public function menu(): void {
@@ -152,6 +158,26 @@ final class ProtovarPage {
 			esc_url( $this->tab_url( 'overview' ) ),
 			esc_html__( 'Відкрити огляд', 'vextra-core' )
 		);
+	}
+
+	/**
+	 * Forwarding mode (TASK-074). `live` is refused server-side without the wp-config constant and without checkbox + typed word.
+	 */
+	public function handle_save_mode(): void {
+		$this->guard( 'vextra_pv_save_mode' );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- nonce verified in guard().
+		$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
+		$ack  = isset( $_POST['live_ack'] ) && '1' === sanitize_key( wp_unslash( $_POST['live_ack'] ) );
+		$word = isset( $_POST['live_word'] ) ? trim( sanitize_text_field( wp_unslash( $_POST['live_word'] ) ) ) : '';
+		// phpcs:enable
+		$res   = Mode::save( $mode, $ack && OrdersTab::CONFIRM_WORD === $word, get_current_user_id() );
+		$codes = [
+			'saved'            => 'mode_saved',
+			'invalid'          => 'mode_invalid',
+			'live_blocked'     => 'live_blocked',
+			'live_unconfirmed' => 'live_noack',
+		];
+		$this->back( 'orders', $codes[ $res ] ?? 'mode_invalid' );
 	}
 
 	public function handle_check(): void {
@@ -353,7 +379,7 @@ final class ProtovarPage {
 				$this->tab_products();
 				break;
 			case 'orders':
-				echo '<p>' . esc_html__( 'З\'явиться в TASK-074.', 'vextra-core' ) . '</p>';
+				( new OrdersTab() )->render( $this->tab_url( 'orders' ) );
 				break;
 			default:
 				$this->tab_overview();

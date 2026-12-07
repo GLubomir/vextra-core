@@ -4,7 +4,9 @@
  * min 1 s between requests, retry 429 / 5xx / transport errors (2 s, 8 s, 30 s, Retry-After honoured, capped 60 s),
  * circuit breaker (Breaker), every attempt logged (EventLog, no bodies), every error text redacted.
  *
- * `POST /orders` without dry_run is impossible in this class until TASK-074 (`create_order( ..., false )` = vx_pv_live_disabled).
+ * `POST /orders` without dry_run is reachable ONLY when `Mode::live_allowed()` (wp-config `VX_PROTOVAR_LIVE_ORDERS === true` AND admin
+ * confirmation, TASK-074); otherwise `create_order( ..., false )` = vx_pv_live_disabled with no HTTP request, and `request()` itself refuses
+ * any non-dry_run `POST /orders` (defence in depth). Dry run carries all three markers: `?dry_run=1`, `X-Dry-Run: 1`, `"dry_run": true`.
  *
  * @package Vextra\Core
  */
@@ -56,7 +58,11 @@ final class Client {
 	 */
 	public function __construct( ?callable $sleeper = null, ?callable $clock = null, ?Breaker $breaker = null ) {
 		$this->sleeper = $sleeper ?? static function ( float $seconds ): void {
-			usleep( (int) round( $seconds * 1000000 ) );
+			// 100 ms chunks: one long usleep() intermittently never returns on Windows PHP (TASK-074 finding), chunks do.
+			$until = microtime( true ) + $seconds;
+			while ( ( $left = $until - microtime( true ) ) > 0 ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
+				usleep( (int) round( min( 0.1, $left ) * 1000000 ) );
+			}
 		};
 		$this->clock   = $clock ?? static fn(): float => microtime( true );
 		$this->breaker = $breaker ?? new Breaker();
@@ -123,39 +129,107 @@ final class Client {
 	}
 
 	/**
-	 * POST /orders. Live sending is disabled until TASK-074: only `$dry_run = true` reaches the network.
+	 * POST /orders. `$dry_run = true` = validation only (all three dry_run markers). `false` = real order, only when `Mode::live_allowed()`.
 	 *
 	 * @param array<string,mixed> $payload Order payload.
-	 * @param bool                $dry_run Must be true.
+	 * @param bool                $dry_run Dry run.
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public function create_order( array $payload, bool $dry_run ): array|\WP_Error {
-		if ( ! $dry_run ) {
-			return new \WP_Error( 'vx_pv_live_disabled', 'Реальне відправлення замовлень вимкнене (TASK-074).' );
+		$req = self::order_request( $payload, $dry_run );
+		if ( ! $dry_run && ! Mode::live_allowed() ) {
+			return new \WP_Error( 'vx_pv_live_disabled', 'Реальне відправлення замовлень вимкнене (потрібні VX_PROTOVAR_LIVE_ORDERS і підтвердження).' );
 		}
-		return $this->request( 'POST', 'orders?dry_run=1', $payload );
+		return $this->request( 'POST', $req['path'], $req['body'], $req['headers'] );
 	}
 
 	/**
-	 * Stub (TASK-074).
+	 * Request shape of `POST /orders` (pure; used by `create_order()` and the checks).
 	 *
-	 * @param string $id Partner order id.
-	 * @return \WP_Error
+	 * @param array<string,mixed> $payload Order payload.
+	 * @param bool                $dry_run Dry run.
+	 * @return array{path:string,body:array<string,mixed>,headers:array<string,string>}
 	 */
-	public function cancel_order( string $id ): \WP_Error {
-		unset( $id );
-		return new \WP_Error( 'vx_pv_not_implemented', 'З\'явиться в TASK-074.' );
+	public static function order_request( array $payload, bool $dry_run ): array {
+		unset( $payload['dry_run'] );
+		if ( $dry_run ) {
+			return [
+				'path'    => 'orders?dry_run=1',
+				'body'    => $payload + [ 'dry_run' => true ],
+				'headers' => [ 'X-Dry-Run' => '1' ],
+			];
+		}
+		return [
+			'path'    => 'orders',
+			'body'    => $payload,
+			'headers' => [],
+		];
 	}
 
 	/**
-	 * Stub (TASK-074).
+	 * POST /orders/<id>/cancel (allowed by the partner before a TTN exists).
 	 *
 	 * @param string $id Partner order id.
-	 * @return \WP_Error
+	 * @return array<string,mixed>|\WP_Error
 	 */
-	public function get_order( string $id ): \WP_Error {
-		unset( $id );
-		return new \WP_Error( 'vx_pv_not_implemented', 'З\'явиться в TASK-074.' );
+	public function cancel_order( string $id ): array|\WP_Error {
+		$id = self::clean_id( $id );
+		if ( '' === $id ) {
+			return new \WP_Error( 'vx_pv_bad_id', 'Невірний id замовлення Protovar.' );
+		}
+		return $this->request( 'POST', 'orders/' . rawurlencode( $id ) . '/cancel', [] );
+	}
+
+	/**
+	 * GET /orders/<id> (status, ttn, ttn_status, received_at).
+	 *
+	 * @param string $id Partner order id.
+	 * @return array<string,mixed>|\WP_Error The order object (unwrapped from `order` when present).
+	 */
+	public function get_order( string $id ): array|\WP_Error {
+		$id = self::clean_id( $id );
+		if ( '' === $id ) {
+			return new \WP_Error( 'vx_pv_bad_id', 'Невірний id замовлення Protovar.' );
+		}
+		$res = $this->request( 'GET', 'orders/' . rawurlencode( $id ) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		return isset( $res['order'] ) && is_array( $res['order'] ) ? $res['order'] : $res;
+	}
+
+	/**
+	 * GET /orders?since=<Y-m-d\TH:i:s>[&status=]. List key parsed defensively (`orders` | `items` | `data`).
+	 *
+	 * @param string $since  Local time `Y-m-d\TH:i:s`.
+	 * @param string $status Optional status filter.
+	 * @return array<int,array<string,mixed>>|\WP_Error
+	 */
+	public function list_orders( string $since, string $status = '' ): array|\WP_Error {
+		$query = [ 'since' => preg_replace( '/[^0-9T:\-]/', '', $since ) ];
+		if ( '' !== $status ) {
+			$query['status'] = sanitize_key( $status );
+		}
+		$res = $this->request( 'GET', 'orders?' . http_build_query( $query, '', '&', PHP_QUERY_RFC3986 ) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		foreach ( [ 'orders', 'items', 'data' ] as $key ) {
+			if ( isset( $res[ $key ] ) && is_array( $res[ $key ] ) ) {
+				return array_values( array_filter( $res[ $key ], 'is_array' ) );
+			}
+		}
+		return new \WP_Error( 'vx_pv_bad_response', 'Відповідь Protovar без списку замовлень.' );
+	}
+
+	/**
+	 * Partner order id: letters, digits, `-`, `_` only (max 64).
+	 *
+	 * @param string $id Raw id.
+	 */
+	public static function clean_id( string $id ): string {
+		$id = trim( $id );
+		return 1 === preg_match( '/^[A-Za-z0-9_\-]{1,64}$/', $id ) ? $id : '';
 	}
 
 	/**
@@ -163,10 +237,11 @@ final class Client {
 	 *
 	 * @param string                   $method GET|POST.
 	 * @param string                   $path   Path relative to BASE (may carry a query).
-	 * @param array<string,mixed>|null $body   JSON body.
+	 * @param array<string,mixed>|null $body    JSON body.
+	 * @param array<string,string>     $headers Extra headers.
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	private function request( string $method, string $path, ?array $body = null ): array|\WP_Error {
+	private function request( string $method, string $path, ?array $body = null, array $headers = [] ): array|\WP_Error {
 		$key = Protovar::setting( 'API_KEY' );
 		if ( '' === $key ) {
 			return new \WP_Error( 'vx_pv_not_configured', 'Ключ API Protovar не задано.' );
@@ -177,7 +252,12 @@ final class Client {
 
 		$endpoint = '/' . ltrim( (string) strtok( $path, '?' ), '/' );
 		$is_order = 0 === strpos( $endpoint, '/orders' );
-		$args     = [
+		// Defence in depth (TASK-074): a POST /orders without every dry_run marker is a real order -> only through the live gate.
+		if ( 'POST' === $method && '/orders' === $endpoint && ! ( str_contains( $path, 'dry_run=1' ) && true === ( $body['dry_run'] ?? null ) && '1' === ( $headers['X-Dry-Run'] ?? '' ) ) && ! Mode::live_allowed() ) {
+			EventLog::add( 'error', 'order', 'Заблоковано POST /orders без dry_run (live не дозволено).' );
+			return new \WP_Error( 'vx_pv_live_disabled', 'Реальне відправлення замовлень вимкнене.' );
+		}
+		$args = [
 			'method'      => $method,
 			'timeout'     => self::TIMEOUT,
 			'redirection' => 0,
@@ -185,7 +265,7 @@ final class Client {
 			'headers'     => [
 				'Authorization' => 'Bearer ' . $key,
 				'Accept'        => 'application/json',
-			],
+			] + $headers,
 		];
 		if ( null !== $body ) {
 			$args['headers']['Content-Type'] = 'application/json';

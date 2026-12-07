@@ -739,3 +739,52 @@ msgstr "Выберите отделение или почтомат из спи�
 
 msgid "Обрано"
 msgstr "Выбрано"
+
+# TASK-074 (Protovar order forwarding: statuses + shipped e-mail)
+msgid "Потребує уваги"
+msgstr "Требует внимания"
+
+msgid "Відправлено"
+msgstr "Отправлено"
+
+msgid "Відмова / повернення"
+msgstr "Отказ / возврат"
+
+msgid "Змінити статус на «%s»"
+msgstr "Изменить статус на «%s»"
+
+msgid "Замовлення №{order_number} відправлено"
+msgstr "Заказ №{order_number} отправлен"
+
+msgid "Ваше замовлення відправлено"
+msgstr "Ваш заказ отправлен"
+
+msgid "Замовлення №%s передано Новій Пошті."
+msgstr "Заказ №%s передан в Новую Почту."
+
+msgid "Номер ТТН:"
+msgstr "Номер ТТН:"
+
+msgid "Відстежити посилку на сайті Нової Пошти"
+msgstr "Отследить посылку на сайте Новой Почты"
+
+msgid "Оплата при отриманні у відділенні (накладений платіж). Доставку оплачує отримувач за тарифами перевізника."
+msgstr "Оплата при получении в отделении (наложенный платёж). Доставку оплачивает получатель по тарифам перевозчика."
+
+msgid "Потребує уваги <span class=\"count\">(%s)</span>"
+msgid_plural "Потребує уваги <span class=\"count\">(%s)</span>"
+msgstr[0] "Требует внимания <span class=\"count\">(%s)</span>"
+msgstr[1] "Требует внимания <span class=\"count\">(%s)</span>"
+msgstr[2] "Требует внимания <span class=\"count\">(%s)</span>"
+
+msgid "Відправлено <span class=\"count\">(%s)</span>"
+msgid_plural "Відправлено <span class=\"count\">(%s)</span>"
+msgstr[0] "Отправлено <span class=\"count\">(%s)</span>"
+msgstr[1] "Отправлено <span class=\"count\">(%s)</span>"
+msgstr[2] "Отправлено <span class=\"count\">(%s)</span>"
+
+msgid "Відмова / повернення <span class=\"count\">(%s)</span>"
+msgid_plural "Відмова / повернення <span class=\"count\">(%s)</span>"
+msgstr[0] "Отказ / возврат <span class=\"count\">(%s)</span>"
+msgstr[1] "Отказ / возврат <span class=\"count\">(%s)</span>"
+msgstr[2] "Отказ / возврат <span class=\"count\">(%s)</span>"
