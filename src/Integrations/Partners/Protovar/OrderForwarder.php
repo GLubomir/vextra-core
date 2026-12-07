@@ -129,9 +129,16 @@ final class OrderForwarder {
 				$reasons = array_merge( $reasons, PreFlight::check( [ $l ], [], 0 ) );
 			}
 		}
+		$code = array() !== $reasons ? 'preflight' : '';
+		// SEC-132: COD amount must equal the order total (net of refunds): any shipping / fee / rounding drift = attention, nothing sent.
+		$total = (int) round( (float) $order->get_total() - (float) $order->get_total_refunded(), 0, PHP_ROUND_HALF_UP );
+		if ( array() === $reasons && (int) $payload['cod_sum'] !== $total ) {
+			$reasons[] = sprintf( 'сума накладеного платежу %d ₴ не дорівнює сумі замовлення %d ₴ (доставка / збори / округлення) [cod_total_mismatch]', (int) $payload['cod_sum'], $total );
+			$code      = 'cod_total_mismatch';
+		}
 		if ( array() !== $reasons ) {
 			delete_transient( Client::PRODUCTS_TRANSIENT );
-			self::attention( $order, $reasons, 'preflight' );
+			self::attention( $order, $reasons, 'preflight', $code );
 			return 'attention';
 		}
 
@@ -300,8 +307,9 @@ final class OrderForwarder {
 	 * @param \WC_Order         $order   Order.
 	 * @param array<int,string> $reasons UA reasons (no PII).
 	 * @param string            $stage   preflight|send.
+	 * @param string            $code    Reason code for the log (optional).
 	 */
-	public static function attention( \WC_Order $order, array $reasons, string $stage ): void {
+	public static function attention( \WC_Order $order, array $reasons, string $stage, string $code = '' ): void {
 		$reasons = array_values( array_unique( array_map( static fn( $r ): string => self::safe_text( (string) $r ), $reasons ) ) );
 		$was     = OrderStatuses::ATTENTION === $order->get_status();
 		$note    = 'Protovar: замовлення НЕ передано. ' . implode( '; ', $reasons );
@@ -319,6 +327,7 @@ final class OrderForwarder {
 			'preflight' === $stage ? 'Pre-flight не пройдено' : 'Помилка відправлення',
 			[
 				'order'   => $order->get_id(),
+				'code'    => '' !== $code ? $code : $stage,
 				'reasons' => array_slice( $reasons, 0, 10 ),
 			]
 		);

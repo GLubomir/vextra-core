@@ -6,7 +6,7 @@
  *
  * `POST /orders` without dry_run is reachable ONLY when `Mode::live_allowed()` (wp-config `VX_PROTOVAR_LIVE_ORDERS === true` AND admin
  * confirmation, TASK-074); otherwise `create_order( ..., false )` = vx_pv_live_disabled with no HTTP request, and `request()` itself refuses
- * any non-dry_run `POST /orders` (defence in depth). Dry run carries all three markers: `?dry_run=1`, `X-Dry-Run: 1`, `"dry_run": true`.
+ * any `POST orders*` (normalised path; create AND cancel) that is not a fully marked dry-run create unless live is allowed (defence in depth, SEC-130). Dry run carries all three markers: `?dry_run=1`, `X-Dry-Run: 1`, `"dry_run": true`.
  *
  * @package Vextra\Core
  */
@@ -223,6 +223,41 @@ final class Client {
 	}
 
 	/**
+	 * Normalised path: no query, no leading / trailing slashes, lower-case.
+	 *
+	 * @param string $path Raw path (may carry a query).
+	 */
+	public static function normalize_path( string $path ): string {
+		$q = strpos( $path, '?' );
+		return strtolower( trim( false === $q ? $path : substr( $path, 0, $q ), "/ \t\n\r\0\x0B" ) );
+	}
+
+	/**
+	 * Any `orders*` path (create, cancel, anything under it).
+	 *
+	 * @param string $path Raw path.
+	 */
+	public static function is_order_write( string $path ): bool {
+		return str_starts_with( self::normalize_path( $path ), 'orders' );
+	}
+
+	/**
+	 * `POST orders` carrying all three dry_run markers (query, body, header).
+	 *
+	 * @param string                   $path    Raw path.
+	 * @param array<string,mixed>|null $body    Body.
+	 * @param array<string,string>     $headers Headers.
+	 */
+	public static function is_dry_run_create( string $path, ?array $body, array $headers ): bool {
+		if ( 'orders' !== self::normalize_path( $path ) ) {
+			return false;
+		}
+		$q = strpos( $path, '?' );
+		parse_str( false === $q ? '' : substr( $path, $q + 1 ), $query );
+		return '1' === ( $query['dry_run'] ?? null ) && true === ( $body['dry_run'] ?? null ) && '1' === ( $headers['X-Dry-Run'] ?? '' );
+	}
+
+	/**
 	 * Partner order id: letters, digits, `-`, `_` only (max 64).
 	 *
 	 * @param string $id Raw id.
@@ -252,8 +287,9 @@ final class Client {
 
 		$endpoint = '/' . ltrim( (string) strtok( $path, '?' ), '/' );
 		$is_order = 0 === strpos( $endpoint, '/orders' );
-		// Defence in depth (TASK-074): a POST /orders without every dry_run marker is a real order -> only through the live gate.
-		if ( 'POST' === $method && '/orders' === $endpoint && ! ( str_contains( $path, 'dry_run=1' ) && true === ( $body['dry_run'] ?? null ) && '1' === ( $headers['X-Dry-Run'] ?? '' ) ) && ! Mode::live_allowed() ) {
+		// Defence in depth (TASK-074, SEC-130): every POST to an `orders*` path (normalised: slashes trimmed, lower-case, query stripped) is an
+		// order write (create / cancel). Only `orders` with all three dry_run markers passes without the live gate.
+		if ( 'POST' === strtoupper( $method ) && self::is_order_write( $path ) && ! ( self::is_dry_run_create( $path, $body, $headers ) || Mode::live_allowed() ) ) {
 			EventLog::add( 'error', 'order', 'Заблоковано POST /orders без dry_run (live не дозволено).' );
 			return new \WP_Error( 'vx_pv_live_disabled', 'Реальне відправлення замовлень вимкнене.' );
 		}

@@ -26,6 +26,7 @@ final class OrderActions {
 		'resend_state'  => [ 'error', 'Повторно відправити можна лише замовлення «Потребує уваги» (або в обробці з помилкою).' ],
 		'cancelled'     => [ 'success', 'Замовлення скасовано в Protovar.' ],
 		'cancel_ttn'    => [ 'error', 'Скасування неможливе: Protovar уже створив ТТН.' ],
+		'cancel_final'  => [ 'error', 'Скасування неможливе: замовлення вже в фінальному статусі.' ],
 		'cancel_no_id'  => [ 'error', 'Скасування неможливе: замовлення не створене в Protovar (dry_run або не відправлене).' ],
 		'cancel_failed' => [ 'error', 'Protovar не скасував замовлення — деталі в Журналі.' ],
 		'not_partner'   => [ 'error', 'Це не замовлення з товарами Protovar.' ],
@@ -166,8 +167,9 @@ final class OrderActions {
 		if ( '' === $pid ) {
 			$this->back( $order, 'cancel_no_id' );
 		}
-		if ( '' !== (string) $order->get_meta( StatusMapper::META_TTN, true ) ) {
-			$this->back( $order, 'cancel_ttn' );
+		$state = self::cancel_block( $order );
+		if ( '' !== $state ) {
+			$this->back( $order, $state );
 		}
 		global $wpdb;
 		$lock = OrderForwarder::lock_name( $order->get_id() );
@@ -176,8 +178,14 @@ final class OrderActions {
 		}
 		$user = get_current_user_id();
 		try {
-			$res = $this->client->cancel_order( $pid );
-			if ( is_wp_error( $res ) ) {
+			// SEC-133: re-check the state server-side under the lock (a webhook may have added a TTN / final status meanwhile).
+			$fresh = wc_get_order( $order->get_id() );
+			$order = $fresh instanceof \WC_Order ? $fresh : $order;
+			$state = self::cancel_block( $order );
+			$res   = '' === $state ? $this->client->cancel_order( $pid ) : null;
+			if ( null === $res ) {
+				$notice = $state;
+			} elseif ( is_wp_error( $res ) ) {
 				EventLog::add(
 					'error',
 					'order',
@@ -212,6 +220,18 @@ final class OrderActions {
 			$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $lock ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- named lock.
 		}
 		$this->back( $order, $notice );
+	}
+
+	/**
+	 * Why a cancel is not allowed ('' = allowed): TTN exists or the order is final.
+	 *
+	 * @param \WC_Order $order Order.
+	 */
+	private static function cancel_block( \WC_Order $order ): string {
+		if ( '' !== (string) $order->get_meta( StatusMapper::META_TTN, true ) ) {
+			return 'cancel_ttn';
+		}
+		return in_array( $order->get_status(), OrderStatuses::FINAL, true ) ? 'cancel_final' : '';
 	}
 
 	public function notice(): void {
