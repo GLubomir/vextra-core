@@ -2,7 +2,8 @@
 /**
  * Partners module (TASK-071, ADR-009): partner registry, Protovar adapter, event log + prune, admin (Vextra > Protovar),
  * CLI (`wp vextra protovar`, `wp vextra price`), pricing price guard, schema upgrade, breaker notice; TASK-072: import / sync / re-price
- * Action Scheduler handlers, partner meta description, product override fields.
+ * Action Scheduler handlers, partner meta description, product override fields; TASK-074: order forwarding (AS job, dry_run gate), custom
+ * order statuses, webhook (REST), 30-minute status poll, e-mails, order actions + "Замовлення" tab.
  *
  * Docs: docs/system/modules/protovar.md, docs/system/modules/pricing.md.
  *
@@ -18,10 +19,17 @@ use Vextra\Core\Integrations\Partners\Admin\PricingAjax;
 use Vextra\Core\Integrations\Partners\Admin\ProductPricingFields;
 use Vextra\Core\Integrations\Partners\Admin\ProtovarPage;
 use Vextra\Core\Integrations\Partners\Protovar\Cli as ProtovarCli;
+use Vextra\Core\Integrations\Partners\Protovar\Emails\AttentionEmail;
+use Vextra\Core\Integrations\Partners\Protovar\Emails\ShippedEmail;
 use Vextra\Core\Integrations\Partners\Protovar\MetaDescription;
+use Vextra\Core\Integrations\Partners\Protovar\OrderActions;
+use Vextra\Core\Integrations\Partners\Protovar\OrderForwarder;
+use Vextra\Core\Integrations\Partners\Protovar\OrderPoll;
+use Vextra\Core\Integrations\Partners\Protovar\OrderStatuses;
 use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Reprice;
 use Vextra\Core\Integrations\Partners\Protovar\Sync;
+use Vextra\Core\Integrations\Partners\Protovar\Webhook;
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
 use Vextra\Core\Plugin;
@@ -53,6 +61,11 @@ final class Module implements ModuleInterface {
 			( new PriceGuard() )->register();
 			( new Sync() )->register();
 			( new Reprice() )->register();
+			( new OrderStatuses() )->register();
+			( new OrderForwarder( $protovar->client() ) )->register();
+			( new OrderPoll( $protovar->client() ) )->register();
+			( new Webhook() )->register();
+			add_filter( 'woocommerce_email_classes', [ self::class, 'emails' ] );
 			$rank = Plugin::instance()->integration( 'rankmath' );
 			$pll  = Plugin::instance()->integration( 'polylang' );
 			if ( $rank instanceof RankMath && ! is_admin() ) {
@@ -64,11 +77,28 @@ final class Module implements ModuleInterface {
 			( new ProtovarPage( $protovar ) )->register();
 			( new PricingAjax() )->register();
 			( new ProductPricingFields() )->register();
+			if ( class_exists( 'WooCommerce' ) ) {
+				( new OrderActions( $protovar->client() ) )->register();
+			}
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			( new ProtovarCli( $protovar ) )->register();
 			( new PriceCli() )->register();
 		}
+	}
+
+	/**
+	 * Register the partner e-mails (WC_Email is loaded by then).
+	 *
+	 * @param mixed $emails E-mail objects.
+	 * @return mixed
+	 */
+	public static function emails( $emails ) {
+		if ( is_array( $emails ) && class_exists( 'WC_Email' ) ) {
+			$emails['VX_PV_Shipped']   = new ShippedEmail();
+			$emails['VX_PV_Attention'] = new AttentionEmail();
+		}
+		return $emails;
 	}
 }

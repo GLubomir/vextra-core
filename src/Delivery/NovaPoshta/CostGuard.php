@@ -4,6 +4,8 @@
  *
  * - Runtime: `woocommerce_package_rates` keeps only `vx_novaposhta` rates, forces cost 0 / no tax and the localised label;
  *   `woocommerce_cart_calculate_fees` drops every positive fee that is not allow-listed (filter `vextra/np/allowed_fees`, default none; discounts are negative fees and stay).
+ * - Order totals (thank-you, e-mails): the 0-cost NP shipping row shows "за тарифами перевізника" ONCE, in the active (order) locale
+ *   (TASK-074 QA: Woo e-mail improvements print the method name as `meta` next to the label AND as the value).
  * - Compat rule `delivery-cost-guard` (CLI `wp vextra compat`, admin notice): another zone / enabled non-NP method exists, or an NP instance has cost > 0.
  *
  * @package Vextra\Core
@@ -19,6 +21,26 @@ final class CostGuard {
 		add_filter( 'woocommerce_package_rates', [ $this, 'package_rates' ], 999, 2 );
 		add_action( 'woocommerce_cart_calculate_fees', [ $this, 'fees' ], 9999 );
 		add_filter( 'vextra/core/compat/conflict_rules', [ $this, 'rules' ] );
+		add_filter( 'woocommerce_get_order_item_totals', [ $this, 'order_totals' ], 20, 2 );
+	}
+
+	/**
+	 * Single, localised shipping value for a 0-cost Nova Poshta order.
+	 *
+	 * @param mixed $totals Rows.
+	 * @param mixed $order  Order.
+	 * @return mixed
+	 */
+	public function order_totals( $totals, $order = null ) {
+		if ( ! is_array( $totals ) || ! isset( $totals['shipping'] ) || ! is_array( $totals['shipping'] ) || ! $order instanceof \WC_Order ) {
+			return $totals;
+		}
+		if ( ! $order->has_shipping_method( ShippingMethod::ID ) || 0.0 !== (float) $order->get_shipping_total() ) {
+			return $totals;
+		}
+		unset( $totals['shipping']['meta'] );
+		$totals['shipping']['value'] = esc_html__( 'за тарифами перевізника', 'vextra-core' );
+		return $totals;
 	}
 
 	/**

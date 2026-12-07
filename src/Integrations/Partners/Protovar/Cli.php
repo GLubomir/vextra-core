@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072). CLI only. Output passes the Redactor and
+ * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072), `orders forward <id>|poll|mode` (TASK-074). CLI only. Output passes the Redactor and
  * never contains the key, feed URLs or fragments of them.
  *
  * @package Vextra\Core
@@ -33,6 +33,7 @@ final class Cli {
 		\WP_CLI::add_command( 'vextra protovar map', [ $this, 'map' ], [ 'shortdesc' => 'Category mapping. `map 152:28 188:29` or `--set=152:28,188:29` (import ON; `--no-import` = mapping only, `152:0` removes); no args = list.' ] );
 		\WP_CLI::add_command( 'vextra protovar import', [ $this, 'import' ], [ 'shortdesc' => 'Import mapped categories (UA + RU twins), DB dump first. Flags: --dry-run, --limit=<N>, --category=<partner id>.' ] );
 		\WP_CLI::add_command( 'vextra protovar sync', [ $this, 'sync' ], [ 'shortdesc' => 'Run the feed sync now, inline (no dump). --enqueue = queue it in Action Scheduler instead.' ] );
+		\WP_CLI::add_command( 'vextra protovar orders', [ $this, 'orders' ], [ 'shortdesc' => 'Order forwarding (TASK-074): `orders forward <order id>` runs the forward job inline (dry_run unless the live gate is open), `orders poll` runs one status poll, `orders mode` prints the effective mode.' ] );
 		\WP_CLI::add_command( 'vextra protovar reprice', [ $this, 'reprice' ], [ 'shortdesc' => 'Re-price every imported product with the saved rules (DB dump first). --enqueue = Action Scheduler.' ] );
 	}
 
@@ -419,5 +420,36 @@ final class Cli {
 	 */
 	private function redact_rows( array $rows ): array {
 		return (array) Redactor::clean( $rows );
+	}
+
+	/**
+	 * `wp vextra protovar orders forward <id>|poll|mode`.
+	 *
+	 * @param array<int,string>    $args  Positional.
+	 * @param array<string,string> $assoc Flags.
+	 */
+	public function orders( array $args, array $assoc ): void {
+		unset( $assoc );
+		$sub = $args[0] ?? 'mode';
+		switch ( $sub ) {
+			case 'forward':
+				$id = absint( $args[1] ?? 0 );
+				if ( $id <= 0 ) {
+					\WP_CLI::error( 'Вкажіть id замовлення.' );
+				}
+				\WP_CLI::line( 'Режим: ' . Mode::get() );
+				$res = ( new OrderForwarder( $this->partner->client() ) )->handle( $id, 1 );
+				\WP_CLI::success( 'Результат: ' . $res );
+				return;
+			case 'poll':
+				$stats = ( new OrderPoll( $this->partner->client() ) )->run();
+				\WP_CLI::line( (string) wp_json_encode( $stats ) );
+				return;
+			case 'mode':
+				\WP_CLI::line( 'stored=' . Mode::stored() . ' effective=' . Mode::get() . ' constant=' . ( Mode::constant_on() ? 'on' : 'off' ) . ' confirmed=' . ( Mode::confirmed() ? 'yes' : 'no' ) );
+				return;
+			default:
+				\WP_CLI::error( 'Підкоманди: forward <id> | poll | mode.' );
+		}
 	}
 }
