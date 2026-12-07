@@ -73,7 +73,7 @@ final class Protovar implements PartnerInterface {
 			'carriers'         => [ 'Нова Пошта' ],
 			'payment_methods'  => [ 'cod' ],
 			'catalog_feed'     => true,
-			'order_forwarding' => false,
+			'order_forwarding' => true,
 		];
 	}
 
