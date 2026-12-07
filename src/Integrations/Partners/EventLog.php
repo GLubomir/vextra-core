@@ -18,7 +18,7 @@ use Vextra\Core\Support\Schema;
 final class EventLog {
 
 	public const LEVELS = [ 'debug', 'info', 'warning', 'error' ];
-	public const TYPES  = [ 'api', 'feed', 'pricing', 'sync', 'order', 'webhook', 'system' ];
+	public const TYPES  = [ 'api', 'feed', 'import', 'pricing', 'sync', 'order', 'webhook', 'system' ];
 
 	public const PRUNE_HOOK = 'vextra_partner_log_prune';
 	public const GROUP      = 'vextra-protovar';

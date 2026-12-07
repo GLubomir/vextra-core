@@ -1,6 +1,7 @@
 <?php
 /**
- * Admin "Vextra > Protovar" (ADR-009 section 10): tabs Огляд, Націнка, Журнал + placeholders. UA only.
+ * Admin "Vextra > Protovar" (ADR-009 section 10): tabs Огляд, Націнка, Журнал, Категорії (mapping, TASK-072), Товари (counters + import /
+ * sync buttons, TASK-072) + placeholder Замовлення. UA only.
  *
  * Writes go through admin-post.php: capability first (403), then a distinct nonce per action (403), input sanitised, redirect with a
  * notice CODE (never reflected text). Output escaped late. Secrets are never printed: only "підключено ✓" / "не задано".
@@ -12,10 +13,19 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Integrations\Partners\Admin;
 
+use Vextra\Core\Integrations\Partners\EventLog;
 use Vextra\Core\Integrations\Partners\Protovar\Breaker;
+use Vextra\Core\Integrations\Partners\Protovar\CategoryMap;
 use Vextra\Core\Integrations\Partners\Protovar\Cli as ProtovarCli;
+use Vextra\Core\Integrations\Partners\Protovar\Counters;
+use Vextra\Core\Integrations\Partners\Protovar\Images;
+use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
 use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Redactor;
+use Vextra\Core\Integrations\Partners\Protovar\Reprice;
+use Vextra\Core\Integrations\Partners\Protovar\Sync;
+use Vextra\Core\Integrations\Polylang\Polylang;
+use Vextra\Core\Plugin;
 use Vextra\Core\Pricing\Engine;
 use Vextra\Core\Pricing\Rules;
 
@@ -39,6 +49,14 @@ final class ProtovarPage {
 		'rules_saved'   => [ 'success', 'Націнку збережено.' ],
 		'rules_reset'   => [ 'success', 'Повернено стандартні правила націнки.' ],
 		'rules_invalid' => [ 'error', 'Націнку не збережено: виправте помилки нижче.' ],
+		'map_saved'     => [ 'success', 'Мапінг категорій збережено.' ],
+		'map_invalid'   => [ 'error', 'Мапінг не збережено: для імпорту потрібна існуюча українська категорія магазину.' ],
+		'import_queued' => [ 'success', 'Імпорт поставлено в чергу (Action Scheduler). Перед першим записом буде зроблено резервну копію БД.' ],
+		'sync_queued'   => [ 'success', 'Синхронізацію поставлено в чергу.' ],
+		'busy'          => [ 'warning', 'Зараз триває інший запуск — спробуйте пізніше.' ],
+		'already'       => [ 'warning', 'Запуск уже в черзі.' ],
+		'unavailable'   => [ 'error', 'Action Scheduler недоступний.' ],
+		'reprice'       => [ 'success', 'Перерахунок цін імпортованих товарів поставлено в чергу (з резервною копією БД).' ],
 	];
 
 	/**
@@ -67,6 +85,10 @@ final class ProtovarPage {
 		add_action( 'admin_post_vextra_pv_reset_breaker', [ $this, 'handle_reset_breaker' ] );
 		add_action( 'admin_post_vextra_pv_save_rules', [ $this, 'handle_save_rules' ] );
 		add_action( 'admin_post_vextra_pv_reset_rules', [ $this, 'handle_reset_rules' ] );
+		add_action( 'admin_post_vextra_pv_save_map', [ $this, 'handle_save_map' ] );
+		add_action( 'admin_post_vextra_pv_import', [ $this, 'handle_import' ] );
+		add_action( 'admin_post_vextra_pv_sync_now', [ $this, 'handle_sync_now' ] );
+		add_action( 'admin_post_vextra_pv_reprice', [ $this, 'handle_reprice' ] );
 	}
 
 	public function menu(): void {
@@ -170,6 +192,7 @@ final class ProtovarPage {
 		}
 		$res['rules']->save();
 		delete_transient( $this->draft_key() );
+		Reprice::enqueue();
 		$this->back( 'pricing', 'rules_saved' );
 	}
 
@@ -177,7 +200,91 @@ final class ProtovarPage {
 		$this->guard( 'vextra_pv_reset_rules' );
 		Rules::reset();
 		delete_transient( $this->draft_key() );
+		Reprice::enqueue();
 		$this->back( 'pricing', 'rules_reset' );
+	}
+
+	public function handle_reprice(): void {
+		$this->guard( 'vextra_pv_reprice' );
+		$res = Reprice::enqueue();
+		$this->back( 'pricing', 'unavailable' === $res ? 'unavailable' : 'reprice' );
+	}
+
+	public function handle_save_map(): void {
+		$this->guard( 'vextra_pv_save_map' );
+		// Nonce checked in guard(); every value sanitised below (ids digits only, term absint, import bool).
+		$in   = isset( $_POST['map'] ) && is_array( $_POST['map'] ) ? wp_unslash( $_POST['map'] ) : []; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$rows = [];
+		foreach ( (array) $in as $id => $row ) {
+			$id = (string) $id;
+			if ( ! ctype_digit( $id ) || strlen( $id ) > 12 || ! is_array( $row ) ) {
+				continue;
+			}
+			$rows[ $id ] = [
+				'term'   => isset( $row['term'] ) && is_scalar( $row['term'] ) ? absint( $row['term'] ) : 0,
+				'import' => ! empty( $row['import'] ),
+			];
+		}
+		$errors = CategoryMap::merge( $rows, $this->partner_names() );
+		if ( array() !== $errors ) {
+			set_transient( $this->draft_key() . '_map', array_map( 'strval', $errors ), 300 );
+			$this->back( 'categories', 'map_invalid' );
+		}
+		$pll = Plugin::instance()->integration( 'polylang' );
+		if ( $pll instanceof Polylang ) {
+			( new ProductBuilder( $pll, new Images( $pll ) ) )->ensure_attributes();
+		}
+		Sync::ensure_scheduled();
+		$this->back( 'categories', 'map_saved' );
+	}
+
+	public function handle_import(): void {
+		$this->guard( 'vextra_pv_import' );
+		$res = Sync::enqueue_import();
+		$this->back( 'products', 'queued' === $res ? 'import_queued' : $res );
+	}
+
+	public function handle_sync_now(): void {
+		$this->guard( 'vextra_pv_sync_now' );
+		$res = Sync::enqueue_now();
+		$this->back( 'products', 'queued' === $res ? 'sync_queued' : $res );
+	}
+
+	/**
+	 * Partner category names (id => name) from the stored feed categories.
+	 *
+	 * @return array<int,string>
+	 */
+	private function partner_names(): array {
+		$out = [];
+		foreach ( $this->partner_categories() as $id => $row ) {
+			$out[ (int) $id ] = (string) $row[0];
+		}
+		return $out;
+	}
+
+	/**
+	 * Partner categories: id => [name, offers] from option `vextra_pv_feed_categories` (written by every import / sync / feed-stats),
+	 * else one feed read (names only, stored for next time).
+	 *
+	 * @return array<string,array{0:string,1:int}>
+	 */
+	private function partner_categories(): array {
+		$opt = get_option( Sync::CATS, [] );
+		if ( is_array( $opt ) && isset( $opt['cats'] ) && is_array( $opt['cats'] ) && array() !== $opt['cats'] ) {
+			return $opt['cats'];
+		}
+		$feed = $this->partner->feed();
+		if ( ! $feed->is_configured() ) {
+			return [];
+		}
+		$cats = $feed->categories();
+		if ( is_wp_error( $cats ) ) {
+			return [];
+		}
+		Sync::store_categories( $cats, [] );
+		$opt = get_option( Sync::CATS, [] );
+		return is_array( $opt ) && isset( $opt['cats'] ) ? (array) $opt['cats'] : [];
 	}
 
 	private function guard( string $action ): void {
@@ -240,8 +347,10 @@ final class ProtovarPage {
 				( new LogTable() )->render( $this->tab_url( 'log' ) );
 				break;
 			case 'categories':
+				$this->tab_categories();
+				break;
 			case 'products':
-				echo '<p>' . esc_html__( 'З\'явиться в TASK-072.', 'vextra-core' ) . '</p>';
+				$this->tab_products();
 				break;
 			case 'orders':
 				echo '<p>' . esc_html__( 'З\'явиться в TASK-074.', 'vextra-core' ) . '</p>';
@@ -323,7 +432,141 @@ final class ProtovarPage {
 			echo '<p>' . esc_html__( 'Статистики ще немає.', 'vextra-core' ) . '</p>';
 		}
 		echo '<p class="description">' . esc_html__( 'Оновити:', 'vextra-core' ) . ' <code>wp vextra protovar feed-stats</code></p>';
-		echo '<p>' . esc_html__( 'Наступна / остання синхронізація: з\'явиться в TASK-072.', 'vextra-core' ) . '</p>';
+		$this->sync_times();
+	}
+
+	/**
+	 * Last / next sync line (stats option + Action Scheduler).
+	 */
+	private function sync_times(): void {
+		$stats = get_option( Sync::STATS, [] );
+		$last  = is_array( $stats ) && isset( $stats['last'] ) && is_array( $stats['last'] ) ? $stats['last'] : [];
+		$next  = function_exists( 'as_next_scheduled_action' ) ? as_next_scheduled_action( Sync::HOOK, [], Sync::GROUP ) : false;
+		echo '<p>' . esc_html__( 'Остання синхронізація/імпорт:', 'vextra-core' ) . ' ' . esc_html( isset( $last['finished'] ) ? wp_date( 'Y-m-d H:i', (int) $last['finished'] ) . ' (' . ( 'ok' === ( $last['status'] ?? '' ) ? 'OK' : 'помилка' ) . ')' : '—' );
+		echo ' · ' . esc_html__( 'Наступна:', 'vextra-core' ) . ' ' . esc_html( is_int( $next ) && $next > 0 ? wp_date( 'Y-m-d H:i', $next ) : ( true === $next ? 'виконується' : '—' ) ) . '</p>';
+	}
+
+	private function tab_categories(): void {
+		$cats    = $this->partner_categories();
+		$map     = CategoryMap::all();
+		$options = $this->category_options();
+		$errors  = get_transient( $this->draft_key() . '_map' );
+		$errors  = is_array( $errors ) ? $errors : [];
+		delete_transient( $this->draft_key() . '_map' );
+		$opt = get_option( Sync::CATS, [] );
+
+		echo '<p class="description">' . esc_html__( 'Зіставте категорію партнера з категорією магазину (українською) і позначте «імпортувати». Імпортуються лише позначені категорії.', 'vextra-core' );
+		if ( is_array( $opt ) && isset( $opt['at'] ) ) {
+			echo ' ' . esc_html( sprintf( 'Дані фіду: %s.', wp_date( 'Y-m-d H:i', (int) $opt['at'] ) ) );
+		}
+		echo '</p>';
+		if ( array() === $cats ) {
+			echo '<p>' . esc_html__( 'Категорій партнера ще немає: запустіть', 'vextra-core' ) . ' <code>wp vextra protovar feed-stats</code>.</p>';
+			return;
+		}
+		foreach ( $errors as $id => $msg ) {
+			echo '<p class="vx-pv-error">' . esc_html( '#' . $id . ': ' . $msg ) . '</p>';
+		}
+		echo '<p><label for="vx-pv-cat-search">' . esc_html__( 'Пошук', 'vextra-core' ) . '</label> <input type="search" id="vx-pv-cat-search" class="regular-text" autocomplete="off"> <span id="vx-pv-cat-count" class="description" aria-live="polite"></span></p>';
+
+		// One option list for every row: rows render only their selected option, JS fills the rest on first focus (page stays small).
+		echo '<template id="vx-pv-term-options"><option value="">—</option>';
+		foreach ( $options as $id => $label ) {
+			echo '<option value="' . esc_attr( (string) $id ) . '">' . esc_html( $label ) . '</option>';
+		}
+		echo '</template>';
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" id="vx-pv-map" class="vx-pv-form">';
+		echo '<input type="hidden" name="action" value="vextra_pv_save_map">';
+		wp_nonce_field( 'vextra_pv_save_map' );
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Зберегти', 'vextra-core' ) . '</button></p>';
+		echo '<div class="vx-pv-scroll"><table class="widefat striped vx-pv-cats" id="vx-pv-cat-table"><thead><tr><th>ID</th><th>' . esc_html__( 'Категорія партнера', 'vextra-core' ) . '</th><th>' . esc_html__( 'Товарів', 'vextra-core' ) . '</th><th>' . esc_html__( 'Категорія магазину', 'vextra-core' ) . '</th><th>' . esc_html__( 'Імпортувати', 'vextra-core' ) . '</th></tr></thead><tbody>';
+		foreach ( $cats as $id => $row ) {
+			$id    = (string) $id;
+			$name  = (string) ( $row[0] ?? '' );
+			$m     = $map[ $id ] ?? null;
+			$term  = null === $m ? 0 : (int) $m['term'];
+			$label = $term > 0 ? ( $options[ $term ] ?? ( '#' . $term ) ) : '';
+			$warn  = null !== $m && '' !== $m['name'] && mb_strtolower( $m['name'], 'UTF-8' ) !== mb_strtolower( $name, 'UTF-8' );
+			printf(
+				'<tr data-s="%1$s"><td>%2$s</td><td>%3$s%4$s</td><td>%5$s</td><td><select name="map[%2$s][term]" class="vx-pv-term" aria-label="%6$s"><option value="">—</option>%7$s</select></td><td><input type="checkbox" name="map[%2$s][import]" value="1"%8$s aria-label="%9$s"></td></tr>',
+				esc_attr( mb_strtolower( $id . ' ' . $name, 'UTF-8' ) ),
+				esc_html( $id ),
+				esc_html( $name ),
+				$warn ? ' <span class="vx-pv-error">' . esc_html( '(збережено для «' . $m['name'] . '»)' ) . '</span>' : '',
+				esc_html( (string) (int) ( $row[1] ?? 0 ) ),
+				esc_attr( 'Категорія магазину для ' . $name ),
+				$term > 0 ? '<option value="' . esc_attr( (string) $term ) . '" selected>' . esc_html( $label ) . '</option>' : '',
+				checked( null !== $m && $m['import'], true, false ),
+				esc_attr( 'Імпортувати ' . $name )
+			);
+		}
+		echo '</tbody></table></div><p><button type="submit" class="button button-primary">' . esc_html__( 'Зберегти', 'vextra-core' ) . '</button></p></form>';
+	}
+
+	private function tab_products(): void {
+		$c      = Counters::get();
+		$stats  = get_option( Sync::STATS, [] );
+		$last   = is_array( $stats ) && isset( $stats['last'] ) && is_array( $stats['last'] ) ? $stats['last'] : [];
+		$locked = Sync::locked();
+
+		echo '<table class="widefat striped vx-pv-narrow"><tbody>';
+		$rows = [
+			'Імпортовано (UA)'                 => $c['imported'],
+			'Опубліковано'                     => $c['published'],
+			'Оновлено (остання синхронізація)' => (int) ( $last['updated'] ?? 0 ),
+			'Немає в наявності'                => $c['outofstock'],
+			'Чернетки'                         => $c['drafts'],
+			'Помилки (останній запуск)'        => (int) ( $last['error'] ?? 0 ),
+			'Короткий опис (< 150 символів)'   => $c['thin'],
+			'Зникли з фіду'                    => $c['missing'],
+			'Зникли > 90 днів'                 => $c['missing_90'],
+		];
+		foreach ( $rows as $label => $n ) {
+			printf( '<tr><th>%1$s</th><td>%2$s</td></tr>', esc_html( $label ), esc_html( (string) $n ) );
+		}
+		echo '</tbody></table>';
+		$this->sync_times();
+		if ( isset( $last['message'] ) && '' !== $last['message'] ) {
+			echo '<p class="vx-pv-error">' . esc_html( (string) $last['message'] ) . '</p>';
+		}
+
+		echo '<div class="vx-pv-actions">';
+		if ( $locked ) {
+			echo '<button type="button" class="button button-primary" disabled>' . esc_html__( 'Імпортувати', 'vextra-core' ) . '</button> <button type="button" class="button" disabled>' . esc_html__( 'Оновити зараз', 'vextra-core' ) . '</button> <span class="description">' . esc_html__( 'Триває запуск…', 'vextra-core' ) . '</span>';
+		} else {
+			$this->post_form( 'vextra_pv_import', 'Імпортувати', 'button button-primary', 'Запустити імпорт зіставлених категорій? Перед записом буде зроблено резервну копію БД.' );
+			echo ' ';
+			$this->post_form( 'vextra_pv_sync_now', 'Оновити зараз' );
+		}
+		echo '</div>';
+
+		echo '<h2>' . esc_html__( 'Останні помилки', 'vextra-core' ) . '</h2>';
+		$errs = EventLog::query( [ 'level' => 'error' ], 1, 10 );
+		if ( array() === $errs['rows'] ) {
+			echo '<p>' . esc_html__( 'Помилок немає.', 'vextra-core' ) . '</p>';
+		} else {
+			echo '<div class="vx-pv-scroll"><table class="widefat striped"><thead><tr><th>' . esc_html__( 'Час', 'vextra-core' ) . '</th><th>' . esc_html__( 'Тип', 'vextra-core' ) . '</th><th>' . esc_html__( 'Повідомлення', 'vextra-core' ) . '</th></tr></thead><tbody>';
+			foreach ( $errs['rows'] as $row ) {
+				$type = (string) $row['type'];
+				$url  = add_query_arg(
+					[
+						'level' => 'error',
+						'type'  => $type,
+					],
+					$this->tab_url( 'log' )
+				);
+				printf(
+					'<tr><td>%1$s</td><td><a href="%2$s">%3$s</a></td><td>%4$s</td></tr>',
+					esc_html( wp_date( 'Y-m-d H:i', (int) strtotime( (string) $row['created_at'] . ' UTC' ) ) ),
+					esc_url( $url ),
+					esc_html( $type ),
+					esc_html( (string) Redactor::clean( (string) $row['message'] ) )
+				);
+			}
+			echo '</tbody></table></div>';
+		}
+		echo '<p><a href="' . esc_url( add_query_arg( 'level', 'error', $this->tab_url( 'log' ) ) ) . '">' . esc_html__( 'Усі помилки в журналі', 'vextra-core' ) . '</a></p>';
 	}
 
 	/**
@@ -476,7 +719,9 @@ final class ProtovarPage {
 
 		echo '<div class="vx-pv-actions">';
 		$this->post_form( 'vextra_pv_reset_rules', 'Повернути стандартні правила', 'button', 'Повернути стандартні правила націнки?' );
-		echo ' <button type="button" class="button" disabled>' . esc_html__( 'Перерахувати ціни імпортованих товарів', 'vextra-core' ) . '</button> <span class="description">' . esc_html__( 'з\'явиться в TASK-072', 'vextra-core' ) . '</span></div>';
+		echo ' ';
+		$this->post_form( 'vextra_pv_reprice', 'Перерахувати ціни імпортованих товарів', 'button', 'Перерахувати ціни всіх імпортованих товарів за поточними правилами? Перед записом буде зроблено резервну копію БД.' );
+		echo ' <span class="description">' . esc_html__( 'Зберегти / скинути правила також запускає перерахунок.', 'vextra-core' ) . '</span></div>';
 
 		echo '<h2>' . esc_html__( 'Перегляд ціни', 'vextra-core' ) . '</h2><div class="vx-pv-preview">';
 		echo '<label>' . esc_html__( 'Дроп-ціна, ₴', 'vextra-core' ) . ' <input type="number" min="0.01" step="0.01" id="vx-pv-drop" value="266"></label> ';

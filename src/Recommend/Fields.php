@@ -2,7 +2,8 @@
 /**
  * Product data fields of the Recommend module (TASK-038): partner, commission, stock-synced-at.
  *
- * - `_vx_partner_id`: slug `[a-z0-9_-]{0,40}`; empty = the store's default partner (ADR-009). Same partner as the anchor ranks first.
+ * - `_vx_partner_id`: slug `[a-z0-9_-]{0,40}`, optionally followed by `:<partner offer id>` (TASK-072 importer identity, e.g. `protovar:132552997`);
+ *   the partner = the part before `:`; empty = the store's default partner (ADR-009). Same partner as the anchor ranks first.
  * - `_vx_commission`: decimal percent 0..100, empty allowed (Phase 2 margin weight; stored only now).
  * - `_vx_stock_synced_at`: unix time of the last supplier stock sync, written by the import (E7); read-only in the admin.
  * Registered with `register_post_meta` (sanitised, NOT in REST). Admin: a small "Vextra" block on the product General tab; it is saved
@@ -72,7 +73,13 @@ final class Fields {
 	 */
 	public static function sanitize_partner( $value ): string {
 		$value = is_scalar( $value ) ? strtolower( (string) $value ) : '';
-		return substr( (string) preg_replace( '/[^a-z0-9_-]/', '', $value ), 0, 40 );
+		$parts = explode( ':', $value, 2 );
+		$slug  = substr( (string) preg_replace( '/[^a-z0-9_-]/', '', $parts[0] ), 0, 40 );
+		if ( isset( $parts[1] ) && '' !== $slug ) {
+			$offer = substr( (string) preg_replace( '/[^a-z0-9_-]/', '', $parts[1] ), 0, 40 );
+			return '' === $offer ? $slug : $slug . ':' . $offer; // TASK-072: importer identity `<partner>:<offer id>`.
+		}
+		return $slug;
 	}
 
 	/**
@@ -106,7 +113,8 @@ final class Fields {
 	 * @param int $product_id Product id.
 	 */
 	public static function partner( int $product_id ): string {
-		return self::sanitize_partner( get_post_meta( $product_id, self::PARTNER, true ) );
+		$value = self::sanitize_partner( get_post_meta( $product_id, self::PARTNER, true ) );
+		return explode( ':', $value, 2 )[0]; // `protovar:<offer id>` -> `protovar`.
 	}
 
 	/**
@@ -126,20 +134,47 @@ final class Fields {
 		if ( ! $post instanceof \WP_Post || ! function_exists( 'woocommerce_wp_text_input' ) || ! current_user_can( 'edit_post', $post->ID ) ) { // edit_post maps to edit_product for the product post type.
 			return;
 		}
-		$synced = self::synced_at( $post->ID );
+		$synced   = self::synced_at( $post->ID );
+		$imported = self::is_imported( $post->ID );
 
 		echo '<div class="options_group vx-rec-fields">';
 		wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD );
-		woocommerce_wp_text_input(
-			[
-				'id'          => self::PARTNER,
-				'label'       => __( 'Партнер (Vextra)', 'vextra-core' ),
-				'description' => __( 'Слаг партнера: a-z, 0-9, - і _. Порожньо = партнер магазину за замовчуванням.', 'vextra-core' ),
-				'desc_tip'    => true,
-				'value'       => self::partner( $post->ID ),
-				'type'        => 'text',
-			]
-		);
+		if ( $imported ) {
+			// TASK-072: partner identity of an imported product is display-only (editing it would break the import upsert).
+			$ro = [
+				'readonly' => 'readonly',
+				'disabled' => 'disabled',
+			];
+			foreach ( [
+				self::PARTNER    => __( 'Партнер / ID пропозиції (Vextra)', 'vextra-core' ),
+				'_vx_partner'    => __( 'Постачальник (Vextra)', 'vextra-core' ),
+				'_vx_drop_price' => __( 'Дроп-ціна, ₴ (Vextra)', 'vextra-core' ),
+			] as $key => $label ) {
+				woocommerce_wp_text_input(
+					[
+						'id'                => 'vx_ro' . $key,
+						'name'              => '',
+						'label'             => $label,
+						'description'       => __( 'Заповнюється імпортом постачальника. Лише для читання.', 'vextra-core' ),
+						'desc_tip'          => true,
+						'value'             => sanitize_text_field( (string) get_post_meta( $post->ID, $key, true ) ),
+						'type'              => 'text',
+						'custom_attributes' => $ro,
+					]
+				);
+			}
+		} else {
+			woocommerce_wp_text_input(
+				[
+					'id'          => self::PARTNER,
+					'label'       => __( 'Партнер (Vextra)', 'vextra-core' ),
+					'description' => __( 'Слаг партнера: a-z, 0-9, - і _. Порожньо = партнер магазину за замовчуванням.', 'vextra-core' ),
+					'desc_tip'    => true,
+					'value'       => self::partner( $post->ID ),
+					'type'        => 'text',
+				]
+			);
+		}
 		woocommerce_wp_text_input(
 			[
 				'id'                => self::COMMISSION,
@@ -186,7 +221,19 @@ final class Fields {
 		$partner    = isset( $_POST[ self::PARTNER ] ) ? self::sanitize_partner( sanitize_text_field( wp_unslash( (string) $_POST[ self::PARTNER ] ) ) ) : '';
 		$commission = isset( $_POST[ self::COMMISSION ] ) ? self::sanitize_commission( sanitize_text_field( wp_unslash( (string) $_POST[ self::COMMISSION ] ) ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
-		$product->update_meta_data( self::PARTNER, $partner );
+		if ( ! self::is_imported( $product->get_id() ) ) {
+			// SEC-123: a manual product keeps the partner SLUG only (`<partner>:<offer id>` is the importer's identity, never typed).
+			$product->update_meta_data( self::PARTNER, explode( ':', $partner, 2 )[0] );
+		}
 		$product->update_meta_data( self::COMMISSION, $commission );
+	}
+
+	/**
+	 * Imported by a partner importer (`_vx_partner` set or `_vx_partner_id` = `<partner>:<offer id>`).
+	 *
+	 * @param int $product_id Product id.
+	 */
+	public static function is_imported( int $product_id ): bool {
+		return $product_id > 0 && ( '' !== (string) get_post_meta( $product_id, '_vx_partner', true ) || str_contains( (string) get_post_meta( $product_id, self::PARTNER, true ), ':' ) );
 	}
 }
