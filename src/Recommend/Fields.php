@@ -134,20 +134,47 @@ final class Fields {
 		if ( ! $post instanceof \WP_Post || ! function_exists( 'woocommerce_wp_text_input' ) || ! current_user_can( 'edit_post', $post->ID ) ) { // edit_post maps to edit_product for the product post type.
 			return;
 		}
-		$synced = self::synced_at( $post->ID );
+		$synced   = self::synced_at( $post->ID );
+		$imported = self::is_imported( $post->ID );
 
 		echo '<div class="options_group vx-rec-fields">';
 		wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD );
-		woocommerce_wp_text_input(
-			[
-				'id'          => self::PARTNER,
-				'label'       => __( 'Партнер (Vextra)', 'vextra-core' ),
-				'description' => __( 'Слаг партнера: a-z, 0-9, - і _. Порожньо = партнер магазину за замовчуванням.', 'vextra-core' ),
-				'desc_tip'    => true,
-				'value'       => self::partner( $post->ID ),
-				'type'        => 'text',
-			]
-		);
+		if ( $imported ) {
+			// TASK-072: partner identity of an imported product is display-only (editing it would break the import upsert).
+			$ro = [
+				'readonly' => 'readonly',
+				'disabled' => 'disabled',
+			];
+			foreach ( [
+				self::PARTNER    => __( 'Партнер / ID пропозиції (Vextra)', 'vextra-core' ),
+				'_vx_partner'    => __( 'Постачальник (Vextra)', 'vextra-core' ),
+				'_vx_drop_price' => __( 'Дроп-ціна, ₴ (Vextra)', 'vextra-core' ),
+			] as $key => $label ) {
+				woocommerce_wp_text_input(
+					[
+						'id'                => 'vx_ro' . $key,
+						'name'              => '',
+						'label'             => $label,
+						'description'       => __( 'Заповнюється імпортом постачальника. Лише для читання.', 'vextra-core' ),
+						'desc_tip'          => true,
+						'value'             => sanitize_text_field( (string) get_post_meta( $post->ID, $key, true ) ),
+						'type'              => 'text',
+						'custom_attributes' => $ro,
+					]
+				);
+			}
+		} else {
+			woocommerce_wp_text_input(
+				[
+					'id'          => self::PARTNER,
+					'label'       => __( 'Партнер (Vextra)', 'vextra-core' ),
+					'description' => __( 'Слаг партнера: a-z, 0-9, - і _. Порожньо = партнер магазину за замовчуванням.', 'vextra-core' ),
+					'desc_tip'    => true,
+					'value'       => self::partner( $post->ID ),
+					'type'        => 'text',
+				]
+			);
+		}
 		woocommerce_wp_text_input(
 			[
 				'id'                => self::COMMISSION,
@@ -194,7 +221,18 @@ final class Fields {
 		$partner    = isset( $_POST[ self::PARTNER ] ) ? self::sanitize_partner( sanitize_text_field( wp_unslash( (string) $_POST[ self::PARTNER ] ) ) ) : '';
 		$commission = isset( $_POST[ self::COMMISSION ] ) ? self::sanitize_commission( sanitize_text_field( wp_unslash( (string) $_POST[ self::COMMISSION ] ) ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
-		$product->update_meta_data( self::PARTNER, $partner );
+		if ( ! self::is_imported( $product->get_id() ) ) {
+			$product->update_meta_data( self::PARTNER, $partner ); // Imported products: partner identity is never taken from the form.
+		}
 		$product->update_meta_data( self::COMMISSION, $commission );
+	}
+
+	/**
+	 * Imported by a partner importer (`_vx_partner` set or `_vx_partner_id` = `<partner>:<offer id>`).
+	 *
+	 * @param int $product_id Product id.
+	 */
+	public static function is_imported( int $product_id ): bool {
+		return $product_id > 0 && ( '' !== (string) get_post_meta( $product_id, '_vx_partner', true ) || str_contains( (string) get_post_meta( $product_id, self::PARTNER, true ), ':' ) );
 	}
 }

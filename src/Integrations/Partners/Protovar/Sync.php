@@ -35,6 +35,7 @@ final class Sync {
 	public const INTERVAL    = 2 * HOUR_IN_SECONDS;
 	public const STALE       = 30 * MINUTE_IN_SECONDS;
 	public const BATCH       = 50;
+	public const KEEP_DUMPS  = 5;
 
 	private const COUNTERS = [ 'created', 'created_draft', 'updated', 'unchanged', 'skipped_price', 'skipped_unmapped', 'skipped_trashed', 'error', 'missing', 'would_create', 'would_draft', 'would_update' ];
 
@@ -396,7 +397,7 @@ final class Sync {
 			$dir = apply_filters( 'vextra/protovar/dump_dir', null );
 			$dir = is_string( $dir ) ? $dir : null;
 		}
-		$res = ( new Dumper() )->run( Dumper::sanitize_label( $label ), [], 0, $dir );
+		$res = ( new Dumper() )->run( Dumper::sanitize_label( $label ), [], self::KEEP_DUMPS, $dir ); // Retention: newest 5 per label.
 		return is_wp_error( $res ) ? $res : (string) $res['path'];
 	}
 
