@@ -7,6 +7,9 @@
  * attribute keys, dimensions/weight, tax, shipping class (term mapped per language), sold-individually, virtual/downloadable,
  * image + gallery (Polylang media translation is ON: the twin gets the translated attachment, created via Polylang when missing, never the UA attachment id), catalog visibility, featured flag.
  *
+ * Brands (`product_brand`, TASK-064): a twin points at the TWIN term of its own language for every brand of the source (a brand without a
+ * twin is not assigned: a RU product never carries a UA brand term). Taxonomy assignment only, no product field.
+ *
  * NEVER written: title, slug, description, excerpt, categories, tags, Rank Math fields, reviews. This class must not call
  * set_name / set_slug / set_description / set_short_description / set_category_ids / set_tag_ids / set_parent_id.
  *
@@ -312,6 +315,14 @@ final class ProductSync {
 			}
 		}
 
+		$brands = $this->wanted_brands( $source, $lang );
+		if ( null !== $brands && $brands !== $this->brand_ids( $twin ) ) {
+			$changed[] = 'brands';
+			if ( ! $dry ) {
+				wp_set_object_terms( $twin->get_id(), $brands, 'product_brand' );
+			}
+		}
+
 		$attributes = $this->merge_attributes( $source, $twin, $lang );
 		if ( null !== $attributes ) {
 			$changed[] = 'attributes';
@@ -423,6 +434,8 @@ final class ProductSync {
 		sort( $names );
 		$out['_attrs']  = $attrs;
 		$out['_custom'] = $names;
+		$out['_brands'] = array_values( array_unique( array_map( [ $this, 'neutral_term' ], $this->brand_ids( $product ) ) ) );
+		sort( $out['_brands'] );
 
 		return $out;
 	}
@@ -590,6 +603,47 @@ final class ProductSync {
 		}
 		$copy->set_options( array_values( array_unique( $options ) ) );
 		return $copy;
+	}
+
+	/**
+	 * Sorted `product_brand` term ids of a product.
+	 *
+	 * @param \WC_Product $product Product.
+	 * @return int[]
+	 */
+	private function brand_ids( \WC_Product $product ): array {
+		$ids = wp_get_object_terms( $product->get_id(), 'product_brand', [ 'fields' => 'ids' ] );
+		$ids = is_array( $ids ) ? array_values( array_unique( array_map( 'intval', $ids ) ) ) : [];
+		sort( $ids );
+		return $ids;
+	}
+
+	/**
+	 * Brand terms the twin of language `$lang` must carry: the twin term of each source brand, sorted. Null = nothing to do (no
+	 * language, or the taxonomy is not translatable: terms would be shared).
+	 *
+	 * @param \WC_Product $source Source product.
+	 * @param string      $lang   Twin language.
+	 * @return int[]|null
+	 */
+	private function wanted_brands( \WC_Product $source, string $lang ): ?array {
+		if ( '' === $lang || ! taxonomy_exists( 'product_brand' ) ) {
+			return null;
+		}
+		$out = [];
+		foreach ( $this->brand_ids( $source ) as $id ) {
+			if ( $this->polylang->term_language( $id ) === $lang ) {
+				$out[] = $id;
+				continue;
+			}
+			$local = $this->polylang->translate_term( $id, $lang );
+			if ( $local > 0 ) {
+				$out[] = $local; // A brand without a twin is not assigned.
+			}
+		}
+		$out = array_values( array_unique( $out ) );
+		sort( $out );
+		return $out;
 	}
 
 	/**

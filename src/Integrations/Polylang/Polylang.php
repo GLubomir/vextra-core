@@ -309,6 +309,25 @@ final class Polylang extends AbstractIntegration {
 	}
 
 	/**
+	 * Language of the current request, also for async requests (REST / Store API, admin-ajax, wc-ajax) where Polylang has no language
+	 * of its own: those answer in the language of the page that made the call = the same-host HTTP referer resolved by Polylang to a
+	 * configured language (never a raw client value). '' when unknown. One source for order language, checkout and Store API labels.
+	 */
+	public function request_language(): string {
+		$current = $this->current_language();
+		$async   = wp_doing_ajax() || defined( 'REST_REQUEST' ) || isset( $_GET['wc-ajax'] ); // phpcs:ignore WordPress.Security.NonceVerification
+
+		if ( $async || '' === $current ) {
+			$referer = wp_get_referer(); // Same-host only (wp_validate_redirect).
+			$from    = is_string( $referer ) ? $this->language_from_url( $referer ) : '';
+			if ( '' !== $from ) {
+				return $from;
+			}
+		}
+		return $current;
+	}
+
+	/**
 	 * Attachment in a language: the existing media translation, else a new one made through Polylang
 	 * (copies file, metadata and alt text as-is). Returns the original id when Polylang cannot translate it.
 	 *

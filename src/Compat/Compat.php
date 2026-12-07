@@ -113,6 +113,7 @@ final class Compat implements ModuleInterface {
 			$e( 'woocommerce', 'function', 'wc_get_logger', false, 'core Support/Log', 'error_log fallback' ),
 			$e( 'woocommerce', 'function', 'wc_recount_all_terms', false, 'core Seo Cli', 'command reports it missing' ),
 			$e( 'woocommerce', 'function', 'wc_get_product_visibility_term_ids', false, 'core Catalog Counts / Query', 'hidden products not excluded from counts / sale listing' ),
+			$e( 'woocommerce', 'hook', 'register_taxonomy_product_brand', true, 'core Seo BrandUrls', 'brand archives on the locale base, not /brand/' ),
 			$e( 'woocommerce', 'function', 'wc_get_attribute_taxonomies', false, 'core Catalog FilterAttributes', 'no attribute facets' ),
 			$e( 'woocommerce', 'function', 'wc_get_related_products', false, 'theme Catalog Related (WooCommerce adapter)', 'no related section' ),
 			$e( 'woocommerce', 'option', 'woocommerce_db_version', false, 'core Catalog Lookup (lookup table guard)', 'SHOW TABLES check' ),
@@ -216,7 +217,8 @@ final class Compat implements ModuleInterface {
 			$e( 'polylang', 'function', 'pll_the_languages', true, 'theme Header/Data (direct)', 'no language switcher' ),
 			$e( 'polylang', 'function', 'pll__', true, 'theme Header/Footer Customizer (direct), core AttributeTranslation (adapter)', 'source string shown' ),
 			$e( 'polylang', 'function', 'pll_register_string', true, 'theme Header/Footer Customizer (direct), core AttributeTranslation (adapter)', 'strings not translatable' ),
-			$e( 'polylang', 'hook', 'pll_get_taxonomies', true, 'core Multilang AttributeTranslation', 'pa_* terms not translatable, RU facets show source terms' ),
+			$e( 'polylang', 'hook', 'pll_get_taxonomies', true, 'core Multilang AttributeTranslation, BrandTranslation', 'pa_* terms / brands not translatable, RU facets and brand pages show source terms' ),
+			$e( 'polylang', 'hook', 'pll_check_canonical_url', false, 'core Multilang CleanLangRedirect', '/?lang=ru 301 keeps the lang argument (harmless)' ),
 			$e( 'polylang', 'hook', 'pll_rel_hreflang_attributes', true, 'core Multilang Hreflang', 'Polylang default hreflang' ),
 			$e( 'polylang', 'hook', 'pll_save_post', true, 'core Multilang ProductSync, theme HeroData', 'twins drift' ),
 

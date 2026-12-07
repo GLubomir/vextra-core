@@ -4,6 +4,10 @@
  * description filters. Stored Rank Math settings are never rewritten: they hold the Ukrainian values, this class overrides
  * them in code by the Polylang language of the request. A manually written title/description (post or term SEO meta) always wins.
  *
+ * TASK-064: brand archive title (`term_title` form, <= 60 chars: only the brand name is shortened), the same description fallback as categories,
+ * a per-query search title (`Результати пошуку: «q» | Vextra`, query tag-stripped and capped at 40 chars, so nothing raw reaches `<title>`) and one title
+ * per My Account view (login, dashboard, orders, view order, downloads, addresses, account details, lost password).
+ *
  * Covered: product title + description (price), category title (short form for long names), shop title + fallback description, front-page title + description, shop description, and the
  * `Сторінка N` / `Страница N` suffix on page 2+ of the shop and category archives (title always, description while <= 160 chars).
  * All strings live in `Templates::STRINGS`, adjustable with filter `vextra/seo/templates` (language slug => key => string).
@@ -18,6 +22,8 @@ namespace Vextra\Core\Seo;
 use Vextra\Core\Catalog\SalePage;
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
+use Vextra\Core\Integrations\WooCommerce\WooCommerce;
+use Vextra\Core\Plugin;
 
 final class Templates {
 
@@ -26,36 +32,60 @@ final class Templates {
 	 */
 	public const STRINGS = [
 		'uk' => [
-			'product_title'       => '%title% | %sitename%',
-			'product_description' => 'Купити %title% за %price% ₴ у Vextra — доставка по Україні.',
-			'term_title'          => '%term% — купити в Україні | %sitename%',
-			'term_title_long'     => '%term% | %sitename%',
-			'shop_title'          => 'Каталог товарів — електроніка, техніка, дім | %sitename%',
-			'term_description'    => '%term% — великий вибір в інтернет-магазині Vextra. Каталог, фото та ціни.',
-			'home_title'          => 'Інтернет-магазин електроніки та техніки в Україні | %sitename%',
-			'home_description'    => 'Vextra — інтернет-магазин електроніки, побутової техніки та товарів для дому в Україні. Каталог з вибором за категоріями.',
-			'shop_description'    => 'Каталог Vextra: електроніка, побутова техніка, дім і сад, дитячі товари, краса і здоров\'я та інші категорії. Оберіть потрібний розділ.',
-			'page'                => 'Сторінка %d',
-			'home_label'          => 'Головна',
-			'not_found_title'     => 'Сторінку не знайдено | %sitename%',
+			'product_title'         => '%title% | %sitename%',
+			'product_description'   => 'Купити %title% за %price% ₴ у Vextra — доставка по Україні.',
+			'term_title'            => '%term% — купити в Україні | %sitename%',
+			'term_title_long'       => '%term% | %sitename%',
+			'shop_title'            => 'Каталог товарів — електроніка, техніка, дім | %sitename%',
+			'term_description'      => '%term% — великий вибір в інтернет-магазині Vextra. Каталог, фото та ціни.',
+			'home_title'            => 'Інтернет-магазин електроніки та техніки в Україні | %sitename%',
+			'home_description'      => 'Vextra — інтернет-магазин електроніки, побутової техніки та товарів для дому в Україні. Каталог з вибором за категоріями.',
+			'shop_description'      => 'Каталог Vextra: електроніка, побутова техніка, дім і сад, дитячі товари, краса і здоров\'я та інші категорії. Оберіть потрібний розділ.',
+			'page'                  => 'Сторінка %d',
+			'home_label'            => 'Головна',
+			'not_found_title'       => 'Сторінку не знайдено | %sitename%',
+			'search_title'          => 'Результати пошуку: «%q%» | %sitename%',
+			'search_title_empty'    => 'Результати пошуку | %sitename%',
+			'account_dashboard'     => 'Мій обліковий запис | %sitename%',
+			'account_login'         => 'Вхід та реєстрація | %sitename%',
+			'account_orders'        => 'Мої замовлення | %sitename%',
+			'account_view_order'    => 'Перегляд замовлення | %sitename%',
+			'account_downloads'     => 'Завантаження | %sitename%',
+			'account_edit_address'  => 'Адреси доставки | %sitename%',
+			'account_edit_account'  => 'Дані облікового запису | %sitename%',
+			'account_lost_password' => 'Відновлення пароля | %sitename%',
 		],
 		'ru' => [
-			'product_title'       => '%title% | %sitename%',
-			'product_description' => 'Купить %title% за %price% ₴ в Vextra — доставка по Украине.',
-			'term_title'          => '%term% — купить в Украине | %sitename%',
-			'term_title_long'     => '%term% | %sitename%',
-			'shop_title'          => 'Каталог товаров — электроника, техника, дом | %sitename%',
-			'term_description'    => '%term% — большой выбор в интернет-магазине Vextra. Каталог, фото и цены.',
-			'home_title'          => 'Интернет-магазин электроники и техники в Украине | %sitename%',
-			'home_description'    => 'Vextra — интернет-магазин электроники, бытовой техники и товаров для дома в Украине. Каталог с выбором по категориям.',
-			'shop_description'    => 'Каталог Vextra: электроника, бытовая техника, дом и сад, детские товары, красота и здоровье и другие категории. Выберите нужный раздел.',
-			'page'                => 'Страница %d',
-			'home_label'          => 'Главная',
-			'not_found_title'     => 'Страница не найдена | %sitename%',
+			'product_title'         => '%title% | %sitename%',
+			'product_description'   => 'Купить %title% за %price% ₴ в Vextra — доставка по Украине.',
+			'term_title'            => '%term% — купить в Украине | %sitename%',
+			'term_title_long'       => '%term% | %sitename%',
+			'shop_title'            => 'Каталог товаров — электроника, техника, дом | %sitename%',
+			'term_description'      => '%term% — большой выбор в интернет-магазине Vextra. Каталог, фото и цены.',
+			'home_title'            => 'Интернет-магазин электроники и техники в Украине | %sitename%',
+			'home_description'      => 'Vextra — интернет-магазин электроники, бытовой техники и товаров для дома в Украине. Каталог с выбором по категориям.',
+			'shop_description'      => 'Каталог Vextra: электроника, бытовая техника, дом и сад, детские товары, красота и здоровье и другие категории. Выберите нужный раздел.',
+			'page'                  => 'Страница %d',
+			'home_label'            => 'Главная',
+			'not_found_title'       => 'Страница не найдена | %sitename%',
+			'search_title'          => 'Результаты поиска: «%q%» | %sitename%',
+			'search_title_empty'    => 'Результаты поиска | %sitename%',
+			'account_dashboard'     => 'Мой аккаунт | %sitename%',
+			'account_login'         => 'Вход и регистрация | %sitename%',
+			'account_orders'        => 'Мои заказы | %sitename%',
+			'account_view_order'    => 'Просмотр заказа | %sitename%',
+			'account_downloads'     => 'Загрузки | %sitename%',
+			'account_edit_address'  => 'Адреса доставки | %sitename%',
+			'account_edit_account'  => 'Данные аккаунта | %sitename%',
+			'account_lost_password' => 'Восстановление пароля | %sitename%',
 		],
 	];
 
 	private const DESCRIPTION_MAX = 160;
+
+	private const TITLE_MAX = 60;
+
+	private const SEARCH_MAX = 40;
 
 	/**
 	 * Category names longer than this use the short `%term% | Site` title (the suffix would be cut in the SERP).
@@ -138,12 +168,21 @@ final class Templates {
 			return '' !== $this->polylang->current_language() ? $this->fill( $t['not_found_title'], [], $site ) : $title;
 		}
 
+		if ( is_search() ) {
+			return $this->search_title( $t, $site );
+		}
+
+		$endpoint = $this->account_endpoint();
+		if ( '' !== $endpoint && ! $this->rank_math->post_has_manual( (int) get_queried_object_id(), 'title' ) ) {
+			return $this->fill( $t[ 'account_' . str_replace( '-', '_', $endpoint ) ] ?? $title, [], $site );
+		}
+
 		if ( is_singular( 'product' ) ) {
 			$id = (int) get_queried_object_id();
 			return $this->rank_math->post_has_manual( $id, 'title' ) ? $title : $this->fill( $t['product_title'], [ '%title%' => wp_strip_all_tags( (string) get_post_field( 'post_title', $id, 'raw' ) ) ], $site );
 		}
 
-		if ( is_tax( TermCounts::TAXONOMY ) ) {
+		if ( is_tax( TermCounts::TAXONOMY ) || is_tax( BrandIndexing::TAXONOMY ) ) {
 			$term = get_queried_object();
 			if ( ! $term instanceof \WP_Term ) {
 				return $title;
@@ -151,6 +190,9 @@ final class Templates {
 			if ( ! $this->rank_math->term_has_manual( $term->term_id, 'title' ) ) {
 				$name  = wp_strip_all_tags( $term->name );
 				$title = $this->fill( $t[ mb_strlen( $name ) > self::TERM_NAME_LONG ? 'term_title_long' : 'term_title' ], [ '%term%' => $name ], $site );
+				if ( BrandIndexing::TAXONOMY === $term->taxonomy ) {
+					$title = $this->brand_title( $t, $name, $site );
+				}
 			}
 			return $this->with_page_title( $title, $t, $site );
 		}
@@ -201,7 +243,7 @@ final class Templates {
 			);
 		}
 
-		if ( is_tax( TermCounts::TAXONOMY ) ) {
+		if ( is_tax( TermCounts::TAXONOMY ) || is_tax( BrandIndexing::TAXONOMY ) ) {
 			$term = get_queried_object();
 			if ( $term instanceof \WP_Term && '' === trim( $description ) && ! $this->rank_math->term_has_manual( $term->term_id, 'description' ) ) {
 				$description = $this->fill( $t['term_description'], [ '%term%' => wp_strip_all_tags( $term->name ) ], '' );
@@ -225,6 +267,50 @@ final class Templates {
 		}
 
 		return $description;
+	}
+
+	/**
+	 * Brand archive title within 60 characters: the pattern of the category title; when it is too long only the brand name is cut (`…`).
+	 *
+	 * @param array<string,string> $t    Strings.
+	 * @param string               $name Brand name (plain text).
+	 * @param string               $site Site name.
+	 */
+	private function brand_title( array $t, string $name, string $site ): string {
+		$key   = mb_strlen( $name ) > self::TERM_NAME_LONG ? 'term_title_long' : 'term_title';
+		$title = $this->fill( $t[ $key ], [ '%term%' => $name ], $site );
+		$over  = mb_strlen( $title ) - self::TITLE_MAX;
+		if ( $over > 0 ) {
+			$keep  = max( 1, mb_strlen( $name ) - $over - 1 );
+			$title = $this->fill( $t[ $key ], [ '%term%' => rtrim( mb_substr( $name, 0, $keep ) ) . '…' ], $site );
+		}
+		return $title;
+	}
+
+	/**
+	 * Search results title (UA + RU). The query is plain text: tags removed, `<` `>` dropped, whitespace collapsed, at most 40 characters.
+	 *
+	 * @param array<string,string> $t    Strings.
+	 * @param string               $site Site name.
+	 */
+	private function search_title( array $t, string $site ): string {
+		$q = wp_strip_all_tags( (string) get_search_query( false ) );
+		$q = trim( (string) preg_replace( '/\s+/u', ' ', str_replace( [ '<', '>' ], '', $q ) ) );
+		if ( '' === $q ) {
+			return $this->fill( $t['search_title_empty'], [], $site );
+		}
+		if ( mb_strlen( $q ) > self::SEARCH_MAX ) {
+			$q = rtrim( mb_substr( $q, 0, self::SEARCH_MAX - 1 ) ) . '…';
+		}
+		return $this->fill( $t['search_title'], [ '%q%' => $q ], $site );
+	}
+
+	/**
+	 * My Account view of the current request ('' = not the account page).
+	 */
+	private function account_endpoint(): string {
+		$woo = Plugin::instance()->integration( 'woocommerce' );
+		return $woo instanceof WooCommerce ? $woo->account_endpoint() : '';
 	}
 
 	/**

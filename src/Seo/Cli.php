@@ -157,6 +157,25 @@ final class Cli {
 			]
 		);
 		\WP_CLI::add_command(
+			'vextra seo cleanup-pages',
+			[ $this, 'cleanup_pages' ],
+			[
+				'shortdesc' => 'Idempotent (TASK-057 G2 + G4): retire the Woo default page refund_returns (301 to warranty, then trash) and hide the blog placeholder pages (out of menus, noindex, out of the sitemap). Targets resolved by slug at run time. Use --dry-run first; a real run outside a local environment needs --yes (take a DB backup first).',
+				'synopsis'  => [
+					[
+						'type'     => 'flag',
+						'name'     => 'dry-run',
+						'optional' => true,
+					],
+					[
+						'type'     => 'flag',
+						'name'     => 'yes',
+						'optional' => true,
+					],
+				],
+			]
+		);
+		\WP_CLI::add_command(
 			'vextra seo audit-pages',
 			[ $this, 'audit_pages' ],
 			[
@@ -203,7 +222,12 @@ final class Cli {
 			'pt_page_default_rich_snippet' => 'off',
 		];
 		$titles       = $this->rank_math->write_titles_settings( $title_values );
-		$sitemap      = $this->rank_math->write_sitemap_settings( [ 'include_featured_image' => 'on' ] );
+		$sitemap      = $this->rank_math->write_sitemap_settings(
+			[
+				'include_featured_image'    => 'on',
+				'tax_product_brand_sitemap' => 'on', // TASK-064: brand terms are sitemap-eligible; Seo\Sitemap lists only the indexable ones.
+			]
+		);
 		if ( null === $changed || null === $titles || null === $sitemap ) {
 			\WP_CLI::error( 'Could not write the Rank Math options; set the four settings by hand (docs/system/modules/seo.md).' );
 		}
@@ -231,7 +255,9 @@ final class Cli {
 		foreach ( $overrides as $page_id ) {
 			\WP_CLI::log( sprintf( 'page %d has a per-post schema override: %s (not changed)', $page_id, (string) get_post_meta( (int) $page_id, 'rank_math_rich_snippet', true ) ) );
 		}
-		\WP_CLI::log( sprintf( 'sitemap.include_featured_image = %s%s', $this->rank_math->stored_sitemap_setting( 'include_featured_image' ), array() !== $sitemap ? ' (changed)' : '' ) );
+		foreach ( [ 'include_featured_image', 'tax_product_brand_sitemap' ] as $key ) {
+			\WP_CLI::log( sprintf( 'sitemap.%s = %s%s', $key, $this->rank_math->stored_sitemap_setting( $key ), in_array( $key, $sitemap, true ) ? ' (changed)' : '' ) );
+		}
 		$total = count( $changed ) + count( $titles ) + count( $sitemap );
 		\WP_CLI::success( 0 === $total ? 'Already applied, nothing changed.' : sprintf( 'Applied %d setting(s).', $total ) );
 	}
@@ -448,6 +474,33 @@ final class Cli {
 		if ( $refused > 0 ) {
 			\WP_CLI::halt( 1 );
 		}
+	}
+
+	/**
+	 * Command: cleanup-pages (TASK-057): see PageCleanup. Validation happens before the first write; any mismatch exits 1 with no change.
+	 *
+	 * @param array<int,string>    $args  Unused.
+	 * @param array<string,string> $assoc Flags `dry-run`, `yes`.
+	 */
+	public function cleanup_pages( array $args, array $assoc ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+		$dry = isset( $assoc['dry-run'] );
+		if ( ! $dry && 'local' !== wp_get_environment_type() && ! isset( $assoc['yes'] ) ) {
+			\WP_CLI::error( 'Not a local environment: run with --dry-run first, take a DB backup, then repeat with --yes.' );
+		}
+		if ( ! $dry && ! ( defined( 'VX_BACKUP_DIR' ) && '' !== (string) VX_BACKUP_DIR ) ) {
+			\WP_CLI::warning( 'No backup directory configured (VX_BACKUP_DIR): make sure a database backup exists before this run.' );
+		}
+		$result = ( new PageCleanup( $this->polylang, $this->rank_math, $this->launch ) )->run( $dry );
+		foreach ( $result['lines'] as $line ) {
+			\WP_CLI::log( $line );
+		}
+		if ( [] !== $result['errors'] ) {
+			foreach ( $result['errors'] as $error ) {
+				\WP_CLI::warning( $error );
+			}
+			\WP_CLI::error( $result['ok'] ? 'cleanup finished with errors.' : 'ABORTED, nothing was changed.' );
+		}
+		\WP_CLI::success( $dry ? 'Dry run finished, nothing written.' : 'Cleanup finished.' );
 	}
 
 	/**

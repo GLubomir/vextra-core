@@ -42,6 +42,7 @@ final class Catalog implements ModuleInterface {
 		'woocommerce_scheduled_sales',
 		'vextra/catalog/recompute_discount',
 		'vextra/catalog/product_exposure_changed',
+		'delete_attachment', // A deleted featured image must not stay as a category photo (TASK-056, SEO MINOR-5).
 	];
 
 	public const PURGE_HOOK = 'vextra/catalog/purge';
@@ -108,6 +109,7 @@ final class Catalog implements ModuleInterface {
 	public static function purge(): void {
 		if ( ! wp_using_ext_object_cache() ) {
 			delete_expired_transients( true );
+			\Vextra\Core\Guard\RateLimiter::purge_expired(); // TASK-067: rate-limit state is an option, not a transient.
 		}
 	}
 

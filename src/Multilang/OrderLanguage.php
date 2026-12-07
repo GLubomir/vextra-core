@@ -106,7 +106,24 @@ final class OrderLanguage {
 		$this->polylang = $polylang;
 	}
 
+	/**
+	 * Whether the admin e-mail-log note is being built in the site locale (restored by `end_admin_note()`).
+	 *
+	 * @var bool
+	 */
+	private bool $note_switched = false;
+
+	/**
+	 * Whether `begin_admin_note()` opened a locale switch (undone by `end_admin_note()`).
+	 *
+	 * @var bool
+	 */
+	private bool $note_locale = false;
+
 	public function register(): void {
+		// TASK-057 F3: the "Email X sent" order note is admin-facing = the admin (site default) locale, whole note, whatever the order language.
+		add_filter( 'woocommerce_email_log_add_order_note', [ $this, 'begin_admin_note' ], 999 );
+		add_filter( 'woocommerce_new_order_note_data', [ $this, 'end_admin_note' ], 999 );
 		add_action( 'woocommerce_checkout_create_order', [ $this, 'store' ] );
 		add_action( 'woocommerce_store_api_checkout_update_order_meta', [ $this, 'store' ] );
 		// TASK-055 A2: the Store API checkout request runs in the order language, so payment title, notes and e-mails are created in it.
@@ -123,6 +140,68 @@ final class OrderLanguage {
 			add_action( $hook, [ $this, 'switch_locale' ], 1 );
 			add_action( $hook, [ $this, 'restore_locale' ], 999 );
 		}
+	}
+
+	/**
+	 * Woo builds the e-mail log note (`Email "<title>" sent.`) right after this filter: open the site default locale so the frame is Ukrainian
+	 * like the (init-time, Ukrainian) e-mail title instead of a Russian frame around a Ukrainian title.
+	 *
+	 * @param mixed $enabled Whether the note is added.
+	 * @return mixed
+	 */
+	public function begin_admin_note( $enabled ) {
+		if ( true !== $enabled || $this->note_switched ) {
+			return $enabled;
+		}
+		$locale = $this->polylang->locale_of( $this->polylang->default_language() );
+		if ( '' === $locale ) {
+			return $enabled;
+		}
+		$this->note_switched = true;
+		$this->note_locale   = get_locale() !== $locale && switch_to_locale( $locale );
+		// WooCommerce ships no Ukrainian pack for these three strings (they would print in English); Ukrainian site language only.
+		if ( 0 === strpos( $locale, 'uk' ) ) {
+			add_filter( 'gettext', [ $this, 'note_strings' ], 10, 3 );
+		}
+		return $enabled;
+	}
+
+	/**
+	 * Ukrainian text of the e-mail log note strings (only registered while the note is built).
+	 *
+	 * @param mixed $translation Translated text.
+	 * @param mixed $text        Source text.
+	 * @param mixed $domain      Text domain.
+	 * @return mixed
+	 */
+	public function note_strings( $translation, $text = '', $domain = '' ) {
+		if ( 'woocommerce' !== $domain || ! is_string( $text ) ) {
+			return $translation;
+		}
+		$map = [
+			'Email "%s" sent.'                   => 'Лист «%s» надіслано.',
+			'Email "%1$s" failed to send: %2$s.' => 'Лист «%1$s» не вдалося надіслати: %2$s.',
+			'Email "%s" failed to send.'         => 'Лист «%s» не вдалося надіслати.',
+		];
+		return $map[ $text ] ?? $translation;
+	}
+
+	/**
+	 * The note is created: back to the previous locale (no-op unless `begin_admin_note()` switched).
+	 *
+	 * @param mixed $data Comment data (returned unchanged).
+	 * @return mixed
+	 */
+	public function end_admin_note( $data ) {
+		if ( $this->note_switched ) {
+			$this->note_switched = false;
+			remove_filter( 'gettext', [ $this, 'note_strings' ], 10 );
+			if ( $this->note_locale ) {
+				restore_previous_locale();
+				$this->note_locale = false;
+			}
+		}
+		return $data;
 	}
 
 	/**
@@ -368,17 +447,7 @@ final class OrderLanguage {
 	 * Language of the current checkout request.
 	 */
 	private function detect(): string {
-		$current = $this->polylang->current_language();
-		$async   = wp_doing_ajax() || defined( 'REST_REQUEST' ) || isset( $_GET['wc-ajax'] ); // phpcs:ignore WordPress.Security.NonceVerification
-
-		if ( $async || '' === $current ) {
-			$referer = wp_get_referer();
-			$from    = is_string( $referer ) ? $this->polylang->language_from_url( $referer ) : '';
-			if ( '' !== $from ) {
-				return $from;
-			}
-		}
-
-		return '' !== $current ? $current : $this->polylang->default_language();
+		$lang = $this->polylang->request_language();
+		return '' !== $lang ? $lang : $this->polylang->default_language();
 	}
 }

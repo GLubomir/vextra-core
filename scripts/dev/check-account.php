@@ -1090,7 +1090,7 @@ $save  = static function ( array $fields ) use ( $http, $ip, &$c1, $edit, $field
 	return $res;
 };
 $newmail  = 't052-moved-' . $stamp . '@example.test';
-$notice   = static fn( array $page ): bool => false !== strpos( $page['body'], esc_html( \Vextra\Core\Account\EmailChange::sent_text() ) );
+$notice   = static fn( array $page ): bool => false !== strpos( $page['body'], esc_html( \Vextra\Core\Account\EmailChange::sent_text() ) ) || false !== strpos( $page['body'], esc_html( \Vextra\Core\Account\EmailChange::sent_text( true ) ) ); // TASK-053: combined text when names change in the same save.
 $no_known = static fn( array $page ): bool => false === stripos( $page['body'], 'зареєстр' ) && false === stripos( $page['body'], 'зарегистр' ) && false === stripos( $page['body'], 'already registered' );
 $save( [ 'account_email' => $newmail ] );
 clean_user_cache( $cust );
@@ -1247,6 +1247,142 @@ $lines_before = is_file( WP_CONTENT_DIR . '/debug.log' ) ? count( (array) file( 
 $arr = $http( 'POST', '/my-account/', [ 'headers' => $ip( 131 ) + [ 'Content-Type' => 'application/x-www-form-urlencoded' ], 'body' => 'email[]=t052-arr%40example.test&_wpnonce[]=x&register=1&woocommerce-register-nonce[]=y&username[]=a&password[]=b&login=1' ] );
 clearstatcache();
 $ok( in_array( $arr['code'], [ 200, 303 ], true ) && ( is_file( WP_CONTENT_DIR . '/debug.log' ) ? count( (array) file( WP_CONTENT_DIR . '/debug.log' ) ) : 0 ) === $lines_before, 'SEC-092: array-typed form fields log no PHP warning', (string) $arr['code'] );
+
+// ------------------------------------------------------------------------------------------------------------------- SEC-104 / SEC-105 REST
+WP_CLI::line( 'SEC-104 REST user writes / SEC-105 per_page cap' );
+$fresh();
+// The temp customer gets a fresh session of its own (the edit-account jar above may hold a session that a password change ended);
+// its REST nonce is computed in-process (admin-ajax is closed to customers).
+$cookie_name   = LOGGED_IN_COOKIE;
+$sess_expire   = time() + HOUR_IN_SECONDS;
+$sess_token    = WP_Session_Tokens::get_instance( $cust )->create( $sess_expire );
+$cj            = [ $cookie_name => rawurlencode( wp_generate_auth_cookie( $cust, $sess_expire, 'logged_in', $sess_token ) ) ];
+$_COOKIE[ $cookie_name ] = rawurldecode( $cj[ $cookie_name ] );
+wp_set_current_user( $cust );
+$rnonce = wp_create_nonce( 'wp_rest' );
+wp_set_current_user( 0 );
+unset( $_COOKIE[ $cookie_name ] );
+$rest_http = static function ( string $method, string $path, $body, bool $json = true ) use ( $http, $ip, $cj, $rnonce ): array {
+	$res = $http(
+		$method,
+		$path,
+		[
+			'headers' => $ip( 140 ) + [ 'X-WP-Nonce' => $rnonce, 'Content-Type' => $json ? 'application/json' : 'application/x-www-form-urlencoded' ],
+			'body'    => is_string( $body ) ? $body : ( $json ? wp_json_encode( $body ) : http_build_query( $body ) ),
+		],
+		$cj
+	);
+	$res['json'] = json_decode( $res['body'], true );
+	return $res;
+};
+$refused    = static fn( array $r ): bool => 403 === $r['code'] && is_array( $r['json'] ) && 'rest_cannot_edit' === ( $r['json']['code'] ?? '' );
+$mail_db    = static function () use ( $cust ): string {
+	clean_user_cache( $cust );
+	return (string) get_userdata( $cust )->user_email;
+};
+$hash_db    = static function () use ( $cust ): string {
+	clean_user_cache( $cust );
+	return (string) get_userdata( $cust )->user_pass;
+};
+$mail0      = $mail_db();
+$hash0      = $hash_db();
+$taken      = 't052-taken-' . $stamp . '@example.test';
+$ok( 1 === preg_match( '/^[a-f0-9]{10}$/', $rnonce ), 'REST nonce obtained for the temp customer', $rnonce );
+$r_free  = $rest_http( 'POST', '/wp-json/wp/v2/users/me', [ 'email' => 't052-rest-free-' . $stamp . '@example.test' ] );
+$r_taken = $rest_http( 'POST', '/wp-json/wp/v2/users/me', [ 'email' => $exist ] );
+$ok( $refused( $r_free ) && $refused( $r_taken ) && $r_free['body'] === $r_taken['body'] && $mail0 === $mail_db(), 'SEC-104 AC1: users/me email (free and taken) = the SAME 403 rest_cannot_edit, address unchanged', (string) $r_free['code'] . '/' . (string) $r_taken['code'] );
+$r_pw1 = $rest_http( 'POST', '/wp-json/wp/v2/users/me', [ 'password' => 'qwertyuiop' ] );
+$r_pw2 = $rest_http( 'POST', '/wp-json/wp/v2/users/me', [ 'password' => 'T052-new-' . $stamp . '-Strong#pw' ] );
+$ok( $refused( $r_pw1 ) && $refused( $r_pw2 ) && $hash0 === $hash_db(), 'SEC-104 AC2: users/me password = 403, stored hash byte-identical', $r_pw1['code'] . '/' . $r_pw2['code'] . ' ' . substr( $r_pw1['body'], 0, 80 ) );
+$all = true;
+foreach ( [ 'username' => 't052-x', 'slug' => 't052-x', 'roles' => [ 'administrator' ], 'email' => [ 'a@b.c' ] ] as $k => $v ) {
+	$rr  = $rest_http( 'POST', '/wp-json/wp/v2/users/me', [ $k => $v ] );
+	$all = $all && ( $refused( $rr ) || ( 'email' === $k && 400 === $rr['code'] ) ); // An array e-mail is refused by core's own argument validation (400) before our filter.
+}
+$ok( $all, 'SEC-104 AC3: username / slug / roles / array-typed email = 403' );
+$r_ok = $rest_http( 'POST', '/wp-json/wp/v2/users/me', [ 'first_name' => 't052-Name', 'description' => 't052-d', 'meta' => [ 'persisted_preferences' => [ 'x' => 1 ] ] ] );
+$ok( 200 === $r_ok['code'], 'SEC-104 AC3: first_name / description / meta preferences still 200', (string) $r_ok['code'] );
+$variants = [
+	'PUT me'            => [ 'PUT', '/wp-json/wp/v2/users/me', [ 'email' => $taken ], true ],
+	'PATCH me'          => [ 'PATCH', '/wp-json/wp/v2/users/me', [ 'email' => $taken ], true ],
+	'own id'            => [ 'POST', '/wp-json/wp/v2/users/' . $cust, [ 'password' => 'qwertyuiop' ], true ],
+	'case WP/V2/Users'  => [ 'POST', '/wp-json/WP/V2/Users/Me', [ 'email' => $taken ], true ],
+	'rest_route form'   => [ 'POST', '/?rest_route=/wp/v2/users/me', [ 'email' => $taken ], true ],
+	'form-encoded body' => [ 'POST', '/wp-json/wp/v2/users/me', [ 'email' => $taken ], false ],
+];
+foreach ( $variants as $label => $v ) {
+	$r = $rest_http( $v[0], $v[1], $v[2], $v[3] );
+	$ok( ( 'own id' === $label ? 403 === $r['code'] : $refused( $r ) ) && $mail0 === $mail_db() && $hash0 === $hash_db(), 'SEC-104 AC4 variant: ' . $label, $r['code'] . ' ' . substr( (string) $r['body'], 0, 60 ) );
+}
+$batch = $rest_http( 'POST', '/wp-json/batch/v1', [ 'requests' => [ [ 'method' => 'POST', 'path' => '/wp/v2/users/me', 'body' => [ 'email' => $taken ] ] ] ] );
+$ok( 207 === $batch['code'] || 200 === $batch['code'], 'SEC-104 AC4: batch answers', (string) $batch['code'] );
+$ok( in_array( (int) ( $batch['json']['responses'][0]['status'] ?? 0 ), [ 400, 403 ], true ) && $mail0 === $mail_db() && $hash0 === $hash_db(), 'SEC-104 AC4: batch sub-request users/me email = refused (core does not batch users routes: 400; our rule would answer 403), address unchanged', (string) ( $batch['json']['responses'][0]['status'] ?? '' ) );
+$ok( 401 === $http( 'POST', '/wp-json/wp/v2/users/me', [ 'headers' => $ip( 141 ) + [ 'Content-Type' => 'application/json' ], 'body' => '{"email":"a@b.c"}' ] )['code'], 'SEC-104: logged-out users/me write = 401 (unchanged)' );
+
+// Second layer + staff (in-process, as the acting user).
+$mk_direct = static function ( string $login, string $role ) use ( &$users, $guard ): int {
+	$guard( $login . '@example.test', 'create a user' ); // Prefix t052- asserted.
+	$id = wp_insert_user( [ 'user_login' => $login, 'user_email' => $login . '@example.test', 'user_pass' => wp_generate_password( 24 ), 'role' => $role ] );
+	if ( ! is_wp_error( $id ) && (int) $id > 1 ) {
+		$users[] = (int) $id;
+		return (int) $id;
+	}
+	WP_CLI::line( '  note  create ' . $login . ': ' . ( is_wp_error( $id ) ? $id->get_error_code() . ' ' . $id->get_error_message() : (string) $id ) );
+	return 0;
+};
+$stf = $mk_direct( 't052-rest-staff-' . $stamp, 'shop_manager' );
+$oth = $mk_direct( 't052-rest-other-' . $stamp, 'customer' );
+if ( $stf > 1 && $oth > 1 ) {
+	wp_set_current_user( $stf );
+	$as_staff = static function ( string $path, array $body ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', $path );
+		$request->set_body( wp_json_encode( $body ) );
+		$request->set_header( 'content-type', 'application/json' );
+		return rest_ensure_response( rest_do_request( $request ) );
+	};
+	$new_other = 't052-other-new-' . $stamp . '@example.test';
+	$sr1       = $as_staff( '/wp/v2/users/' . $oth, [ 'email' => $new_other, 'password' => 'T052-staff-set-' . $stamp . '-pw1' ] );
+	$sr2       = $as_staff( '/wp/v2/users/me', [ 'first_name' => 't052-Staff' ] );
+	clean_user_cache( $oth );
+	$ok( 200 === $sr1->get_status() && $new_other === get_userdata( $oth )->user_email && 200 === $sr2->get_status(), 'SEC-104 AC5: staff (shop_manager, edit_users) still edits another user e-mail / password and own profile via REST', $sr1->get_status() . '/' . $sr2->get_status() );
+	// AC6 second layer: a non-staff user updated by wp_update_user inside a REST request keeps hash and address.
+	wp_set_current_user( $cust );
+	add_filter( 'wp_is_rest_endpoint', '__return_true', 99 );
+	$ruw = new \Vextra\Core\Security\RestUserWrites(); // Request guards are not registered under WP-CLI: attach the layer by hand.
+	add_filter( 'wp_pre_insert_user_data', [ $ruw, 'keep_credentials' ], 98, 3 );
+	add_filter( 'send_auth_cookies', '__return_false' ); // wp_update_user re-issues the auth cookie after a password change; no headers under WP-CLI.
+	$upd = wp_update_user( [ 'ID' => $cust, 'user_email' => $taken, 'user_pass' => 'T052-bypass-' . $stamp . '-pw' ] );
+	remove_filter( 'wp_is_rest_endpoint', '__return_true', 99 );
+	remove_filter( 'send_auth_cookies', '__return_false' );
+	$kept = $mail0 === $mail_db() && $hash0 === $hash_db();
+	wp_update_user( [ 'ID' => $cust, 'user_email' => $taken ] ); // Control: outside REST the same call is a normal update (layer inactive).
+	$moved = $taken === $mail_db();
+	wp_update_user( [ 'ID' => $cust, 'user_email' => $mail0 ] );
+	remove_filter( 'wp_pre_insert_user_data', [ $ruw, 'keep_credentials' ], 98 );
+	$ok( $kept && $moved, 'SEC-104 AC6: wp_update_user as the customer INSIDE a REST request keeps e-mail and hash; outside REST (web flows) it still works' );
+	wp_set_current_user( 0 );
+}
+
+// SEC-105: anonymous per_page cap on every wp/v2 collection, X-WP-Total intact, image_meta trimmed.
+$fresh();
+foreach ( [ 'search', 'media', 'pages', 'posts', 'product_brand', 'comments', 'product' ] as $i => $coll ) {
+	// `comments` answers 401 to anonymous clients in core (nothing to cap); every other collection is capped.
+	$r = $http( 'GET', '/wp-json/wp/v2/' . $coll . '?per_page=100', [ 'headers' => $ip( 150 + $i ) ] );
+	$j = json_decode( $r['body'], true );
+	$ok( in_array( $r['code'], 'comments' === $coll ? [ 200, 401 ] : [ 200 ], true ) && is_array( $j ) && count( $j ) <= 20, 'SEC-105: anonymous ' . $coll . '?per_page=100 returns <= 20 rows', $r['code'] . ' / ' . ( is_array( $j ) ? count( $j ) : 'n/a' ) . ' / total ' . $hdr( $r, 'x-wp-total' ) );
+}
+$media = $http( 'GET', '/wp-json/wp/v2/media?per_page=1', [ 'headers' => $ip( 160 ) ] );
+$mj    = json_decode( $media['body'], true );
+if ( is_array( $mj ) && isset( $mj[0]['media_details'] ) ) {
+	$ok( ! array_key_exists( 'image_meta', $mj[0]['media_details'] ), 'SEC-105: anonymous media_details has no image_meta' );
+	wp_set_current_user( $cust );
+	$mreq = new WP_REST_Request( 'GET', '/wp/v2/media/' . (int) $mj[0]['id'] );
+	$mres = rest_do_request( $mreq )->get_data();
+	$ok( is_array( $mres ) && isset( $mres['media_details']['image_meta'] ), 'SEC-105: signed-in media_details keeps image_meta' );
+	wp_set_current_user( 0 );
+} else {
+	WP_CLI::line( '  note  no attachment published: image_meta check skipped' );
+}
 
 // ------------------------------------------------------------------------------------------------------------------- passwords unit
 WP_CLI::line( 'passwords' );

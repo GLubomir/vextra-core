@@ -197,10 +197,19 @@ final class WooCommerce extends AbstractIntegration {
 	 * @param string $group Action Scheduler group.
 	 */
 	public function schedule_daily( string $hook, string $group ): void {
-		if ( ! $this->has_action_scheduler() || ! function_exists( 'as_schedule_recurring_action' ) || as_has_scheduled_action( $hook, [], $group ) ) {
+		if ( ! $this->has_action_scheduler() || ! function_exists( 'as_schedule_recurring_action' ) ) {
 			return;
 		}
-		as_schedule_recurring_action( time() + HOUR_IN_SECONDS, DAY_IN_SECONDS, $hook, [], $group );
+		// `as_has_scheduled_action()` is a query on EVERY front request: verified at most once per 6 hours (autoloaded marker, no query to read it).
+		$marker = 'vx_core_sched_' . md5( $hook . '|' . $group );
+		$last   = (int) get_option( $marker, 0 );
+		if ( $last > 0 && time() - $last < 6 * HOUR_IN_SECONDS ) {
+			return;
+		}
+		if ( ! as_has_scheduled_action( $hook, [], $group ) ) {
+			as_schedule_recurring_action( time() + HOUR_IN_SECONDS, DAY_IN_SECONDS, $hook, [], $group );
+		}
+		update_option( $marker, time(), true );
 	}
 
 	/**
@@ -212,6 +221,24 @@ final class WooCommerce extends AbstractIntegration {
 		}
 		$ids = (array) wc_get_product_visibility_term_ids();
 		return (int) ( $ids['exclude-from-catalog'] ?? 0 );
+	}
+
+	/**
+	 * Current My Account view (TASK-064, per-view `<title>`): '' when this is not the account page, `login` (logged out), `dashboard`, or
+	 * the endpoint slug (`orders`, `view-order`, `downloads`, `edit-address`, `edit-account`, `lost-password`). Public conditional tags only.
+	 */
+	public function account_endpoint(): string {
+		if ( ! $this->is_available() || ! function_exists( 'is_account_page' ) || ! is_account_page() ) {
+			return '';
+		}
+		if ( function_exists( 'is_wc_endpoint_url' ) ) {
+			foreach ( [ 'lost-password', 'view-order', 'orders', 'downloads', 'edit-address', 'edit-account' ] as $endpoint ) {
+				if ( is_wc_endpoint_url( $endpoint ) ) {
+					return $endpoint;
+				}
+			}
+		}
+		return is_user_logged_in() ? 'dashboard' : 'login';
 	}
 
 	/**

@@ -16,6 +16,7 @@ use Vextra\Core\Contracts\ModuleInterface;
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
 use Vextra\Core\Plugin;
+use Vextra\Core\Seo\BrandIndexing;
 use Vextra\Core\Seo\TermCounts;
 
 final class Multilang implements ModuleInterface {
@@ -50,6 +51,8 @@ final class Multilang implements ModuleInterface {
 		$sync = new ProductSync( $pll );
 
 		( new AttributeTranslation( $pll ) )->register();
+		( new BrandTranslation() )->register();
+		( new CleanLangRedirect() )->register();
 		( new WooPages( $pll, $rank ) )->register();
 		$sync->register();
 		$stock = new StockSync( $pll );
@@ -57,7 +60,9 @@ final class Multilang implements ModuleInterface {
 		( new OrderLanguage( $pll ) )->register();
 		$counts = new TermCounts( $rank );
 		$counts->register();
-		( new Hreflang( $pll, $rank, $counts ) )->register();
+		$brands = new BrandIndexing( $rank );
+		$brands->register();
+		( new Hreflang( $pll, $rank, $counts, $brands ) )->register();
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			( new Cli( $pll, $sync, $stock ) )->register();
