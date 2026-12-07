@@ -1,8 +1,14 @@
 /* Nova Poshta picker (TASK-073b). Tokens with fallbacks: renders sanely without the vextra theme. */
 .vx-np {
 	position: relative;
+	box-sizing: border-box;
+	flex: 0 0 100%;
+	grid-column: 1 / -1;
+	order: 99;
+	clear: both;
+	width: 100%;
 	min-width: 0;
-	margin: 16px 0;
+	margin: 16px 0 0;
 	padding: 0;
 	border: 0;
 }

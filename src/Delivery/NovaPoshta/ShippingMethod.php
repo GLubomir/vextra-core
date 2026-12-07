@@ -38,8 +38,22 @@ final class ShippingMethod extends \WC_Shipping_Method {
 		return __( 'Нова Пошта — відділення / поштомат', 'vextra-core' );
 	}
 
+	/**
+	 * Rate label in the REQUEST language: Store API / AJAX requests carry no Polylang language of their own, so it is resolved from the
+	 * same-host referer (`Polylang::request_language()`), then translated under that locale.
+	 */
 	public static function rate_label(): string {
-		return __( 'за тарифами перевізника', 'vextra-core' );
+		$text = static fn(): string => __( 'за тарифами перевізника', 'vextra-core' );
+		$pll  = \Vextra\Core\Plugin::instance()->integration( 'polylang' );
+		if ( $pll instanceof \Vextra\Core\Integrations\Polylang\Polylang && $pll->is_ready() ) {
+			$locale = $pll->locale_of( $pll->request_language() );
+			if ( '' !== $locale && get_locale() !== $locale && switch_to_locale( $locale ) ) {
+				$label = $text();
+				restore_previous_locale();
+				return $label;
+			}
+		}
+		return $text();
 	}
 
 	/**

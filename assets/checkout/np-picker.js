@@ -279,26 +279,39 @@
 		);
 	}
 
-	function useFieldError( id ) {
-		return data.useSelect( function ( select ) {
-			var e = select( VALIDATION ).getValidationError( id );
-			return e && ! e.hidden ? e.message : '';
-		}, [ id ] );
+	// One primitive (string) result per select: stable identity, no useSelect "different values" warning.
+	function useFieldErrors() {
+		var joined = data.useSelect( function ( select ) {
+			var v = select( VALIDATION );
+			var out = [ ERR_CITY, ERR_WH ].map( function ( id ) {
+				var e = v.getValidationError( id );
+				return e && ! e.hidden ? e.message : '';
+			} );
+			return out.join( '' );
+		}, [] );
+		return joined.split( '' );
 	}
 
+	// Selection survives a remount (Woo re-renders the shipping slot while rates reload).
+	var saved = { city: null, wh: null, type: 'all' };
+
 	function Picker() {
-		var c = useState( null ), city = c[ 0 ], setCity = c[ 1 ];
-		var w = useState( null ), wh = w[ 0 ], setWh = w[ 1 ];
-		var ty = useState( 'all' ), type = ty[ 0 ], setType = ty[ 1 ];
+		var c = useState( saved.city ), city = c[ 0 ], setCity = c[ 1 ];
+		var w = useState( saved.wh ), wh = w[ 0 ], setWh = w[ 1 ];
+		var ty = useState( saved.type ), type = ty[ 0 ], setType = ty[ 1 ];
 		var sv = useState( '' ), serverMsg = sv[ 0 ], setServerMsg = sv[ 1 ];
 		var vd = data.useDispatch( VALIDATION );
 		var cd = data.useDispatch( CHECKOUT );
-		var cityErr = useFieldError( ERR_CITY );
-		var whErr = useFieldError( ERR_WH );
+		var errs = useFieldErrors();
+		var cityErr = errs[ 0 ];
+		var whErr = errs[ 1 ];
+		saved.city = city;
+		saved.wh = wh;
+		saved.type = type;
 
 		// Choice -> Store API extension data.
 		useEffect( function () {
-			cd.__internalSetExtensionData( NS, { city_ref: city ? city.ref : '', warehouse_ref: wh ? wh.ref : '' } );
+			cd.setExtensionData( NS, { city_ref: city ? city.ref : '', warehouse_ref: wh ? wh.ref : '' } );
 		}, [ city && city.ref, wh && wh.ref ] );
 
 		// Client-side "required": hidden errors block the submit; Woo reveals them on a submit attempt and focuses the first invalid field.
@@ -316,6 +329,18 @@
 			setServerMsg( '' );
 		}, [ city && city.ref, wh && wh.ref ] );
 		useEffect( function () {
+			return data.subscribe( function () {
+				var v = data.select( VALIDATION );
+				var cur = saved;
+				if ( ! cur.city && ! v.getValidationError( ERR_CITY ) ) {
+					vd.setValidationErrors( { [ ERR_CITY ]: { message: t.reqCity, hidden: true } } );
+				}
+				if ( ! cur.wh && ! v.getValidationError( ERR_WH ) ) {
+					vd.setValidationErrors( { [ ERR_WH ]: { message: t.reqWh, hidden: true } } );
+				}
+			} );
+		}, [] );
+		useEffect( function () {
 			return function () {
 				vd.clearValidationError( ERR_CITY );
 				vd.clearValidationError( ERR_WH );
@@ -323,20 +348,36 @@
 		}, [] );
 
 		// Server-side rejection (Store API RouteException): show the localised message inline.
-		var notices = data.useSelect( function ( select ) {
+		var noticeText = data.useSelect( function ( select ) {
 			var n = select( 'core/notices' );
-			return n && n.getNotices ? n.getNotices( 'wc/checkout' ) : [];
+			if ( ! n || ! n.getNotices ) {
+				return '';
+			}
+			// WC 11.3 puts Store API checkout errors in context wc/cart; older / other flows use wc/checkout.
+			return [ 'wc/cart', 'wc/checkout' ].map( function ( ctx ) {
+				return ( n.getNotices( ctx ) || [] ).map( function ( x ) {
+					return String( x.content || '' ).replace( /<[^>]*>/g, '' ).trim();
+				} ).join( '' );
+			} ).join( '' );
 		}, [] );
 		useEffect( function () {
 			var hit = '';
-			( notices || [] ).forEach( function ( n ) {
-				var plain = String( n.content || '' ).replace( /<[^>]*>/g, '' ).trim();
-				if ( cfg.server.indexOf( plain ) > -1 ) {
+			noticeText.split( '' ).forEach( function ( plain ) {
+				if ( plain && cfg.server.indexOf( plain ) > -1 ) {
 					hit = plain;
 				}
 			} );
 			setServerMsg( hit );
-		}, [ notices ] );
+			if ( hit ) {
+				// Move focus to the control the message belongs to.
+				setTimeout( function () {
+					var f = document.querySelector( '.vx-np .has-error input' );
+					if ( f ) {
+						f.focus();
+					}
+				}, 60 );
+			}
+		}, [ noticeText ] );
 
 		var cityErrText = cityErr || ( serverMsg && ! city ? serverMsg : '' );
 		var whErrText = city ? whErr || serverMsg : '';
