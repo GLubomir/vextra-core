@@ -46,7 +46,7 @@ final class Client {
 		 *
 		 * @param string $url Endpoint.
 		 */
-		$url  = (string) apply_filters( 'vextra/np/api_url', self::ENDPOINT );
+		$url  = 'local' === wp_get_environment_type() ? (string) apply_filters( 'vextra/np/api_url', self::ENDPOINT ) : self::ENDPOINT; // SEC-127: override is local-only.
 		$body = wp_json_encode(
 			[
 				'apiKey'           => defined( 'VX_NOVAPOSHTA_API_KEY' ) ? (string) VX_NOVAPOSHTA_API_KEY : '',
