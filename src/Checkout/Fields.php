@@ -71,6 +71,7 @@ final class Fields {
 			[
 				'label'    => __( 'Місто або село', 'vextra-core' ),
 				'required' => false, // TASK-073a: filled from the Nova Poshta picker (server mirror), not typed.
+				'hidden'   => true,
 				'priority' => 50,
 			]
 		);
@@ -80,6 +81,7 @@ final class Fields {
 				'label'       => __( 'Вулиця та номер будинку', 'vextra-core' ),
 				'placeholder' => '',
 				'required'    => false, // TASK-073a: filled from the Nova Poshta picker (server mirror), not typed.
+				'hidden'      => true,
 				'priority'    => 60,
 			]
 		);

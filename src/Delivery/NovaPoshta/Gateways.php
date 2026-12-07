@@ -18,9 +18,30 @@ final class Gateways {
 	public const DESCRIPTION_UK = 'Оплата при отриманні у відділенні Нової Пошти';
 
 	public function register(): void {
+		// Block checkout data and the Store API order title read the stored settings, not get_title(): translate at option read.
+		add_filter( 'option_woocommerce_cod_settings', [ $this, 'settings' ] );
 		add_filter( 'woocommerce_gateway_title', [ $this, 'title' ], 20, 2 );
 		add_filter( 'woocommerce_gateway_description', [ $this, 'description' ], 20, 2 );
 		add_filter( 'woocommerce_available_payment_gateways', [ $this, 'available' ], 30 );
+	}
+
+	/**
+	 * Translate the stored UA COD title / description under the active locale (front end, REST, AJAX; not the admin settings screen).
+	 *
+	 * @param mixed $settings Option value.
+	 * @return mixed
+	 */
+	public function settings( $settings ) {
+		if ( ! is_array( $settings ) || ( is_admin() && ! wp_doing_ajax() ) ) {
+			return $settings;
+		}
+		if ( isset( $settings['title'] ) ) {
+			$settings['title'] = $this->title( $settings['title'], 'cod' );
+		}
+		if ( isset( $settings['description'] ) ) {
+			$settings['description'] = $this->description( $settings['description'], 'cod' );
+		}
+		return $settings;
 	}
 
 	/**
