@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Vextra\Core\Delivery;
 
 use Vextra\Core\Contracts\ModuleInterface;
+use Vextra\Core\Delivery\NovaPoshta\CheckoutBlock;
 use Vextra\Core\Delivery\NovaPoshta\Config;
 use Vextra\Core\Delivery\NovaPoshta\CostGuard;
 use Vextra\Core\Delivery\NovaPoshta\Directory;
@@ -55,6 +56,7 @@ final class Module implements ModuleInterface {
 		( new Gateways() )->register();
 		( new StoreApi( $directory ) )->register();
 		( new OrderMeta() )->register();
+		CheckoutBlock::boot();
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			( new NovaPoshta\Cli( $sync, $directory, new Config() ) )->register();
