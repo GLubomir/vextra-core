@@ -87,7 +87,12 @@ final class Dumper {
 			@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,Squiz.PHP.DiscouragedFunctions.Discouraged
 		}
 
-		$gz = @gzopen( $part, 'wb6' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$umask = umask( 0077 ); // SEC-118: the dump (.part and final) is never group/world readable, even for a moment.
+		try {
+			$gz = @gzopen( $part, 'wb6' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		} finally {
+			umask( $umask );
+		}
 		if ( false === $gz ) {
 			return new \WP_Error( 'vx_backup_open', 'Cannot create the dump file.' );
 		}

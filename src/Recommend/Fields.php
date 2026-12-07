@@ -222,7 +222,8 @@ final class Fields {
 		$commission = isset( $_POST[ self::COMMISSION ] ) ? self::sanitize_commission( sanitize_text_field( wp_unslash( (string) $_POST[ self::COMMISSION ] ) ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 		if ( ! self::is_imported( $product->get_id() ) ) {
-			$product->update_meta_data( self::PARTNER, $partner ); // Imported products: partner identity is never taken from the form.
+			// SEC-123: a manual product keeps the partner SLUG only (`<partner>:<offer id>` is the importer's identity, never typed).
+			$product->update_meta_data( self::PARTNER, explode( ':', $partner, 2 )[0] );
 		}
 		$product->update_meta_data( self::COMMISSION, $commission );
 	}

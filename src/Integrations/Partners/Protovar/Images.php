@@ -20,11 +20,13 @@ use Vextra\Core\Integrations\Polylang\Polylang;
 
 final class Images {
 
-	public const MAX_BYTES = 5 * 1024 * 1024;
-	public const SHA_META  = '_vx_src_sha1';
-	public const URL_META  = '_vx_src_url';
-	private const EXT      = [ 'jpg', 'jpeg', 'png', 'webp' ];
-	private const MIME     = [ 'image/jpeg', 'image/png', 'image/webp' ];
+	public const MAX_BYTES  = 5 * 1024 * 1024;
+	public const SHA_META   = '_vx_src_sha1';
+	public const URL_META   = '_vx_src_url';
+	public const MAX_PIXELS = 40000000; // SEC-122: 40 MP cap before any resize.
+	public const HOSTS      = [ 'protovar.com.ua', 'drop.protovar.com.ua' ]; // SEC-122 default picture hosts (filter `vextra/protovar/image_hosts`).
+	private const EXT       = [ 'jpg', 'jpeg', 'png', 'webp' ];
+	private const MIME      = [ 'image/jpeg', 'image/png', 'image/webp' ];
 
 	/**
 	 * Sha1 -> attachment id (one query per run).
@@ -112,7 +114,7 @@ final class Images {
 		$ext = self::ext_of( $url );
 		$tag = sanitize_file_name( (string) wp_basename( (string) wp_parse_url( $url, PHP_URL_PATH ) ) );
 		if ( '' === $ext ) {
-			$this->warn( $offer_id, 'Фото відхилено: дозволено лише https і jpg/jpeg/png/webp.', $tag );
+			$this->warn( $offer_id, 'Фото відхилено: дозволено лише https, дозволений хост і jpg/jpeg/png/webp.', $tag );
 			return 0;
 		}
 
@@ -162,6 +164,11 @@ final class Images {
 		if ( empty( $check['type'] ) || ! in_array( (string) $check['type'], self::MIME, true ) || ! in_array( $real, self::MIME, true ) ) {
 			wp_delete_file( $tmp );
 			$this->warn( $offer_id, 'Фото відхилено: вміст не є зображенням jpg/png/webp.', $tag );
+			return 0;
+		}
+		if ( (int) ( $info[0] ?? 0 ) * (int) ( $info[1] ?? 0 ) > self::MAX_PIXELS ) {
+			wp_delete_file( $tmp );
+			$this->warn( $offer_id, 'Фото відхилено: більше 40 мегапікселів.', $tag );
 			return 0;
 		}
 		if ( ! empty( $check['proper_filename'] ) ) {
@@ -220,8 +227,32 @@ final class Images {
 		if ( 'https' !== strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) ) ) {
 			return '';
 		}
+		if ( ! self::host_ok( strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ) ) ) {
+			return '';
+		}
 		$ext = strtolower( (string) pathinfo( (string) wp_parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
 		return in_array( $ext, self::EXT, true ) ? $ext : '';
+	}
+
+	/**
+	 * Picture host allow-list (SEC-122): exact host or a subdomain of an allowed host.
+	 *
+	 * @param string $host Lower-case host.
+	 */
+	public static function host_ok( string $host ): bool {
+		/**
+		 * Allowed picture hosts of the Protovar import (exact host; subdomains of a listed host are allowed too).
+		 *
+		 * @param string[] $hosts Hosts.
+		 */
+		$hosts = (array) apply_filters( 'vextra/protovar/image_hosts', self::HOSTS );
+		foreach ( $hosts as $h ) {
+			$h = strtolower( trim( (string) $h ) );
+			if ( '' !== $h && ( $host === $h || str_ends_with( $host, '.' . $h ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private function warn( string $offer_id, string $message, string $file ): void {

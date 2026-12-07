@@ -557,6 +557,8 @@ $fake     = [
 	'https://t072.invalid/redir.webp' => [ 301, '' ],
 ];
 
+add_filter( 'vextra/protovar/image_hosts', static fn( $h ) => array_merge( (array) $h, [ 't072.invalid' ] ) ); // Fake host of the rejected-picture fixtures.
+$ok( ! Vextra\Core\Integrations\Partners\Protovar\Images::url_ok( 'https://evil.example/x.webp' ) && Vextra\Core\Integrations\Partners\Protovar\Images::url_ok( 'https://protovar.com.ua/x.webp' ), 'SEC-122 picture host allow-list' );
 $f1                = $base;
 $f1[ $pick_price ] = $with( $base[ $pick_price ], [ 'price' => 210.0 ] );
 $f1[ $o_b ]        = $with( $base[ $o_b ], [ 'available' => false ] );
