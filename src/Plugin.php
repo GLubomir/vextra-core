@@ -32,6 +32,7 @@ use Vextra\Core\Integrations\Turnstile\Turnstile;
 use Vextra\Core\Integrations\TwoFactor\TwoFactor;
 use Vextra\Core\Integrations\WooCommerce\WooCommerce;
 use Vextra\Core\Lists\Lists;
+use Vextra\Core\Backup\Module as Backup;
 use Vextra\Core\Media\Module as Media;
 use Vextra\Core\Multilang\Multilang;
 use Vextra\Core\Orders\Module as Orders;
@@ -66,6 +67,7 @@ final class Plugin {
 		Product::class,
 		Lists::class,
 		Media::class,
+		Backup::class,
 		Cart::class,
 		Checkout::class,
 		Orders::class,
