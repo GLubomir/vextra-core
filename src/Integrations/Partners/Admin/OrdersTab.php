@@ -119,7 +119,7 @@ final class OrdersTab {
 	 * @param int    $per_page Per page.
 	 * @return object{orders:array<int,mixed>,total:int,max_num_pages:int}
 	 */
-	private function query( string $view, int $page, int $per_page ): object {
+	public function query( string $view, int $page, int $per_page ): object {
 		$args = [
 			'type'     => 'shop_order',
 			'limit'    => $per_page,

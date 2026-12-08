@@ -1,0 +1,124 @@
+<?php
+/**
+ * Single loader of the Vextra admin UI (TASK-076a): CSS + JS + Onest, `vx-admin` body class. Allow-list only: Protovar page,
+ * «Інфо-рядки товару» and the order screen (meta box). Any other screen returns before enqueueing / adding the class.
+ * Nothing runs on the front end (`is_admin()` only).
+ *
+ * @package Vextra\Core
+ */
+
+declare(strict_types=1);
+
+namespace Vextra\Core\Admin;
+
+use Vextra\Core\Integrations\Partners\Admin\PricingAjax;
+
+final class Assets {
+
+	public const SCREEN_PROTOVAR = 'vextra-protovar';
+	public const SCREEN_PDP      = 'woocommerce_page_vx-pdp-info';
+	private const ORDER_SCREENS  = [ 'woocommerce_page_wc-orders', 'shop_order' ];
+
+	public function register(): void {
+		if ( ! is_admin() ) {
+			return;
+		}
+		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue' ] );
+		add_filter( 'admin_body_class', [ $this, 'body_class' ] );
+	}
+
+	/**
+	 * Screen kind: protovar | pdp | order | '' (not ours).
+	 */
+	public static function kind(): string {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! $screen instanceof \WP_Screen ) {
+			return '';
+		}
+		$id = (string) $screen->id;
+		if ( str_ends_with( $id, self::SCREEN_PROTOVAR ) ) {
+			return 'protovar';
+		}
+		if ( self::SCREEN_PDP === $id ) {
+			return 'pdp';
+		}
+		return in_array( $id, self::ORDER_SCREENS, true ) ? 'order' : '';
+	}
+
+	/**
+	 * Screens whose page header carries the compact 2FA badge (their full 2FA notices are skipped).
+	 */
+	public static function has_header_badge(): bool {
+		return 'protovar' === self::kind();
+	}
+
+	/**
+	 * Enqueue the admin UI.
+	 */
+	public function enqueue(): void {
+		$kind = self::kind();
+		if ( '' === $kind ) {
+			return;
+		}
+		$dir = VEXTRA_CORE_DIR . 'assets/admin/';
+		$url = plugins_url( 'assets/admin/', VEXTRA_CORE_FILE );
+		wp_enqueue_style( 'vextra-admin', $url . 'vx-admin.css', [], self::ver( $dir . 'vx-admin.css' ) );
+		wp_enqueue_script(
+			'vextra-admin',
+			$url . 'vx-admin.js',
+			[],
+			self::ver( $dir . 'vx-admin.js' ),
+			[
+				'in_footer' => true,
+				'strategy'  => 'defer',
+			]
+		);
+		if ( 'protovar' === $kind ) {
+			wp_enqueue_style( 'vextra-protovar', $url . 'protovar.css', [ 'vextra-admin' ], self::ver( $dir . 'protovar.css' ) );
+			wp_enqueue_script(
+				'vextra-protovar',
+				$url . 'protovar.js',
+				[ 'vextra-admin' ],
+				self::ver( $dir . 'protovar.js' ),
+				[
+					'in_footer' => true,
+					'strategy'  => 'defer',
+				]
+			);
+			wp_add_inline_script(
+				'vextra-protovar',
+				'window.vxPv = ' . wp_json_encode(
+					[
+						'ajax'   => admin_url( 'admin-ajax.php' ),
+						'action' => PricingAjax::ACTION,
+						'nonce'  => wp_create_nonce( PricingAjax::ACTION ),
+					]
+				) . ';',
+				'before'
+			);
+		}
+	}
+
+	/**
+	 * `admin_body_class`: `vx-admin` (+ `vx-admin--page` on the redesigned Protovar page: content background).
+	 *
+	 * @param mixed $classes Space separated classes.
+	 * @return mixed
+	 */
+	public function body_class( $classes ) {
+		$kind = self::kind();
+		if ( '' === $kind || ! is_string( $classes ) ) {
+			return $classes;
+		}
+		return $classes . ' vx-admin' . ( 'protovar' === $kind ? ' vx-admin--page' : '' );
+	}
+
+	/**
+	 * Cache-busting version = file mtime.
+	 *
+	 * @param string $file Absolute path.
+	 */
+	public static function ver( string $file ): string {
+		return is_file( $file ) ? (string) filemtime( $file ) : VEXTRA_CORE_VERSION;
+	}
+}

@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Integrations\Partners\Admin;
 
+use Vextra\Core\Admin\Help;
+use Vextra\Core\Admin\Ui;
 use Vextra\Core\Integrations\Partners\EventLog;
 use Vextra\Core\Integrations\Partners\Protovar\Breaker;
 use Vextra\Core\Integrations\Partners\Protovar\CategoryMap;
@@ -84,7 +86,6 @@ final class ProtovarPage {
 
 	public function register(): void {
 		add_action( 'admin_menu', [ $this, 'menu' ] );
-		add_action( 'admin_enqueue_scripts', [ $this, 'assets' ] );
 		add_action( 'admin_notices', [ $this, 'breaker_notice' ] );
 		add_action( 'admin_post_vextra_pv_check', [ $this, 'handle_check' ] );
 		add_action( 'admin_post_vextra_pv_reset_breaker', [ $this, 'handle_reset_breaker' ] );
@@ -100,43 +101,9 @@ final class ProtovarPage {
 	public function menu(): void {
 		$this->hook = (string) add_menu_page( 'Protovar', 'Vextra', self::CAP, self::SLUG, [ $this, 'render' ], 'dashicons-store', 58 );
 		add_submenu_page( self::SLUG, 'Protovar', 'Protovar', self::CAP, self::SLUG, [ $this, 'render' ] );
-	}
-
-	/**
-	 * Page assets: only on this page.
-	 *
-	 * @param string $hook_suffix Current admin page.
-	 */
-	public function assets( string $hook_suffix ): void {
-		if ( '' === $this->hook || $hook_suffix !== $this->hook ) {
-			return;
+		if ( '' !== $this->hook ) {
+			add_action( 'load-' . $this->hook, [ Help::class, 'add_tabs' ] );
 		}
-		$dir = VEXTRA_CORE_DIR . 'assets/admin/';
-		$url = plugins_url( 'assets/admin/', VEXTRA_CORE_FILE );
-		$css = is_file( $dir . 'protovar.css' ) ? (string) filemtime( $dir . 'protovar.css' ) : VEXTRA_CORE_VERSION;
-		$js  = is_file( $dir . 'protovar.js' ) ? (string) filemtime( $dir . 'protovar.js' ) : VEXTRA_CORE_VERSION;
-		wp_enqueue_style( 'vextra-protovar', $url . 'protovar.css', [], $css );
-		wp_enqueue_script(
-			'vextra-protovar',
-			$url . 'protovar.js',
-			[],
-			$js,
-			[
-				'in_footer' => true,
-				'strategy'  => 'defer',
-			]
-		);
-		wp_add_inline_script(
-			'vextra-protovar',
-			'window.vxPv = ' . wp_json_encode(
-				[
-					'ajax'   => admin_url( 'admin-ajax.php' ),
-					'action' => PricingAjax::ACTION,
-					'nonce'  => wp_create_nonce( PricingAjax::ACTION ),
-				]
-			) . ';',
-			'before'
-		);
 	}
 
 	/**
@@ -354,122 +321,311 @@ final class ProtovarPage {
 		$tab = isset( self::TABS[ $tab ] ) ? $tab : 'overview';
 		$nc  = isset( $_GET['vx_notice'] ) ? sanitize_key( wp_unslash( $_GET['vx_notice'] ) ) : '';
 		// phpcs:enable
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers / form_html() / row builders return HTML escaped at build time.
 
-		echo '<div class="wrap vx-pv"><h1>Protovar</h1>';
-		if ( isset( self::NOTICES[ $nc ] ) ) {
-			printf( '<div class="notice notice-%1$s is-dismissible"><p>%2$s</p></div>', esc_attr( self::NOTICES[ $nc ][0] ), esc_html( self::NOTICES[ $nc ][1] ) );
-		}
-		echo '<nav class="nav-tab-wrapper">';
-		foreach ( self::TABS as $key => $label ) {
-			printf( '<a class="nav-tab%1$s" href="%2$s">%3$s</a>', $key === $tab ? ' nav-tab-active' : '', esc_url( $this->tab_url( $key ) ), esc_html( $label ) );
-		}
-		echo '</nav><div class="vx-pv-body">';
+		$flash = isset( self::NOTICES[ $nc ] ) ? Ui::notice( self::NOTICES[ $nc ][0], self::NOTICES[ $nc ][1] ) : '';
+
+		echo '<div class="wrap vx-pv"><div class="vx-wrap">';
+		echo Ui::tabs( self::TABS, $tab, fn( string $key ): string => $this->tab_url( $key ), __( 'Розділи Protovar', 'vextra-core' ) );
+		echo '<hr class="wp-header-end"><main class="vx-page">';
 
 		switch ( $tab ) {
+			case 'overview':
+				$this->tab_overview( $flash );
+				break;
 			case 'pricing':
-				$this->tab_pricing();
-				break;
-			case 'log':
-				( new LogTable() )->render( $this->tab_url( 'log' ) );
-				break;
-			case 'categories':
-				$this->tab_categories();
-				break;
-			case 'products':
-				$this->tab_products();
-				break;
-			case 'orders':
-				( new OrdersTab() )->render( $this->tab_url( 'orders' ) );
+				$this->tab_pricing( $flash );
 				break;
 			default:
-				$this->tab_overview();
-		}
-		echo '</div></div>';
-	}
-
-	private function post_form( string $action, string $label, string $css = 'button', string $confirm = '' ): void {
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="vx-pv-inline">';
-		echo '<input type="hidden" name="action" value="' . esc_attr( $action ) . '">';
-		wp_nonce_field( $action );
-		echo '<button type="submit" class="' . esc_attr( $css ) . '"' . ( '' !== $confirm ? ' data-vx-confirm="' . esc_attr( $confirm ) . '"' : '' ) . '>' . esc_html( $label ) . '</button></form>';
-	}
-
-	private function tab_overview(): void {
-		$client = $this->partner->client();
-		$yes    = 'підключено ✓';
-		$no     = 'не задано';
-
-		echo '<h2>' . esc_html__( 'Конфігурація (wp-config.php)', 'vextra-core' ) . '</h2><table class="widefat striped vx-pv-narrow"><tbody>';
-		foreach ( [
-			'API_KEY'     => 'Ключ API',
-			'FEED_URL'    => 'Фід UA',
-			'FEED_URL_RU' => 'Фід RU',
-		] as $name => $label ) {
-			printf( '<tr><th>%1$s</th><td>%2$s</td></tr>', esc_html( $label ), esc_html( '' !== Protovar::setting( $name ) ? $yes : $no ) );
-		}
-		echo '</tbody></table>';
-
-		echo '<h2>' . esc_html__( 'З\'єднання', 'vextra-core' ) . '</h2><table class="widefat striped vx-pv-narrow"><tbody>';
-		if ( ! $this->partner->is_configured() ) {
-			echo '<tr><td>' . esc_html( $no ) . '</td></tr>';
-		} else {
-			$info = $this->connection();
-			if ( is_wp_error( $info ) ) {
-				printf( '<tr><th>%1$s</th><td>%2$s</td></tr>', esc_html__( 'Помилка', 'vextra-core' ), esc_html( (string) Redactor::clean( $info->get_error_message() ) ) );
-			} else {
-				printf( '<tr><th>%1$s</th><td>%2$s</td></tr><tr><th>%3$s</th><td>%4$s</td></tr>', esc_html__( 'Партнер', 'vextra-core' ), esc_html( $info['name'] ), esc_html__( 'Статус', 'vextra-core' ), esc_html( $info['status'] ) );
-				foreach ( $info['balance'] as $k => $v ) {
-					printf( '<tr><th>%1$s</th><td>%2$s</td></tr>', esc_html( 'Баланс: ' . $k ), esc_html( $v ) );
+				// Tabs re-templated in TASK-076b: shared header + the previous content.
+				echo Ui::header( 'Protovar — ' . mb_strtolower( self::TABS[ $tab ], 'UTF-8' ) ) . $flash . '<div class="vx-pv-body">';
+				if ( 'log' === $tab ) {
+					( new LogTable() )->render( $this->tab_url( 'log' ) );
+				} elseif ( 'categories' === $tab ) {
+					$this->tab_categories();
+				} elseif ( 'products' === $tab ) {
+					$this->tab_products();
+				} else {
+					( new OrdersTab() )->render( $this->tab_url( 'orders' ) );
 				}
-			}
+				echo '</div>';
 		}
-		echo '</tbody></table><p>';
-		if ( $this->partner->is_configured() ) {
-			$this->post_form( 'vextra_pv_check', 'Перевірити з\'єднання' );
-		}
-		echo '</p>';
-
-		$s = $client->breaker()->state();
-		echo '<h2>Circuit breaker</h2><p>';
-		echo esc_html( $client->breaker()->is_open() ? 'відкрито до ' . wp_date( 'H:i', $s['open_until'] ) : ( $client->breaker()->needs_attention() ? 'очікує пробного виклику' : 'закрито' ) );
-		echo esc_html( ' · fails ' . $s['fails'] . '/' . Breaker::THRESHOLD ) . '</p>';
-		if ( $client->breaker()->needs_attention() || $s['fails'] > 0 ) {
-			$this->post_form( 'vextra_pv_reset_breaker', 'Скинути' );
-		}
-
-		echo '<h2>' . esc_html__( 'Фід', 'vextra-core' ) . '</h2>';
-		$stats = get_option( ProtovarCli::STATS_OPTION, [] );
-		if ( is_array( $stats ) && isset( $stats['at'] ) ) {
-			echo '<table class="widefat striped vx-pv-narrow"><tbody>';
-			printf( '<tr><th>%1$s</th><td>%2$s</td></tr>', esc_html__( 'Оновлено', 'vextra-core' ), esc_html( wp_date( 'Y-m-d H:i', (int) $stats['at'] ) ) );
-			foreach ( [
-				'offers_ua'        => 'Товарів UA',
-				'offers_ru'        => 'Товарів RU',
-				'available'        => 'В наявності',
-				'categories_total' => 'Категорій',
-				'without_price'    => 'Без ціни',
-			] as $k => $label ) {
-				if ( isset( $stats[ $k ] ) && is_scalar( $stats[ $k ] ) ) {
-					printf( '<tr><th>%1$s</th><td>%2$s</td></tr>', esc_html( $label ), esc_html( (string) $stats[ $k ] ) );
-				}
-			}
-			echo '</tbody></table>';
-		} else {
-			echo '<p>' . esc_html__( 'Статистики ще немає.', 'vextra-core' ) . '</p>';
-		}
-		echo '<p class="description">' . esc_html__( 'Оновити:', 'vextra-core' ) . ' <code>wp vextra protovar feed-stats</code></p>';
-		$this->sync_times();
+		echo '</main></div></div>';
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	/**
-	 * Last / next sync line (stats option + Action Scheduler).
+	 * POST form (nonce + `admin-post.php` action) as HTML.
+	 *
+	 * @param string $action  admin-post action (also the nonce action).
+	 * @param string $label   Button text.
+	 * @param string $css     Button classes.
+	 * @param string $confirm Optional confirm() text.
+	 * @param string $aria    Optional accessible name of the button.
 	 */
-	private function sync_times(): void {
+	private function form_html( string $action, string $label, string $css = 'button', string $confirm = '', string $aria = '' ): string {
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="vx-pv-inline">'
+			. '<input type="hidden" name="action" value="' . esc_attr( $action ) . '">'
+			. wp_nonce_field( $action, '_wpnonce', true, false )
+			. '<button type="submit" class="' . esc_attr( $css ) . '"' . ( '' !== $confirm ? ' data-vx-confirm="' . esc_attr( $confirm ) . '"' : '' ) . ( '' !== $aria ? ' aria-label="' . esc_attr( $aria ) . '"' : '' ) . '>' . esc_html( $label ) . '</button></form>';
+	}
+
+	private function post_form( string $action, string $label, string $css = 'button', string $confirm = '' ): void {
+		echo $this->form_html( $action, $label, $css, $confirm ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in form_html().
+	}
+
+	/**
+	 * Огляд.
+	 *
+	 * @param string $flash Flash notice HTML.
+	 */
+	private function tab_overview( string $flash ): void {
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers / form_html() / row builders return HTML escaped at build time.
+		$breaker    = $this->partner->client()->breaker();
+		$bs         = $breaker->state();
+		$configured = $this->partner->is_configured();
+		$info       = $configured ? $this->connection() : null;
+		$counters   = Counters::get();
+		$stats      = get_option( ProtovarCli::STATS_OPTION, [] );
+		$stats      = is_array( $stats ) ? $stats : [];
+		$btn        = 'vx-btn vx-btn--secondary vx-btn--sm';
+
+		if ( ! $configured ) {
+			$status = Ui::badge( __( 'Не підключено', 'vextra-core' ), 'warning' );
+		} elseif ( is_wp_error( $info ) ) {
+			$status = Ui::badge( __( 'Помилка з\'єднання', 'vextra-core' ), 'danger', '✕' );
+		} else {
+			$status = Ui::badge( __( 'Підключено', 'vextra-core' ), 'success' );
+		}
+		echo Ui::header(
+			'Protovar — ' . __( 'огляд', 'vextra-core' ),
+			__( 'Стан інтеграції з партнером Protovar: чи працює з\'єднання, коли востаннє оновлювався каталог і чи є замовлення, що потребують вашої уваги. Налаштування — у вкладках вище.', 'vextra-core' ),
+			$status
+		) . $flash;
+
+		$widgets = [];
+
+		// 1. Connection + breaker.
+		if ( ! $configured ) {
+			$val = Ui::badge( __( 'Не підключено', 'vextra-core' ), 'neutral' );
+			$sub = __( 'Задайте ключ API і фіди в wp-config.php (VX_PROTOVAR_*).', 'vextra-core' );
+		} elseif ( is_wp_error( $info ) ) {
+			$val = Ui::badge( __( 'Помилка', 'vextra-core' ), 'danger', '✕' );
+			$sub = (string) Redactor::clean( $info->get_error_message() );
+		} else {
+			$active = 'active' === strtolower( $info['status'] );
+			$val    = Ui::badge( $active ? __( 'Активний', 'vextra-core' ) : $info['status'], $active ? 'success' : 'info' );
+			$sub    = __( 'Партнер:', 'vextra-core' ) . ' ' . $info['name'];
+		}
+		if ( $breaker->is_open() ) {
+			/* translators: %s: time */
+			$bt = Ui::badge( sprintf( __( 'Призупинено до %s', 'vextra-core' ), wp_date( 'H:i', (int) $bs['open_until'] ) ), 'danger' );
+		} elseif ( $breaker->needs_attention() ) {
+			$bt = Ui::badge( __( 'Очікує пробного виклику', 'vextra-core' ), 'warning' );
+		} else {
+			$bt = Ui::badge( __( 'Працює', 'vextra-core' ), 'success' );
+		}
+		$act = '<div class="vx-stat__sub">' . esc_html__( 'Захист від збоїв API', 'vextra-core' ) . ' '
+			. Ui::tooltip( __( 'Захист від збоїв API', 'vextra-core' ), __( 'Circuit breaker: після 5 помилок поспіль виклики до Protovar тимчасово призупиняються, щоб не перевантажувати API. Після паузи робиться пробний виклик; «Скинути» знімає паузу вручну.', 'vextra-core' ) )
+			. '<br>' . $bt . ' ' . esc_html( sprintf( 'збоїв %d/%d', (int) $bs['fails'], Breaker::THRESHOLD ) ) . '</div><div class="vx-row">';
+		if ( $configured ) {
+			$act .= $this->form_html( 'vextra_pv_check', 'Перевірити з\'єднання', $btn );
+		}
+		if ( $breaker->needs_attention() || (int) $bs['fails'] > 0 ) {
+			$act .= $this->form_html( 'vextra_pv_reset_breaker', 'Скинути збої', $btn . ' vx-btn--danger', '', 'Скинути лічильник збоїв (circuit breaker)' );
+		}
+		$act      .= '</div>';
+		$widgets[] = Ui::stat( __( 'З\'єднання', 'vextra-core' ), __( 'Перевірка ключа API на стороні Protovar. Показує статус акаунта партнера.', 'vextra-core' ), $val, $sub, $act );
+
+		// 2. Balance.
+		$bal_labels = [
+			'pending' => 'очікує',
+			'deposit' => 'депозит',
+			'earned'  => 'зароблено',
+		];
+		if ( is_array( $info ) && isset( $info['balance']['available'] ) ) {
+			$val  = esc_html( $info['balance']['available'] ) . ' <span class="vx-stat__sub">' . esc_html__( 'доступно', 'vextra-core' ) . '</span>';
+			$part = [];
+			foreach ( $bal_labels as $k => $l ) {
+				if ( isset( $info['balance'][ $k ] ) ) {
+					$part[] = $l . ' ' . $info['balance'][ $k ];
+				}
+			}
+			$sub = implode( ' · ', $part );
+		} else {
+			$val = '—';
+			$sub = __( 'Дані з\'являться після підключення.', 'vextra-core' );
+		}
+		$widgets[] = Ui::stat( __( 'Баланс', 'vextra-core' ), __( 'Суми з акаунта партнера: доступно, очікує, депозит, зароблено. Валюта — як повертає API.', 'vextra-core' ), $val, $sub );
+
+		// 3. Orders needing attention (existing OrdersTab query).
+		$att       = function_exists( 'wc_get_orders' ) ? (int) ( new OrdersTab() )->query( 'attention', 1, 1 )->total : 0;
+		$val       = esc_html( (string) $att ) . ' ' . ( $att > 0 ? Ui::badge( __( 'Потребує уваги', 'vextra-core' ), 'danger' ) : Ui::badge( __( 'Усе гаразд', 'vextra-core' ), 'neutral', '✓' ) );
+		$sub       = $att > 0 ? __( 'Ці замовлення не передано партнеру — потрібна ваша дія.', 'vextra-core' ) : __( 'Немає замовлень, що чекають на дію.', 'vextra-core' );
+		$act       = '<a class="vx-link" href="' . esc_url( add_query_arg( 'view', 'attention', $this->tab_url( 'orders' ) ) ) . '">' . esc_html__( 'Відкрити замовлення', 'vextra-core' ) . '</a>';
+		$widgets[] = Ui::stat( __( 'Замовлення «Потребує уваги»', 'vextra-core' ), __( 'Замовлення, які не вдалося передати партнеру автоматично: помилка перевірки, недостатньо даних, збій API. Нічого не відправлено — потрібна ваша дія.', 'vextra-core' ), $val, $sub, $act );
+
+		// 4. Sync.
+		$si = $this->sync_info();
+		if ( null !== $si['last'] ) {
+			$val = esc_html( wp_date( 'd.m H:i', $si['last'] ) ) . ' ' . ( $si['ok'] ? Ui::badge( 'ОК', 'success' ) : Ui::badge( __( 'Помилка', 'vextra-core' ), 'danger', '✕' ) );
+		} else {
+			$val = Ui::badge( __( 'Ще не було', 'vextra-core' ), 'neutral' );
+		}
+		$sub       = __( 'наступна:', 'vextra-core' ) . ' ' . ( is_int( $si['next'] ) && $si['next'] > 0 ? wp_date( 'd.m H:i', $si['next'] ) : ( true === $si['next'] ? __( 'виконується', 'vextra-core' ) : '—' ) );
+		$act       = Sync::locked()
+			? '<button type="button" class="' . esc_attr( $btn ) . '" disabled>' . esc_html__( 'Триває запуск…', 'vextra-core' ) . '</button>'
+			: $this->form_html( 'vextra_pv_sync_now', 'Оновити зараз', $btn );
+		$widgets[] = Ui::stat( __( 'Синхронізація каталогу', 'vextra-core' ), __( 'Коли востаннє оновлювалися ціни та наявність з фіду партнера і коли заплановано наступний запуск (Action Scheduler).', 'vextra-core' ), $val, $sub, $act );
+
+		// 5. Products.
+		$sub = __( 'імпортовано (UA)', 'vextra-core' );
+		if ( isset( $stats['offers_ua'], $stats['available'] ) && is_numeric( $stats['offers_ua'] ) && is_numeric( $stats['available'] ) ) {
+			$sub .= ' · ' . sprintf( 'у фіді %s, з них в наявності %s', number_format_i18n( (int) $stats['offers_ua'] ), number_format_i18n( (int) $stats['available'] ) );
+		}
+		$widgets[] = Ui::stat( __( 'Товари', 'vextra-core' ), __( 'Скільки товарів партнера імпортовано у ваш магазин (UA) і скільки їх у фіді.', 'vextra-core' ), esc_html( number_format_i18n( $counters['imported'] ) ), $sub );
+
+		// 6. Order mode.
+		$mode_labels = [
+			'off'     => 'Вимкнено: нічого не передається',
+			'dry_run' => 'Тестовий режим: лише перевірка, реальних замовлень немає',
+			'live'    => 'Live: реальні замовлення',
+		];
+		$mode        = Mode::get();
+		if ( ! Mode::constant_on() ) {
+			$badge  = Ui::badge( __( 'Live заблоковано', 'vextra-core' ), 'warning' );
+			$reason = __( 'Не задано VX_PROTOVAR_LIVE_ORDERS у wp-config.php.', 'vextra-core' );
+		} elseif ( ! Mode::confirmed() ) {
+			$badge  = Ui::badge( __( 'Live заблоковано', 'vextra-core' ), 'warning' );
+			$reason = __( 'Немає підтвердження адміністратора.', 'vextra-core' );
+		} else {
+			$badge  = 'live' === $mode ? Ui::badge( __( 'Live увімкнено', 'vextra-core' ), 'danger' ) : Ui::badge( __( 'Live дозволено', 'vextra-core' ), 'info' );
+			$reason = '';
+		}
+		$act       = '<a class="vx-link" href="' . esc_url( $this->tab_url( 'orders' ) ) . '">' . esc_html__( 'Змінити режим', 'vextra-core' ) . '</a>';
+		$widgets[] = Ui::stat(
+			__( 'Режим замовлень', 'vextra-core' ),
+			__( 'off — нічого не передається; dry_run — лише перевірка в Protovar; live — реальні замовлення.', 'vextra-core' ),
+			'<code class="vx-code">' . esc_html( $mode ) . '</code> ' . $badge,
+			trim( ( $mode_labels[ $mode ] ?? '' ) . '. ' . $reason ),
+			$act
+		);
+
+		echo '<div class="vx-grid vx-grid--stats">' . implode( '', $widgets ) . '</div>';
+
+		// First setup.
+		$cat_ok = false;
+		foreach ( CategoryMap::all() as $row ) {
+			if ( ! empty( $row['import'] ) ) {
+				$cat_ok = true;
+				break;
+			}
+		}
+		$keys_ok  = '' !== Protovar::setting( 'API_KEY' ) && '' !== Protovar::setting( 'FEED_URL' ) && '' !== Protovar::setting( 'FEED_URL_RU' );
+		$rules_ok = is_array( get_option( Rules::OPTION, null ) );
+		$imp_ok   = $counters['imported'] > 0;
+		$steps    = [
+			[
+				'title'      => 'Ключі та фіди',
+				'text'       => $keys_ok ? 'Ключ API, фід UA і фід RU підключено' : 'Задайте VX_PROTOVAR_* у wp-config.php',
+				'done'       => $keys_ok,
+				'link'       => '#vx-pv-config',
+				'link_label' => $keys_ok ? 'Перевірити' : 'Як налаштувати',
+			],
+			[
+				'title'      => 'Категорії',
+				'text'       => $cat_ok ? 'Категорії партнера зіставлено з магазином' : 'Зіставте категорії партнера з категоріями магазину',
+				'done'       => $cat_ok,
+				'link'       => $this->tab_url( 'categories' ),
+				'link_label' => $cat_ok ? 'Змінити' : 'Зіставити',
+			],
+			[
+				'title'      => 'Націнка',
+				'text'       => $rules_ok ? sprintf( 'Діапазони націнки збережено (%d)', count( Rules::load()->tiers() ) ) : 'Збережіть діапазони — без цього ціни не розраховуються',
+				'done'       => $rules_ok,
+				'link'       => $this->tab_url( 'pricing' ),
+				'link_label' => $rules_ok ? 'Змінити' : 'Налаштувати',
+			],
+			[
+				'title'      => 'Перший імпорт',
+				'text'       => $imp_ok ? sprintf( '%s товарів імпортовано', number_format_i18n( $counters['imported'] ) ) : ( $keys_ok && $cat_ok && $rules_ok ? 'Запустіть імпорт на вкладці «Товари»' : 'Стане доступним після кроків 1–3' ),
+				'done'       => $imp_ok,
+				'link'       => $this->tab_url( 'products' ),
+				'link_label' => $imp_ok ? 'Переглянути' : 'Імпортувати',
+			],
+		];
+		$all_done = $keys_ok && $cat_ok && $rules_ok && $imp_ok;
+		if ( $all_done ) {
+			echo Ui::card(
+				__( 'Перше налаштування', 'vextra-core' ),
+				Ui::badge( __( 'Налаштування завершено', 'vextra-core' ), 'success' ) . '<div id="vx-pv-steps" hidden>' . Ui::steps( $steps ) . '</div>',
+				__( 'Чотири кроки до першого імпорту. Усі виконані — блок згорнуто.', 'vextra-core' ),
+				'<button type="button" class="vx-btn vx-btn--ghost vx-btn--sm" data-vx-toggle="vx-pv-steps" aria-expanded="false" aria-controls="vx-pv-steps" data-vx-label-open="Сховати кроки" data-vx-label-closed="Показати кроки">Показати кроки</button>'
+			);
+		} else {
+			echo Ui::card( __( 'Перше налаштування', 'vextra-core' ), Ui::steps( $steps ), __( 'Чотири кроки до першого імпорту. Поточний крок виділено.', 'vextra-core' ) );
+		}
+
+		// Configuration + feed.
+		$rows = [];
+		foreach ( [
+			'API_KEY'     => [ 'Ключ API', 'Задається в wp-config.php. Значення ніколи не показується в адмінці.' ],
+			'FEED_URL'    => [ 'Фід UA', '' ],
+			'FEED_URL_RU' => [ 'Фід RU', '' ],
+		] as $name => $def ) {
+			$set    = '' !== Protovar::setting( $name );
+			$rows[] = [ $def[0], $set ? Ui::badge( 'підключено', 'success' ) : Ui::badge( 'не задано', 'neutral' ), $def[1] ];
+		}
+		$conf = Ui::card(
+			__( 'Конфігурація', 'vextra-core' ),
+			Ui::dl( $rows ) . Ui::field_hint( __( 'Значення ключів і адрес фідів не показуються. Змінюються в wp-config.php.', 'vextra-core' ) ),
+			__( 'Секрети зберігаються у wp-config.php (VX_PROTOVAR_*), не в базі даних.', 'vextra-core' )
+		);
+		if ( isset( $stats['at'] ) ) {
+			$frows = [ [ 'Оновлено', esc_html( wp_date( 'Y-m-d H:i', (int) $stats['at'] ) ) ] ];
+			foreach ( [
+				'offers_ua'        => [ 'Товарів UA', '' ],
+				'offers_ru'        => [ 'Товарів RU', '' ],
+				'available'        => [ 'В наявності', '' ],
+				'categories_total' => [ 'Категорій', '' ],
+				'without_price'    => [ 'Без ціни', 'Позиції фіду без ціни не імпортуються.' ],
+			] as $k => $def ) {
+				if ( isset( $stats[ $k ] ) && is_scalar( $stats[ $k ] ) ) {
+					$frows[] = [ $def[0], esc_html( is_numeric( $stats[ $k ] ) ? number_format_i18n( (int) $stats[ $k ] ) : (string) $stats[ $k ] ), $def[1] ];
+				}
+			}
+			$fbody = Ui::dl( $frows );
+		} else {
+			$fbody = Ui::empty_state( __( 'Статистики фіду ще немає', 'vextra-core' ), __( 'Запустіть команду нижче — після цього тут з\'являться кількість товарів, наявність і категорії.', 'vextra-core' ) );
+		}
+		$feed = Ui::card( __( 'Фід партнера', 'vextra-core' ), $fbody . '<p class="vx-hint">' . esc_html__( 'Оновити статистику:', 'vextra-core' ) . ' <code class="vx-code">wp vextra protovar feed-stats</code></p>' );
+		echo '<div class="vx-grid vx-grid--2"><div id="vx-pv-config">' . $conf . '</div>' . $feed . '</div>';
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Last / next sync (stats option + Action Scheduler).
+	 *
+	 * @return array{last:?int,ok:bool,next:int|bool}
+	 */
+	private function sync_info(): array {
 		$stats = get_option( Sync::STATS, [] );
 		$last  = is_array( $stats ) && isset( $stats['last'] ) && is_array( $stats['last'] ) ? $stats['last'] : [];
 		$next  = function_exists( 'as_next_scheduled_action' ) ? as_next_scheduled_action( Sync::HOOK, [], Sync::GROUP ) : false;
-		echo '<p>' . esc_html__( 'Остання синхронізація/імпорт:', 'vextra-core' ) . ' ' . esc_html( isset( $last['finished'] ) ? wp_date( 'Y-m-d H:i', (int) $last['finished'] ) . ' (' . ( 'ok' === ( $last['status'] ?? '' ) ? 'OK' : 'помилка' ) . ')' : '—' );
-		echo ' · ' . esc_html__( 'Наступна:', 'vextra-core' ) . ' ' . esc_html( is_int( $next ) && $next > 0 ? wp_date( 'Y-m-d H:i', $next ) : ( true === $next ? 'виконується' : '—' ) ) . '</p>';
+		return [
+			'last' => isset( $last['finished'] ) ? (int) $last['finished'] : null,
+			'ok'   => 'ok' === ( $last['status'] ?? '' ),
+			'next' => is_int( $next ) || true === $next ? $next : false,
+		];
+	}
+
+	/**
+	 * Last / next sync line for the legacy «Товари» tab.
+	 */
+	private function sync_times(): void {
+		$si = $this->sync_info();
+		echo '<p>' . esc_html__( 'Остання синхронізація/імпорт:', 'vextra-core' ) . ' ' . esc_html( null !== $si['last'] ? wp_date( 'Y-m-d H:i', $si['last'] ) . ' (' . ( $si['ok'] ? 'OK' : 'помилка' ) . ')' : '—' );
+		echo ' · ' . esc_html__( 'Наступна:', 'vextra-core' ) . ' ' . esc_html( is_int( $si['next'] ) && $si['next'] > 0 ? wp_date( 'Y-m-d H:i', $si['next'] ) : ( true === $si['next'] ? 'виконується' : '—' ) ) . '</p>';
 	}
 
 	private function tab_categories(): void {
@@ -663,7 +819,13 @@ final class ProtovarPage {
 		return $out;
 	}
 
-	private function tab_pricing(): void {
+	/**
+	 * Націнка.
+	 *
+	 * @param string $flash Flash notice HTML.
+	 */
+	private function tab_pricing( string $flash ): void {
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers / form_html() / row builders return HTML escaped at build time.
 		$draft  = get_transient( $this->draft_key() );
 		$errors = [];
 		if ( is_array( $draft ) && isset( $draft['payload'], $draft['errors'] ) ) {
@@ -694,33 +856,65 @@ final class ProtovarPage {
 		}
 		$options = $this->category_options();
 
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" id="vx-pv-rules" class="vx-pv-form">';
+		echo Ui::header(
+			__( 'Націнка', 'vextra-core' ),
+			__( 'Правила, за якими до дроп-ціни партнера додається ваша націнка: з вирівнюванням на межах діапазонів, мінімум дроп + 1 ₴, округлення вгору до …9.', 'vextra-core' ),
+			Ui::badge( sprintf( '%d діапазонів', count( $tiers ) ), 'info' )
+		) . $flash;
+
+		// Tier table.
+		$th_tip = static fn( string $l, string $t ): string => esc_html( $l ) . ' ' . Ui::tooltip( $l, $t );
+		$body   = '';
+		if ( isset( $errors['tiers'] ) ) {
+			$body .= '<p class="vx-error">' . esc_html( (string) $errors['tiers'] ) . '</p>';
+		}
+		$body .= '<div class="vx-tablewrap" tabindex="0" role="region" aria-label="' . esc_attr__( 'Діапазони націнки', 'vextra-core' ) . '"><table class="vx-table vx-table--form"><thead><tr><th scope="col">№</th>'
+			. '<th scope="col">' . $th_tip( 'Від, ₴', 'Початок діапазону дроп-ціни. Дорівнює «До» попереднього діапазону, змінювати не потрібно.' ) . '</th>'
+			. '<th scope="col">' . $th_tip( 'До, ₴', 'Верхня межа дроп-ціни (не включно). Останній діапазон — без межі.' ) . '</th>'
+			. '<th scope="col">' . $th_tip( 'Тип', '₴ — фіксована сума до дроп-ціни; % — відсоток від дроп-ціни.' ) . '</th>'
+			. '<th scope="col">' . $th_tip( 'Значення', 'Скільки додати: сума в гривнях або відсоток залежно від типу.' ) . '</th>'
+			. '<th scope="col"><span class="vx-sr">' . esc_html__( 'Дії', 'vextra-core' ) . '</span></th></tr></thead>'
+			. '<tbody id="vx-pv-tiers" class="vx-tbl-rows" data-next="' . esc_attr( (string) count( $tiers ) ) . '">';
+		foreach ( array_values( $tiers ) as $i => $row ) {
+			$body .= $this->tier_row( $i, (array) $row, $errors );
+		}
+		$body     .= '</tbody></table></div><p class="vx-row"><button type="button" class="vx-btn vx-btn--secondary vx-btn--sm" id="vx-pv-add-tier">' . esc_html__( '+ Діапазон', 'vextra-core' ) . '</button>'
+			. '<span class="vx-hint">' . esc_html( sprintf( 'Максимум %d діапазонів.', Rules::MAX_TIERS ) ) . '</span></p>';
+		$tier_card = Ui::card( __( 'Діапазони націнки', 'vextra-core' ), $body, __( 'Діапазони йдуть без розривів: «Від» береться з попереднього «До».', 'vextra-core' ) );
+
+		// Category rules.
+		$has  = array() !== $cats;
+		$body = '<div id="vx-pv-cats-wrap"' . ( $has ? '' : ' hidden' ) . '><div class="vx-tablewrap" tabindex="0" role="region" aria-label="' . esc_attr__( 'Націнка за категорією', 'vextra-core' ) . '"><table class="vx-table vx-table--form"><thead><tr>'
+			. '<th scope="col">' . esc_html__( 'Категорія', 'vextra-core' ) . '</th>'
+			. '<th scope="col">' . esc_html__( 'Тип', 'vextra-core' ) . '</th>'
+			. '<th scope="col">' . esc_html__( 'Значення', 'vextra-core' ) . '</th>'
+			. '<th scope="col"><span class="vx-sr">' . esc_html__( 'Дії', 'vextra-core' ) . '</span></th></tr></thead>'
+			. '<tbody id="vx-pv-cats" class="vx-tbl-rows" data-next="' . esc_attr( (string) count( $cats ) ) . '">';
+		foreach ( array_values( $cats ) as $i => $row ) {
+			$body .= $this->cat_row( $i, (array) $row, $errors, $options );
+		}
+		$body    .= '</tbody></table></div></div>'
+			. Ui::empty_state( __( 'Окремих правил для категорій немає', 'vextra-core' ), __( 'Правило категорії перекриває діапазони для всіх товарів цієї категорії та її підкатегорій.', 'vextra-core' ), '', 'vx-pv-cats-empty', $has )
+			. '<p class="vx-row"><button type="button" class="vx-btn vx-btn--secondary vx-btn--sm" id="vx-pv-add-cat">' . esc_html__( '+ Категорія', 'vextra-core' ) . '</button></p>';
+		$cat_card = Ui::card( __( 'Націнка за категорією', 'vextra-core' ), $body, __( 'Пріоритет: правило товару → правило категорії → діапазони.', 'vextra-core' ) );
+
+		// Calculator.
+		$calc = '<div class="vx-field"><label class="vx-label" for="vx-pv-drop">' . esc_html__( 'Дроп-ціна, ₴', 'vextra-core' ) . '</label><input class="vx-input" type="number" min="0.01" step="0.01" id="vx-pv-drop" value="300" inputmode="decimal"></div>'
+			. '<div class="vx-field"><label class="vx-label" for="vx-pv-term">' . esc_html__( 'Категорія (необов\'язково)', 'vextra-core' ) . ' ' . Ui::tooltip( __( 'Категорія', 'vextra-core' ), __( 'Підставте категорію, щоб побачити ціну з урахуванням її правила.', 'vextra-core' ) ) . '</label><select class="vx-input" id="vx-pv-term"><option value="">—</option>';
+		foreach ( $options as $id => $label ) {
+			$calc .= '<option value="' . esc_attr( (string) $id ) . '">' . esc_html( $label ) . '</option>';
+		}
+		$calc .= '</select></div><div class="vx-result" id="vx-pv-result" aria-live="polite"><div class="vx-result__eq"><span data-r="eq"></span></div><div class="vx-result__price" data-r="price"></div><div class="vx-result__meta" data-r="meta"></div></div>';
+
+		echo '<div class="vx-grid vx-grid--split">';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" id="vx-pv-rules" class="vx-stack vx-pv-form">';
 		echo '<input type="hidden" name="action" value="vextra_pv_save_rules">';
 		wp_nonce_field( 'vextra_pv_save_rules' );
-
-		echo '<h2>' . esc_html__( 'Діапазони націнки', 'vextra-core' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'Ціна = дроп-ціна + націнка, з вирівнюванням на межах діапазонів, мінімум дроп + 1, округлення вгору до …9.', 'vextra-core' ) . '</p>';
-		if ( isset( $errors['tiers'] ) ) {
-			echo '<p class="vx-pv-error">' . esc_html( (string) $errors['tiers'] ) . '</p>';
-		}
-		echo '<div id="vx-pv-tiers" class="vx-pv-rows" data-next="' . esc_attr( (string) count( $tiers ) ) . '">';
-		foreach ( array_values( $tiers ) as $i => $row ) {
-			$this->tier_row( $i, (array) $row, $errors );
-		}
-		echo '</div><p><button type="button" class="button" id="vx-pv-add-tier">' . esc_html__( '+ Діапазон', 'vextra-core' ) . '</button></p>';
-
-		echo '<h2>' . esc_html__( 'Націнка за категорією (перекриває діапазони)', 'vextra-core' ) . '</h2>';
-		echo '<div id="vx-pv-cats" class="vx-pv-rows" data-next="' . esc_attr( (string) count( $cats ) ) . '">';
-		foreach ( array_values( $cats ) as $i => $row ) {
-			$this->cat_row( $i, (array) $row, $errors, $options );
-		}
-		echo '</div><p><button type="button" class="button" id="vx-pv-add-cat">' . esc_html__( '+ Категорія', 'vextra-core' ) . '</button></p>';
-
-		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Зберегти', 'vextra-core' ) . '</button></p></form>';
+		echo $tier_card . $cat_card . '</form>';
+		echo '<aside class="vx-stack vx-sticky" aria-label="' . esc_attr__( 'Перегляд ціни', 'vextra-core' ) . '">' . Ui::card( __( 'Перегляд ціни', 'vextra-core' ), $calc, __( 'Розрахунок робить той самий рушій, що й для товарів, за поточними (ще не збереженими) значеннями форми.', 'vextra-core' ) ) . '</aside></div>';
 
 		// Templates for the JS row builder.
-		echo '<template id="vx-pv-tier-tpl">';
-		$this->tier_row(
+		echo '<template id="vx-pv-tier-tpl">' . $this->tier_row(
 			'__i__',
 			[
 				'from'  => '',
@@ -729,9 +923,7 @@ final class ProtovarPage {
 				'value' => '',
 			],
 			[]
-		);
-		echo '</template><template id="vx-pv-cat-tpl">';
-		$this->cat_row(
+		) . '</template><template id="vx-pv-cat-tpl">' . $this->cat_row(
 			'__i__',
 			[
 				'term'  => '',
@@ -740,33 +932,27 @@ final class ProtovarPage {
 			],
 			[],
 			$options
-		);
-		echo '</template>';
+		) . '</template>';
 
-		echo '<div class="vx-pv-actions">';
-		$this->post_form( 'vextra_pv_reset_rules', 'Повернути стандартні правила', 'button', 'Повернути стандартні правила націнки?' );
-		echo ' ';
-		$this->post_form( 'vextra_pv_reprice', 'Перерахувати ціни імпортованих товарів', 'button', 'Перерахувати ціни всіх імпортованих товарів за поточними правилами? Перед записом буде зроблено резервну копію БД.' );
-		echo ' <span class="description">' . esc_html__( 'Зберегти / скинути правила також запускає перерахунок.', 'vextra-core' ) . '</span></div>';
-
-		echo '<h2>' . esc_html__( 'Перегляд ціни', 'vextra-core' ) . '</h2><div class="vx-pv-preview">';
-		echo '<label>' . esc_html__( 'Дроп-ціна, ₴', 'vextra-core' ) . ' <input type="number" min="0.01" step="0.01" id="vx-pv-drop" value="266"></label> ';
-		echo '<label>' . esc_html__( 'Категорія (необов\'язково)', 'vextra-core' ) . ' <select id="vx-pv-term"><option value="">—</option>';
-		foreach ( $options as $id => $label ) {
-			echo '<option value="' . esc_attr( (string) $id ) . '">' . esc_html( $label ) . '</option>';
-		}
-		echo '</select></label>';
-		echo '<p id="vx-pv-result" aria-live="polite" class="vx-pv-result"></p></div>';
-
-		echo '<h3>' . esc_html__( 'Контрольні ціни (поточний чернетковий набір правил)', 'vextra-core' ) . '</h3><div class="vx-pv-scroll"><table class="widefat striped vx-pv-narrow" id="vx-pv-vectors"><thead><tr><th>' . esc_html__( 'Дроп', 'vextra-core' ) . '</th><th>' . esc_html__( 'Ціна', 'vextra-core' ) . '</th><th>' . esc_html__( 'Націнка', 'vextra-core' ) . '</th></tr></thead><tbody>';
+		// Control prices (current saved rules or the draft shown above).
+		$vec  = '<div class="vx-tablewrap" tabindex="0" role="region" aria-label="' . esc_attr__( 'Контрольні ціни', 'vextra-core' ) . '"><table class="vx-table" id="vx-pv-vectors"><thead><tr><th scope="col">' . esc_html__( 'Дроп, ₴', 'vextra-core' ) . '</th><th scope="col">' . esc_html__( 'Ціна, ₴', 'vextra-core' ) . '</th><th scope="col">' . esc_html__( 'Націнка, ₴', 'vextra-core' ) . '</th></tr></thead><tbody>';
 		$view = $rules ?? Rules::load();
 		foreach ( PricingAjax::VECTORS as $d ) {
 			$r = Engine::price( (float) $d, null, $view );
 			if ( ! is_wp_error( $r ) ) {
-				printf( '<tr><td>%1$s</td><td>%2$s</td><td>%3$s</td></tr>', esc_html( (string) $d ), esc_html( (string) $r['price'] ), esc_html( (string) $r['markup'] ) );
+				$vec .= '<tr><td>' . esc_html( (string) $d ) . '</td><td><strong>' . esc_html( (string) $r['price'] ) . '</strong></td><td>' . esc_html( (string) $r['markup'] ) . '</td></tr>';
 			}
 		}
-		echo '</tbody></table></div>';
+		$vec .= '</tbody></table></div>';
+		echo Ui::card( __( 'Контрольні ціни', 'vextra-core' ), $vec, __( 'Контрольні точки показують, що ціна не «стрибає» на межах діапазонів (вирівнювання).', 'vextra-core' ) );
+
+		// Sticky action bar: save belongs to the rules form (form attribute), reset / reprice are their own POST forms.
+		echo '<div class="vx-actionbar" role="group" aria-label="' . esc_attr__( 'Дії з правилами', 'vextra-core' ) . '">'
+			. '<button type="submit" form="vx-pv-rules" class="vx-btn vx-btn--primary">' . esc_html__( 'Зберегти', 'vextra-core' ) . '</button>'
+			. $this->form_html( 'vextra_pv_reset_rules', 'Повернути стандартні правила', 'vx-btn vx-btn--secondary', 'Повернути стандартні правила націнки?' )
+			. $this->form_html( 'vextra_pv_reprice', 'Перерахувати ціни імпортованих товарів', 'vx-btn vx-btn--secondary', 'Перерахувати ціни всіх імпортованих товарів за поточними правилами? Перед записом буде зроблено резервну копію БД.' )
+			. '<span class="vx-hint">' . esc_html__( 'Зберегти / скинути правила також запускає перерахунок.', 'vextra-core' ) . '</span></div>';
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	private function fmt( float $v ): string {
@@ -774,56 +960,51 @@ final class ProtovarPage {
 	}
 
 	/**
-	 * Tier row.
+	 * Tier row (table row).
 	 *
 	 * @param int|string           $i      Row index (or the template placeholder).
 	 * @param array<string,mixed>  $row    Values.
 	 * @param array<string,string> $errors Field errors.
 	 */
-	private function tier_row( int|string $i, array $row, array $errors ): void {
+	private function tier_row( int|string $i, array $row, array $errors ): string {
 		$k    = is_int( $i ) ? $i + 1 : 0;
+		$n    = esc_attr( (string) $i );
 		$type = (string) ( $row['type'] ?? 'percent' );
-		echo '<div class="vx-pv-row" data-row="tier">';
-		echo '<label>' . esc_html__( 'Від', 'vextra-core' ) . ' <input type="number" step="0.01" min="0" class="vx-from" name="tiers[' . esc_attr( (string) $i ) . '][from]" value="' . esc_attr( (string) ( $row['from'] ?? '' ) ) . '"></label>';
-		echo '<label>' . esc_html__( 'До', 'vextra-core' ) . ' <input type="number" step="0.01" min="0" class="vx-to" name="tiers[' . esc_attr( (string) $i ) . '][to]" value="' . esc_attr( (string) ( $row['to'] ?? '' ) ) . '" placeholder="∞"></label>';
-		echo '<label>' . esc_html__( 'Тип', 'vextra-core' ) . ' <select name="tiers[' . esc_attr( (string) $i ) . '][type]"><option value="fixed"' . selected( $type, 'fixed', false ) . '>' . esc_html__( '₴ (фіксовано)', 'vextra-core' ) . '</option><option value="percent"' . selected( $type, 'percent', false ) . '>%</option></select></label>';
-		echo '<label>' . esc_html__( 'Значення', 'vextra-core' ) . ' <input type="number" step="0.01" min="0" name="tiers[' . esc_attr( (string) $i ) . '][value]" value="' . esc_attr( (string) ( $row['value'] ?? '' ) ) . '"></label>';
-		echo '<button type="button" class="button-link-delete vx-pv-remove" aria-label="' . esc_attr__( 'Видалити', 'vextra-core' ) . '">&times;</button>';
-		foreach ( [ 'from', 'to', 'type', 'value' ] as $f ) {
-			if ( $k > 0 && isset( $errors[ "tiers.$k.$f" ] ) ) {
-				echo '<span class="vx-pv-error">' . esc_html( $errors[ "tiers.$k.$f" ] ) . '</span>';
-			}
-		}
-		echo '</div>';
+		$err  = static function ( string $f ) use ( $errors, $k ): string {
+			return $k > 0 && isset( $errors[ "tiers.$k.$f" ] ) ? '<span class="vx-error">' . esc_html( $errors[ "tiers.$k.$f" ] ) . '</span>' : '';
+		};
+		$sel  = '<select class="vx-input" name="tiers[' . $n . '][type]" aria-label="' . esc_attr__( 'Тип', 'vextra-core' ) . '"><option value="fixed"' . selected( $type, 'fixed', false ) . '>' . esc_html__( '₴ (фіксовано)', 'vextra-core' ) . '</option><option value="percent"' . selected( $type, 'percent', false ) . '>%</option></select>';
+		return '<tr class="vx-pv-row" data-row="tier"><td class="vx-rown">' . ( $k > 0 ? esc_html( (string) $k ) : '' ) . '</td>'
+			. '<td><input type="number" step="0.01" min="0" class="vx-input vx-from" name="tiers[' . $n . '][from]" value="' . esc_attr( (string) ( $row['from'] ?? '' ) ) . '" aria-label="' . esc_attr__( 'Від', 'vextra-core' ) . '">' . $err( 'from' ) . '</td>'
+			. '<td><input type="number" step="0.01" min="0" class="vx-input vx-to" name="tiers[' . $n . '][to]" value="' . esc_attr( (string) ( $row['to'] ?? '' ) ) . '" placeholder="∞" aria-label="' . esc_attr__( 'До', 'vextra-core' ) . '">' . $err( 'to' ) . '</td>'
+			. '<td>' . $sel . $err( 'type' ) . '</td>'
+			. '<td><input type="number" step="0.01" min="0" class="vx-input" name="tiers[' . $n . '][value]" value="' . esc_attr( (string) ( $row['value'] ?? '' ) ) . '" aria-label="' . esc_attr__( 'Значення', 'vextra-core' ) . '">' . $err( 'value' ) . '</td>'
+			. '<td class="vx-td-act"><button type="button" class="vx-iconbtn vx-pv-remove" data-label="' . esc_attr__( 'Видалити діапазон', 'vextra-core' ) . '" aria-label="' . esc_attr( __( 'Видалити діапазон', 'vextra-core' ) . ( $k > 0 ? ' ' . $k : '' ) ) . '">✕</button></td></tr>';
 	}
 
 	/**
-	 * Cat row.
+	 * Category-rule row (table row).
 	 *
 	 * @param int|string           $i       Row index (or the template placeholder).
 	 * @param array<string,mixed>  $row     Values.
 	 * @param array<string,string> $errors  Field errors.
 	 * @param array<int,string>    $options Category options.
 	 */
-	private function cat_row( int|string $i, array $row, array $errors, array $options ): void {
+	private function cat_row( int|string $i, array $row, array $errors, array $options ): string {
 		$term = (string) ( $row['term'] ?? '' );
 		$type = (string) ( $row['type'] ?? 'percent' );
-		echo '<div class="vx-pv-row" data-row="cat">';
-		echo '<label>' . esc_html__( 'Категорія', 'vextra-core' ) . ' <select name="categories[' . esc_attr( (string) $i ) . '][term]"><option value="">—</option>';
+		$n    = esc_attr( (string) $i );
+		$err  = static function ( string $f ) use ( $errors, $term ): string {
+			return ctype_digit( $term ) && isset( $errors[ "categories.$term.$f" ] ) ? '<span class="vx-error">' . esc_html( $errors[ "categories.$term.$f" ] ) . '</span>' : '';
+		};
+		$out  = '<tr class="vx-pv-row" data-row="cat"><td><select class="vx-input" name="categories[' . $n . '][term]" aria-label="' . esc_attr__( 'Категорія', 'vextra-core' ) . '"><option value="">—</option>';
 		foreach ( $options as $id => $label ) {
-			echo '<option value="' . esc_attr( (string) $id ) . '"' . selected( $term, (string) $id, false ) . '>' . esc_html( $label ) . '</option>';
+			$out .= '<option value="' . esc_attr( (string) $id ) . '"' . selected( $term, (string) $id, false ) . '>' . esc_html( $label ) . '</option>';
 		}
-		echo '</select></label>';
-		echo '<label>' . esc_html__( 'Тип', 'vextra-core' ) . ' <select name="categories[' . esc_attr( (string) $i ) . '][type]"><option value="fixed"' . selected( $type, 'fixed', false ) . '>' . esc_html__( '₴ (фіксовано)', 'vextra-core' ) . '</option><option value="percent"' . selected( $type, 'percent', false ) . '>%</option></select></label>';
-		echo '<label>' . esc_html__( 'Значення', 'vextra-core' ) . ' <input type="number" step="0.01" min="0" name="categories[' . esc_attr( (string) $i ) . '][value]" value="' . esc_attr( (string) ( $row['value'] ?? '' ) ) . '"></label>';
-		echo '<button type="button" class="button-link-delete vx-pv-remove" aria-label="' . esc_attr__( 'Видалити', 'vextra-core' ) . '">&times;</button>';
-		if ( ctype_digit( $term ) ) {
-			foreach ( [ 'term', 'type', 'value' ] as $f ) {
-				if ( isset( $errors[ "categories.$term.$f" ] ) ) {
-					echo '<span class="vx-pv-error">' . esc_html( $errors[ "categories.$term.$f" ] ) . '</span>';
-				}
-			}
-		}
-		echo '</div>';
+		$out .= '</select>' . $err( 'term' ) . '</td>'
+			. '<td><select class="vx-input" name="categories[' . $n . '][type]" aria-label="' . esc_attr__( 'Тип', 'vextra-core' ) . '"><option value="fixed"' . selected( $type, 'fixed', false ) . '>' . esc_html__( '₴ (фіксовано)', 'vextra-core' ) . '</option><option value="percent"' . selected( $type, 'percent', false ) . '>%</option></select>' . $err( 'type' ) . '</td>'
+			. '<td><input type="number" step="0.01" min="0" class="vx-input" name="categories[' . $n . '][value]" value="' . esc_attr( (string) ( $row['value'] ?? '' ) ) . '" aria-label="' . esc_attr__( 'Значення', 'vextra-core' ) . '">' . $err( 'value' ) . '</td>'
+			. '<td class="vx-td-act"><button type="button" class="vx-iconbtn vx-pv-remove" aria-label="' . esc_attr__( 'Видалити правило категорії', 'vextra-core' ) . '">✕</button></td></tr>';
+		return $out;
 	}
 }

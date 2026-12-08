@@ -38,6 +38,9 @@ final class ConflictNotices {
 			if ( empty( $row['active'] ) ) {
 				continue;
 			}
+			if ( 'staff-without-2fa' === (string) ( $row['id'] ?? '' ) && Assets::has_header_badge() ) {
+				continue; // Shown as the compact badge in the page header (TASK-076a); the rule itself is unchanged.
+			}
 			$title = (string) $row['title'];
 			if ( '' !== (string) $row['detail'] ) {
 				$title .= ' (' . (string) $row['detail'] . ')';

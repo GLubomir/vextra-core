@@ -90,6 +90,9 @@ final class TwoFactorPolicy {
 		Failsafe::run(
 			'two-factor-notice',
 			function (): void {
+				if ( \Vextra\Core\Admin\Assets::has_header_badge() ) {
+					return; // Compact badge in the page header instead (TASK-076a).
+				}
 				$user = wp_get_current_user();
 				if ( ! $user->exists() || ! self::is_staff( $user ) || $this->dismissed( $user ) ) {
 					return;

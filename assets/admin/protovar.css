@@ -1,43 +1,24 @@
-.vx-pv .vx-pv-body{margin-top:16px;max-width:1100px}
+/* Legacy rules for the Журнал / Категорії / Товари / Замовлення tabs (re-templated in TASK-076b). Overview + Pricing use vx-admin.css. */
+.vx-pv .vx-pv-body{max-width:1100px}
 .vx-pv .vx-pv-narrow{max-width:560px}
 .vx-pv .vx-pv-narrow th{width:45%;text-align:left}
 .vx-pv .vx-pv-inline{display:inline-block;margin:0}
 .vx-pv .vx-pv-scroll{overflow-x:auto}
-.vx-pv .vx-pv-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;margin:0 0 10px;padding:10px;background:#fff;border:1px solid #dcdcde}
-.vx-pv .vx-pv-row label{display:flex;flex-direction:column;gap:2px;font-size:12px}
-.vx-pv .vx-pv-row input,.vx-pv .vx-pv-row select{min-width:110px;max-width:100%}
-.vx-pv .vx-pv-row select{min-width:180px}
-.vx-pv .vx-pv-remove{font-size:22px;line-height:1;text-decoration:none;cursor:pointer}
-.vx-pv .vx-pv-error{flex-basis:100%;color:#b32d2e;font-size:12px}
-.vx-pv p.vx-pv-error{color:#b32d2e}
+.vx-pv .vx-pv-error{color:#b32d2e;font-size:12px}
 .vx-pv .vx-pv-actions{margin:16px 0}
-.vx-pv .vx-pv-preview label{margin-right:16px}
-.vx-pv .vx-pv-result{font-size:16px;margin:12px 0}
 .vx-pv .vx-pv-filters{margin:0 0 12px}
 .vx-pv .vx-pv-log td{vertical-align:top;word-break:break-word}
 .vx-pv .vx-pv-log pre{white-space:pre-wrap;max-width:100%;overflow:auto;margin:4px 0 0}
 .vx-pv .vx-pv-badge{display:inline-block;padding:1px 8px;border-radius:10px;background:#dcdcde;font-size:11px}
 .vx-pv .vx-pv-badge--warning{background:#f0c33c}
 .vx-pv .vx-pv-badge--error{background:#d63638;color:#fff}
-.vx-pv .nav-tab-wrapper{display:flex;flex-wrap:wrap}
 @media (max-width:782px){
-	.vx-pv .vx-pv-row{flex-direction:column;align-items:stretch}
-	.vx-pv .vx-pv-row input,.vx-pv .vx-pv-row select{min-width:0;width:100%;box-sizing:border-box}
 	.vx-pv .vx-pv-narrow{max-width:none}
 }
-.vx-pv .vx-pv-preview{max-width:100%}
-.vx-pv .vx-pv-preview label{display:inline-flex;flex-wrap:wrap;gap:4px 8px;align-items:center;max-width:100%;box-sizing:border-box}
-.vx-pv .vx-pv-preview select,.vx-pv .vx-pv-preview input{max-width:100%;box-sizing:border-box}
-@media (max-width:782px){
-	.vx-pv .vx-pv-preview label{display:flex;flex-direction:column;align-items:stretch;margin-right:0;margin-bottom:8px;width:100%}
-	.vx-pv .vx-pv-preview select,.vx-pv .vx-pv-preview input{width:100%;min-width:0}
-}
-/* TASK-072: Категорії / Товари */
 .vx-pv-cats td, .vx-pv-cats th { vertical-align: middle; }
 .vx-pv-cats select { max-width: 22rem; width: 100%; }
 .vx-pv-cats tr[hidden] { display: none; }
 @media (max-width: 782px) {
-	/* 375: the table fits the viewport (fixed layout, ID column hidden - search still matches ids, names wrap). */
 	.vx-pv .vx-pv-scroll { max-width: 100%; }
 	.vx-pv-cats { table-layout: fixed; width: 100%; }
 	.vx-pv-cats th:nth-child(1), .vx-pv-cats td:nth-child(1) { display: none; }
