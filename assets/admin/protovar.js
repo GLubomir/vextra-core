@@ -3,7 +3,6 @@
 	var cfg = window.vxPv;
 	var form = document.getElementById('vx-pv-rules');
 	if (!cfg || !form) {
-		confirmButtons();
 		return;
 	}
 	var tiers = document.getElementById('vx-pv-tiers');
@@ -13,25 +12,13 @@
 	var timer = 0;
 	var seq = 0;
 
-	function confirmButtons() {
-		document.querySelectorAll('[data-vx-confirm]').forEach(function (b) {
-			b.addEventListener('click', function (e) {
-				if (!window.confirm(b.getAttribute('data-vx-confirm'))) {
-					e.preventDefault();
-				}
-			});
-		});
-	}
-
 	function addRow(box, tplId) {
 		var i = parseInt(box.getAttribute('data-next'), 10) || box.children.length;
 		box.setAttribute('data-next', String(i + 1));
 		var html = document.getElementById(tplId).innerHTML.split('__i__').join(String(i));
-		var wrap = document.createElement('div');
+		var wrap = document.createElement('template');
 		wrap.innerHTML = html;
-		while (wrap.firstElementChild) {
-			box.appendChild(wrap.firstElementChild);
-		}
+		box.appendChild(wrap.content);
 		chain();
 	}
 
@@ -39,6 +26,14 @@
 	function chain() {
 		var rows = tiers.querySelectorAll('.vx-pv-row');
 		rows.forEach(function (row, n) {
+			var num = row.querySelector('.vx-rown');
+			if (num) {
+				num.textContent = String(n + 1);
+			}
+			var rm = row.querySelector('.vx-pv-remove');
+			if (rm) {
+				rm.setAttribute('aria-label', (rm.getAttribute('data-label') || '') + ' ' + (n + 1));
+			}
 			var from = row.querySelector('.vx-from');
 			var to = row.querySelector('.vx-to');
 			if (n === 0) {
@@ -54,6 +49,15 @@
 				to.readOnly = false;
 			}
 		});
+		var has = cats.querySelectorAll('.vx-pv-row').length > 0;
+		var wrapEl = document.getElementById('vx-pv-cats-wrap');
+		var emptyEl = document.getElementById('vx-pv-cats-empty');
+		if (wrapEl) {
+			wrapEl.hidden = !has;
+		}
+		if (emptyEl) {
+			emptyEl.hidden = has;
+		}
 	}
 
 	function collect() {
@@ -69,14 +73,42 @@
 		return out;
 	}
 
+	function ruleText(r) {
+		var m;
+		if (r.source === 'tiers' && (m = /^tier (\d+)/.exec(r.rule))) {
+			return 'шкала, діапазон ' + m[1];
+		}
+		if (r.source === 'category' && (m = /^category (\d+)/.exec(r.rule))) {
+			return 'правило категорії (ID ' + m[1] + ')';
+		}
+		if (r.source === 'product') {
+			return 'правило товару';
+		}
+		return r.source + ': ' + r.rule;
+	}
+
+	function out(key, text, error) {
+		var el = result.querySelector('[data-r="' + key + '"]');
+		if (el) {
+			el.textContent = text;
+			el.classList.toggle('is-error', !!error);
+		}
+	}
+
 	function show(data) {
 		var r = data.result;
 		if (!r) {
-			result.textContent = '';
+			out('eq', '');
+			out('price', '');
+			out('meta', '');
 		} else if (r.error) {
-			result.textContent = r.error;
+			out('eq', '');
+			out('price', r.error, true);
+			out('meta', '');
 		} else {
-			result.textContent = r.price + ' ₴  (націнка ' + r.markup + ' ₴, ' + r.source + ': ' + r.rule + ')';
+			out('eq', 'дроп ' + document.getElementById('vx-pv-drop').value + ' ₴ → продаж');
+			out('price', r.price + ' ₴');
+			out('meta', 'націнка ' + r.markup + ' ₴ · ' + ruleText(r));
 		}
 		while (vectors.firstChild) {
 			vectors.removeChild(vectors.firstChild);
@@ -109,10 +141,10 @@
 				if (j.success) {
 					show(j.data);
 				} else {
-					result.textContent = (j.data && j.data.errors) ? 'Виправте правила: ' + Object.keys(j.data.errors).length + ' помилк(и)' : 'Помилка перегляду';
+					out('price', (j.data && j.data.errors) ? 'Виправте правила: ' + Object.keys(j.data.errors).length + ' помилк(и)' : 'Помилка перегляду', true);
 				}
 			})
-			.catch(function () { result.textContent = 'Помилка перегляду'; });
+			.catch(function () { out('price', 'Помилка перегляду', true); });
 	}
 
 	function schedule() {
@@ -148,7 +180,6 @@
 	document.getElementById('vx-pv-term').addEventListener('change', schedule);
 
 	chain();
-	confirmButtons();
 	preview();
 })();
 

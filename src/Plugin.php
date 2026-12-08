@@ -14,6 +14,7 @@ namespace Vextra\Core;
 
 use Automattic\WooCommerce\Utilities\FeaturesUtil;
 use Vextra\Core\Account\Module as Account;
+use Vextra\Core\Admin\Assets;
 use Vextra\Core\Admin\Notices;
 use Vextra\Core\Brand\Brand;
 use Vextra\Core\Cart\Module as Cart;
@@ -229,6 +230,7 @@ final class Plugin {
 	 */
 	public function register_modules(): void {
 		( new Notices( $this->autoload_missing, $this->integrations()['woocommerce'] ) )->register();
+		( new Assets() )->register();
 		$this->conflicts();
 		Listable::register(); // SEC-066: protected products never appear in an automatic listing.
 
