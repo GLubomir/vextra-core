@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Integrations\Partners\Admin;
 
+use Vextra\Core\Admin\Ui;
 use Vextra\Core\Delivery\NovaPoshta\StoreApi;
 use Vextra\Core\Integrations\Partners\Protovar\Emails\ShippedEmail;
 use Vextra\Core\Integrations\Partners\Protovar\Mode;
@@ -32,36 +33,54 @@ final class OrdersTab {
 		$page = isset( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
 		// phpcs:enable
 
-		$this->mode_panel();
-
 		$attention = $this->query( 'attention', 1, 1 );
 		$data      = $this->query( $view, $page, self::PER_PAGE );
 		$pages     = max( 1, (int) $data->max_num_pages );
+		$view_url  = 'attention' === $view ? add_query_arg( 'view', 'attention', $base_url ) : $base_url;
 
-		echo '<ul class="subsubsub">';
-		printf(
-			'<li><a href="%1$s"%2$s>%3$s <span class="count">(%4$d)</span></a> | </li>',
-			esc_url( add_query_arg( 'view', 'attention', $base_url ) ),
-			'attention' === $view ? ' class="current"' : '',
-			esc_html__( 'Потребує уваги', 'vextra-core' ),
-			(int) $attention->total
-		);
-		printf(
-			'<li><a href="%1$s"%2$s>%3$s</a></li>',
-			esc_url( $base_url ),
-			'all' === $view ? ' class="current"' : '',
-			esc_html__( 'Усі передані', 'vextra-core' )
-		);
-		echo '</ul><br class="clear">';
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers and local builders return escaped HTML.
+		echo $this->mode_panel();
 
-		echo '<div class="vx-pv-scroll"><table class="widefat striped vx-pv-orders"><thead><tr>';
-		foreach ( [ 'Замовлення', 'Дата', 'Мова', 'Покупець', 'Накладений платіж', 'Статус', 'Protovar', 'ТТН', 'Помилка', 'Дії' ] as $h ) {
-			echo '<th>' . esc_html( $h ) . '</th>';
-		}
-		echo '</tr></thead><tbody>';
+		$body = Ui::seg(
+			[
+				[
+					'label'   => __( 'Потребує уваги', 'vextra-core' ),
+					'url'     => add_query_arg( 'view', 'attention', $base_url ),
+					'current' => 'attention' === $view,
+					'count'   => (int) $attention->total,
+				],
+				[
+					'label'   => __( 'Усі передані', 'vextra-core' ),
+					'url'     => $base_url,
+					'current' => 'all' === $view,
+				],
+			],
+			__( 'Фільтр замовлень', 'vextra-core' )
+		);
+
 		if ( array() === $data->orders ) {
-			echo '<tr><td colspan="10">' . esc_html__( 'Переданих замовлень немає.', 'vextra-core' ) . '</td></tr>';
+			$body .= 'attention' === $view
+				? Ui::empty_state( __( 'Замовлень, що потребують уваги, немає', 'vextra-core' ), __( 'Усі передані замовлення оброблено без помилок. Якщо замовлення не передалось автоматично, воно з\'явиться тут із поясненням помилки.', 'vextra-core' ), '<a class="vx-btn vx-btn--secondary vx-btn--sm" href="' . esc_url( $base_url ) . '">' . esc_html__( 'Показати всі передані', 'vextra-core' ) . '</a>' )
+				: Ui::empty_state( __( 'Переданих замовлень ще немає', 'vextra-core' ), __( 'Тут з\'являться замовлення з товарами Protovar після оформлення (оплата накладеним платежем). У режимі dry_run вони лише перевіряються в Protovar.', 'vextra-core' ) );
+			echo Ui::card( __( 'Передані замовлення', 'vextra-core' ), $body );
+			return;
 		}
+
+		$t = '<table class="vx-table vx-table--orders"><thead><tr>';
+		foreach ( [
+			[ 'Замовлення', '' ],
+			[ 'Дата', '' ],
+			[ 'Мова', '' ],
+			[ 'Покупець', 'vx-hide-md' ],
+			[ 'Накладений платіж', 'vx-num' ],
+			[ 'Статус магазину', '' ],
+			[ 'Protovar', '' ],
+			[ 'ТТН', 'vx-hide-md' ],
+			[ 'Помилка', 'vx-hide-md' ],
+		] as $h ) {
+			$t .= '<th scope="col"' . ( '' !== $h[1] ? ' class="' . esc_attr( $h[1] ) . '"' : '' ) . '>' . esc_html( $h[0] ) . '</th>';
+		}
+		$t     .= '<th scope="col"><span class="vx-sr">' . esc_html__( 'Дії', 'vextra-core' ) . '</span></th></tr></thead><tbody>';
 		$labels = wc_get_order_statuses();
 		foreach ( $data->orders as $order ) {
 			if ( ! $order instanceof \WC_Order ) {
@@ -71,44 +90,45 @@ final class OrdersTab {
 			$ttn     = (string) $order->get_meta( StatusMapper::META_TTN, true );
 			$pid     = (string) $order->get_meta( StatusMapper::META_ORDER_ID, true );
 			$pstat   = (string) $order->get_meta( StatusMapper::META_STATUS, true );
+			$err     = (string) $order->get_meta( StatusMapper::META_ERROR, true );
 			$dry     = $order->get_meta( StatusMapper::META_DRY_RUN, true );
 			$cod     = is_array( $dry ) && isset( $dry['cod_sum'] ) ? (int) $dry['cod_sum'] : (int) round( (float) $order->get_total() - (float) $order->get_shipping_total() - (float) $order->get_shipping_tax() ); // No item / product loads per row.
 			$name    = trim( $order->get_shipping_last_name() . ' ' . $order->get_shipping_first_name() );
 			$name    = '' !== $name ? $name : trim( $order->get_billing_last_name() . ' ' . $order->get_billing_first_name() );
+			$status  = $order->get_status();
 
-			echo '<tr><td><a href="' . esc_url( $order->get_edit_order_url() ) . '">#' . esc_html( $order->get_order_number() ) . '</a></td>';
-			echo '<td>' . esc_html( $created ? wp_date( 'Y-m-d H:i', $created->getTimestamp() ) : '' ) . '</td>';
-			echo '<td>' . esc_html( strtoupper( (string) $order->get_meta( OrderLanguage::META, true ) ) ) . '</td>';
-			echo '<td>' . esc_html( $name ) . '<br><span class="description">' . esc_html( (string) $order->get_meta( StoreApi::META_CITY, true ) ) . '</span></td>';
-			echo '<td>' . esc_html( number_format_i18n( $cod ) ) . ' ₴</td>';
-			echo '<td>' . esc_html( (string) ( $labels[ 'wc-' . $order->get_status() ] ?? $order->get_status() ) ) . '</td>';
-			echo '<td>' . esc_html( '' !== $pstat ? $pstat : '—' ) . ( '' !== $pid ? '<br><span class="description">№ ' . esc_html( $pid ) . '</span>' : '' ) . '</td>';
-			echo '<td>';
-			if ( '' !== $ttn ) {
-				echo '<a href="' . esc_url( ShippedEmail::tracking_url( $ttn ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( (string) preg_replace( '/\D+/', '', $ttn ) ) . '</a>';
-			} else {
-				echo '—';
+			$t .= '<tr><td><a class="vx-link" href="' . esc_url( $order->get_edit_order_url() ) . '">#' . esc_html( $order->get_order_number() ) . '</a></td>';
+			$t .= '<td class="vx-mono">' . esc_html( $created ? wp_date( 'd.m.Y H:i', $created->getTimestamp() ) : '' ) . '</td>';
+			$t .= '<td>' . esc_html( strtoupper( (string) $order->get_meta( OrderLanguage::META, true ) ) ) . '</td>';
+			$t .= '<td class="vx-hide-md">' . esc_html( $name ) . '<br><span class="vx-hint">' . esc_html( (string) $order->get_meta( StoreApi::META_CITY, true ) ) . '</span></td>';
+			$t .= '<td class="vx-num">' . esc_html( number_format_i18n( $cod ) ) . ' ₴</td>';
+			$t .= '<td>' . Ui::order_status_badge( $status, (string) ( $labels[ 'wc-' . $status ] ?? $status ) );
+			if ( '' !== $err ) {
+				$t .= '<span class="vx-show-md vx-errtext">' . esc_html( $err ) . '</span>';
 			}
-			echo '</td><td>' . esc_html( (string) $order->get_meta( StatusMapper::META_ERROR, true ) ) . '</td><td>';
+			$t .= '</td><td>' . Ui::partner_status_badge( $pstat ) . ( '' !== $pid ? '<br><span class="vx-hint">№ ' . esc_html( $pid ) . '</span>' : '' ) . '</td>';
+			$t .= '<td class="vx-hide-md">';
+			if ( '' !== $ttn ) {
+				$t .= '<a class="vx-link" href="' . esc_url( ShippedEmail::tracking_url( $ttn ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( (string) preg_replace( '/\D+/', '', $ttn ) ) . '</a>';
+			} else {
+				$t .= '—';
+			}
+			$t .= '</td><td class="vx-hide-md vx-errtext">' . ( '' !== $err ? esc_html( $err ) : '—' ) . '</td><td class="vx-td-act">';
+			ob_start();
 			OrderActions::render_state( $order, 'tab' );
-			echo '</td></tr>';
+			$t .= (string) ob_get_clean();
+			$t .= '</td></tr>';
 		}
-		echo '</tbody></table></div>';
+		$t .= '</tbody></table>';
 
-		if ( $pages > 1 ) {
-			echo '<div class="tablenav"><div class="tablenav-pages">';
-			echo wp_kses_post(
-				(string) paginate_links(
-					[
-						'base'    => esc_url_raw( add_query_arg( 'paged', '%#%', 'attention' === $view ? add_query_arg( 'view', 'attention', $base_url ) : $base_url ) ),
-						'format'  => '',
-						'current' => $page,
-						'total'   => $pages,
-					]
-				)
-			);
-			echo '</div></div>';
-		}
+		$total = (int) $data->total;
+		$from  = ( $page - 1 ) * self::PER_PAGE + 1;
+		$to    = min( $total, $from + count( $data->orders ) - 1 );
+		$prev  = $page > 1 ? add_query_arg( 'paged', $page - 1, $view_url ) : '';
+		$next  = $page < $pages ? add_query_arg( 'paged', $page + 1, $view_url ) : '';
+		$body .= Ui::tablewrap( __( 'Передані замовлення', 'vextra-core' ), $t ) . Ui::pager( $from, $to, $total, $prev, $next );
+		echo Ui::card( __( 'Передані замовлення', 'vextra-core' ), $body, __( 'Статус магазину — статус замовлення в WooCommerce; Protovar — статус у системі партнера.', 'vextra-core' ) );
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	/**
@@ -152,48 +172,48 @@ final class OrdersTab {
 		];
 	}
 
-	private function mode_panel(): void {
+	private function mode_panel(): string {
 		$stored = Mode::stored();
 		$eff    = Mode::get();
 		$next   = function_exists( 'as_next_scheduled_action' ) ? as_next_scheduled_action( OrderPoll::HOOK, [], OrderPoll::GROUP ) : false;
 		$polled = (string) get_option( OrderPoll::OPTION, '' );
 
-		echo '<table class="form-table vx-pv-mode"><tbody>';
-		echo '<tr><th>' . esc_html__( 'Режим пересилання', 'vextra-core' ) . '</th><td><strong>' . esc_html( $eff ) . '</strong>';
+		$mode = '<code class="vx-code">' . esc_html( $eff ) . '</code> ' . esc_html( Ui::mode_label( $eff ) );
 		if ( $eff !== $stored ) {
 			/* translators: %s: stored mode */
-			echo ' <span class="description">' . esc_html( sprintf( __( '(збережено: %s)', 'vextra-core' ), $stored ) ) . '</span>';
+			$mode .= ' <span class="vx-hint">' . esc_html( sprintf( __( '(збережено: %s)', 'vextra-core' ), $stored ) ) . '</span>';
 		}
-		echo '</td></tr>';
-		echo '<tr><th>' . esc_html__( 'Live', 'vextra-core' ) . '</th><td>';
 		if ( ! Mode::constant_on() ) {
-			echo '<span class="vx-pv-badge vx-pv-badge--warning">' . esc_html__( 'live заблоковано: константа не задана', 'vextra-core' ) . '</span>';
+			$live = Ui::badge( __( 'заблоковано: константа не задана', 'vextra-core' ), 'warning' );
 		} elseif ( ! Mode::confirmed() ) {
-			echo '<span class="vx-pv-badge vx-pv-badge--warning">' . esc_html__( 'константа задана, підтвердження немає', 'vextra-core' ) . '</span>';
+			$live = Ui::badge( __( 'константа задана, підтвердження немає', 'vextra-core' ), 'warning' );
 		} else {
-			echo '<span class="vx-pv-badge vx-pv-badge--error">' . esc_html__( 'live дозволено', 'vextra-core' ) . '</span>';
+			$live = Ui::badge( __( 'live дозволено', 'vextra-core' ), 'danger' );
 		}
-		echo '</td></tr>';
-		echo '<tr><th>' . esc_html__( 'Опитування статусів', 'vextra-core' ) . '</th><td>';
-		echo esc_html__( 'останнє:', 'vextra-core' ) . ' ' . esc_html( '' !== $polled ? str_replace( 'T', ' ', $polled ) : '—' ) . ' · ';
-		echo esc_html__( 'наступне:', 'vextra-core' ) . ' ' . esc_html( is_int( $next ) ? wp_date( 'Y-m-d H:i', $next ) : ( true === $next ? __( 'виконується', 'vextra-core' ) : '—' ) );
-		echo '</td></tr>';
-		echo '<tr><th>' . esc_html__( 'Змінити режим', 'vextra-core' ) . '</th><td>';
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-		echo '<input type="hidden" name="action" value="vextra_pv_save_mode">';
-		wp_nonce_field( 'vextra_pv_save_mode' );
-		echo '<select name="mode">';
+		$poll = esc_html__( 'останнє:', 'vextra-core' ) . ' ' . esc_html( '' !== $polled ? str_replace( 'T', ' ', $polled ) : '—' ) . ' · '
+			. esc_html__( 'наступне:', 'vextra-core' ) . ' ' . esc_html( is_int( $next ) ? wp_date( 'd.m.Y H:i', $next ) : ( true === $next ? __( 'виконується', 'vextra-core' ) : '—' ) );
+		$dl   = Ui::dl(
+			[
+				[ __( 'Режим', 'vextra-core' ), $mode, __( 'off — нічого не передається; dry_run — перевірка в Protovar без реального замовлення; live — реальні замовлення.', 'vextra-core' ) ],
+				[ __( 'Live', 'vextra-core' ), $live ],
+				[ __( 'Опитування статусів', 'vextra-core' ), $poll ],
+			]
+		);
+
+		$form  = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="vx-form vx-form--col">';
+		$form .= '<input type="hidden" name="action" value="vextra_pv_save_mode">' . wp_nonce_field( 'vextra_pv_save_mode', '_wpnonce', true, false );
+		$form .= '<div class="vx-field"><label class="vx-label" for="vx-pv-mode">' . esc_html__( 'Змінити режим', 'vextra-core' ) . '</label><select class="vx-input" id="vx-pv-mode" name="mode">';
 		foreach ( Mode::MODES as $m ) {
 			$disabled = 'live' === $m && ! Mode::constant_on();
-			echo '<option value="' . esc_attr( $m ) . '"' . selected( $stored, $m, false ) . ( $disabled ? ' disabled' : '' ) . '>' . esc_html( $m ) . '</option>';
+			$form    .= '<option value="' . esc_attr( $m ) . '"' . selected( $stored, $m, false ) . ( $disabled ? ' disabled' : '' ) . '>' . esc_html( $m . ' — ' . Ui::mode_label( $m ) ) . '</option>';
 		}
-		echo '</select> ';
-		echo '<label><input type="checkbox" name="live_ack" value="1"> ' . esc_html__( 'Розумію: live створює реальні замовлення в Protovar', 'vextra-core' ) . '</label> ';
+		$form .= '</select></div>';
+		$form .= '<label class="vx-check"><input type="checkbox" name="live_ack" value="1"> <span>' . esc_html__( 'Розумію: live створює реальні замовлення в Protovar', 'vextra-core' ) . '</span></label>';
 		/* translators: %s: confirmation word */
-		echo '<label>' . esc_html( sprintf( __( 'Введіть %s:', 'vextra-core' ), self::CONFIRM_WORD ) ) . ' <input type="text" name="live_word" value="" size="6" autocomplete="off"></label> ';
-		echo '<button type="submit" class="button">' . esc_html__( 'Зберегти', 'vextra-core' ) . '</button>';
-		echo '<p class="description">' . esc_html__( 'off — нічого не пересилається; dry_run — лише перевірка в Protovar (реальних замовлень немає); live — потрібні константа VX_PROTOVAR_LIVE_ORDERS у wp-config.php і підтвердження.', 'vextra-core' ) . '</p>';
-		echo '</form></td></tr>';
-		echo '</tbody></table>';
+		$form .= '<div class="vx-field"><span class="vx-label"><label for="vx-pv-word">' . esc_html( sprintf( __( 'Введіть %s:', 'vextra-core' ), self::CONFIRM_WORD ) ) . '</label>' . Ui::tooltip( __( 'Підтвердження', 'vextra-core' ), __( 'Додатковий захист: слово LIVE, позначка і константа VX_PROTOVAR_LIVE_ORDERS у wp-config.php.', 'vextra-core' ) ) . '</span>';
+		$form .= '<input class="vx-input vx-input--sm" id="vx-pv-word" type="text" name="live_word" value="" size="6" autocomplete="off"></div>';
+		$form .= '<div><button type="submit" class="vx-btn vx-btn--primary">' . esc_html__( 'Зберегти режим', 'vextra-core' ) . '</button></div></form>';
+
+		return Ui::card( __( 'Режим передачі', 'vextra-core' ), '<div class="vx-cols">' . $dl . $form . '</div>', __( 'Реальна передача вмикається лише свідомо — три незалежні перемикачі.', 'vextra-core' ) );
 	}
 }

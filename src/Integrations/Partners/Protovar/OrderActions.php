@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Integrations\Partners\Protovar;
 
+use Vextra\Core\Admin\Ui;
 use Vextra\Core\Integrations\Partners\Admin\ProtovarPage;
 use Vextra\Core\Integrations\Partners\EventLog;
 use Vextra\Core\Integrations\Partners\Protovar\Emails\ShippedEmail;
@@ -282,38 +283,50 @@ final class OrderActions {
 		$ttn    = (string) $order->get_meta( StatusMapper::META_TTN, true );
 		$error  = (string) $order->get_meta( StatusMapper::META_ERROR, true );
 		$status = $order->get_status();
+		$id     = (int) $order->get_id();
 
 		if ( 'order' === $back ) {
-			echo '<p>' . esc_html__( 'Режим:', 'vextra-core' ) . ' <code>' . esc_html( Mode::get() ) . '</code><br>';
-			echo esc_html__( 'Статус у Protovar:', 'vextra-core' ) . ' <strong>' . esc_html( '' !== $pstat ? $pstat : '—' ) . '</strong><br>';
-			echo esc_html__( '№ у Protovar:', 'vextra-core' ) . ' ' . esc_html( '' !== $pid ? $pid : '—' ) . '<br>';
-			echo esc_html__( 'ТТН:', 'vextra-core' ) . ' ';
+			echo '<div class="vx-admin vx-protovar-box"><dl class="vx-dl vx-dl--compact">';
+			echo '<div><dt>' . esc_html__( 'Режим', 'vextra-core' ) . '</dt><dd><code class="vx-code">' . esc_html( Mode::get() ) . '</code> ' . esc_html( Ui::mode_label( Mode::get() ) ) . '</dd></div>';
+			echo '<div><dt>' . esc_html__( 'Статус у Protovar', 'vextra-core' ) . '</dt><dd>' . Ui::partner_status_badge( $pstat ) . '</dd></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helper.
+			echo '<div><dt>' . esc_html__( '№ у Protovar', 'vextra-core' ) . '</dt><dd>' . esc_html( '' !== $pid ? $pid : '—' ) . '</dd></div>';
+			echo '<div><dt>' . esc_html__( 'ТТН', 'vextra-core' ) . '</dt><dd>';
 			if ( '' !== $ttn ) {
-				echo '<a href="' . esc_url( ShippedEmail::tracking_url( $ttn ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $ttn ) . '</a>';
+				echo '<a class="vx-link" href="' . esc_url( ShippedEmail::tracking_url( $ttn ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $ttn ) . '</a>';
 			} else {
 				echo '—';
 			}
-			echo '</p>';
+			echo '</dd></div></dl>';
 			if ( '' !== $error ) {
-				echo '<p class="vx-pv-error" style="color:#b32d2e">' . esc_html( $error ) . '</p>';
+				echo Ui::notice( 'error', $error ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helper.
 			}
+		} else {
+			echo '<div class="vx-row">';
 		}
 
 		$can_resend = '' === $pid && '' === (string) $order->get_meta( StatusMapper::META_DRY_RUN_AT, true )
 			&& ( OrderStatuses::ATTENTION === $status || ( 'processing' === $status && '' !== $error ) );
 		$can_cancel = '' !== $pid && '' === $ttn && ! in_array( $status, OrderStatuses::FINAL, true );
+		$btn        = 'vx-btn vx-btn--secondary vx-btn--sm';
 
-		echo '<p class="vx-pv-actions">';
+		if ( 'order' === $back ) {
+			echo '<div class="vx-row">';
+		}
 		if ( $can_resend ) {
-			echo '<a class="button button-small" href="' . esc_url( self::action_url( 'resend', $order->get_id(), $back ) ) . '">' . esc_html__( 'Відправити повторно', 'vextra-core' ) . '</a> ';
+			echo '<a class="' . esc_attr( $btn ) . '" href="' . esc_url( self::action_url( 'resend', $id, $back ) ) . '" aria-label="' . esc_attr( sprintf( 'Відправити повторно замовлення №%d', $id ) ) . '">' . esc_html__( 'Повторити', 'vextra-core' ) . '</a>';
 		}
 		if ( $can_cancel ) {
-			echo '<a class="button button-small" href="' . esc_url( self::action_url( 'cancel', $order->get_id(), $back ) ) . '" onclick="return confirm(\'' . esc_js( __( 'Скасувати замовлення в Protovar?', 'vextra-core' ) ) . '\');">' . esc_html__( 'Скасувати в Protovar', 'vextra-core' ) . '</a>';
+			echo '<a class="' . esc_attr( $btn . ' vx-btn--danger' ) . '" href="' . esc_url( self::action_url( 'cancel', $id, $back ) ) . '" data-vx-confirm="' . esc_attr__( 'Скасувати замовлення в Protovar?', 'vextra-core' ) . '" aria-label="' . esc_attr( sprintf( 'Скасувати в Protovar замовлення №%d', $id ) ) . '">' . esc_html__( 'Скасувати', 'vextra-core' ) . '</a>';
 		} elseif ( '' === $pid ) {
-			echo '<button type="button" class="button button-small" disabled title="' . esc_attr__( 'Замовлення не створене в Protovar (dry_run / не відправлене) — скасовувати нічого.', 'vextra-core' ) . '">' . esc_html__( 'Скасувати в Protovar', 'vextra-core' ) . '</button>';
+			if ( 'order' === $back ) {
+				echo '<button type="button" class="' . esc_attr( $btn ) . '" disabled title="' . esc_attr__( 'Замовлення не створене в Protovar (dry_run / не відправлене) — скасовувати нічого.', 'vextra-core' ) . '">' . esc_html__( 'Скасувати в Protovar', 'vextra-core' ) . '</button>';
+			}
 		} elseif ( '' !== $ttn ) {
-			echo '<span class="description">' . esc_html__( 'ТТН створено — скасування неможливе.', 'vextra-core' ) . '</span>';
+			echo '<span class="vx-hint">' . esc_html__( 'ТТН створено — скасування неможливе.', 'vextra-core' ) . '</span>';
 		}
-		echo '</p>';
+		echo '</div>';
+		if ( 'order' === $back ) {
+			echo '</div>';
+		}
 	}
 }

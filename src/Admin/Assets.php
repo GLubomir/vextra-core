@@ -74,7 +74,6 @@ final class Assets {
 			]
 		);
 		if ( 'protovar' === $kind ) {
-			wp_enqueue_style( 'vextra-protovar', $url . 'protovar.css', [ 'vextra-admin' ], self::ver( $dir . 'protovar.css' ) );
 			wp_enqueue_script(
 				'vextra-protovar',
 				$url . 'protovar.js',
@@ -107,10 +106,10 @@ final class Assets {
 	 */
 	public function body_class( $classes ) {
 		$kind = self::kind();
-		if ( '' === $kind || ! is_string( $classes ) ) {
+		if ( '' === $kind || 'order' === $kind || ! is_string( $classes ) ) { // Order screens: no body class (the meta box scopes itself with .vx-protovar-box).
 			return $classes;
 		}
-		return $classes . ' vx-admin' . ( 'protovar' === $kind ? ' vx-admin--page' : '' );
+		return $classes . ' vx-admin vx-admin--page';
 	}
 
 	/**
