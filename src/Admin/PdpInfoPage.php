@@ -119,23 +119,38 @@ final class PdpInfoPage {
 			'payment'  => __( 'Оплата', 'vextra-core' ),
 			'warranty' => __( 'Гарантія / повернення', 'vextra-core' ),
 		];
-		echo '<div class="wrap"><h1>' . esc_html__( 'Інфо-рядки товару', 'vextra-core' ) . '</h1>';
-		echo '<p>' . esc_html__( 'Короткі рядки під кнопкою «Купити». Поки мова не збережена, показується нейтральний текст за замовчуванням. Збережена мова більше не використовує його: порожній рядок ховається. Посилання з’являється лише на опубліковану й індексовану сторінку.', 'vextra-core' ) . '</p>';
-		echo '<form method="post" action="options.php">';
+		$tips   = [
+			'delivery' => __( 'Короткий рядок про доставку під кнопкою «Купити». Порожній — рядок не показується.', 'vextra-core' ),
+			'payment'  => __( 'Короткий рядок про оплату під кнопкою «Купити». Порожній — рядок не показується.', 'vextra-core' ),
+			'warranty' => __( 'Короткий рядок про гарантію чи повернення під кнопкою «Купити». Порожній — рядок не показується.', 'vextra-core' ),
+		];
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers and local builders return escaped HTML.
+		echo '<div class="wrap"><div class="vx-wrap"><hr class="wp-header-end"><main class="vx-page">';
+		echo Ui::header(
+			__( 'Інфо-рядки товару', 'vextra-core' ),
+			__( 'Короткі рядки під кнопкою «Купити». Поки мова не збережена, показується нейтральний текст за замовчуванням; збережена мова його більше не використовує, а порожній рядок ховається. Посилання з’являється лише на опубліковану й індексовану сторінку.', 'vextra-core' )
+		);
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+		if ( isset( $_GET['settings-updated'] ) ) {
+			echo Ui::notice( 'success', __( 'Зміни збережено.', 'vextra-core' ) );
+		}
+		echo '<form method="post" action="options.php" class="vx-stack">';
 		settings_fields( self::SLUG );
 		foreach ( $this->slots() as $slot ) {
 			$entry = is_array( $saved[ $slot ] ?? null ) ? $saved[ $slot ] : [];
-			echo '<h2>' . esc_html( self::NAMES[ $slot ] ?? strtoupper( $slot ) ) . '</h2><table class="form-table" role="presentation">';
+			$body  = '';
 			foreach ( InfoRows::KEYS as $key ) {
-				$row  = is_array( $entry['rows'][ $key ] ?? null ) ? $entry['rows'][ $key ] : [];
-				$base = InfoRows::OPTION . '[' . $slot . '][rows][' . $key . ']';
-				echo '<tr><th scope="row">' . esc_html( $labels[ $key ] ) . '</th><td>';
-				echo '<textarea class="large-text" rows="2" name="' . esc_attr( $base . '[text]' ) . '">' . esc_textarea( (string) ( $row['text'] ?? '' ) ) . '</textarea><br>';
-				echo '<label>' . esc_html__( 'Сторінка', 'vextra-core' ) . ' ';
-				// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- 'echo' => 0: the markup is returned and passed through wp_kses() below.
+				$row   = is_array( $entry['rows'][ $key ] ?? null ) ? $entry['rows'][ $key ] : [];
+				$base  = InfoRows::OPTION . '[' . $slot . '][rows][' . $key . ']';
+				$tid   = 'vx-ir-' . $slot . '-' . $key;
+				$body .= '<div class="vx-group"><div class="vx-field"><span class="vx-label"><label for="' . esc_attr( $tid ) . '">' . esc_html( $labels[ $key ] ) . '</label>' . Ui::tooltip( $labels[ $key ], $tips[ $key ] ) . '</span>';
+				$body .= '<textarea class="vx-input vx-textarea" id="' . esc_attr( $tid ) . '" rows="2" name="' . esc_attr( $base . '[text]' ) . '">' . esc_textarea( (string) ( $row['text'] ?? '' ) ) . '</textarea></div>';
+				$body .= '<div class="vx-field"><label class="vx-label" for="' . esc_attr( $tid . '-page' ) . '">' . esc_html__( 'Сторінка з деталями', 'vextra-core' ) . '</label>';
 				$dropdown = wp_dropdown_pages(
 					[
 						'name'              => $base . '[page_id]',
+						'id'                => $tid . '-page',
+						'class'             => 'vx-input',
 						'selected'          => absint( $row['page_id'] ?? 0 ),
 						'show_option_none'  => __( '— без посилання —', 'vextra-core' ),
 						'option_none_value' => '0',
@@ -143,8 +158,7 @@ final class PdpInfoPage {
 						'echo'              => 0,
 					]
 				);
-				// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
-				echo wp_kses(
+				$body .= wp_kses(
 					(string) $dropdown,
 					[
 						'select' => [
@@ -158,17 +172,19 @@ final class PdpInfoPage {
 							'class'    => true,
 						],
 					]
-				);
-				echo '</label></td></tr>';
+				) . '</div></div>';
 			}
 			if ( InfoRows::free_shipping_enabled() ) {
-				echo '<tr><th scope="row">' . esc_html__( 'Безкоштовна доставка від, ₴', 'vextra-core' ) . '</th><td>';
-				echo '<input type="number" min="0" max="1000000" step="1" name="' . esc_attr( InfoRows::OPTION . '[' . $slot . '][free_shipping_threshold]' ) . '" value="' . esc_attr( (string) absint( $entry['free_shipping_threshold'] ?? 0 ) ) . '"> ';
-				echo '<span class="description">' . esc_html__( '0 = рядок не показується', 'vextra-core' ) . '</span></td></tr>';
+				$fid   = 'vx-ir-' . $slot . '-free';
+				$body .= '<div class="vx-field"><label class="vx-label" for="' . esc_attr( $fid ) . '">' . esc_html__( 'Безкоштовна доставка від, ₴', 'vextra-core' ) . '</label>';
+				$body .= '<input class="vx-input vx-input--sm" id="' . esc_attr( $fid ) . '" type="number" min="0" max="1000000" step="1" name="' . esc_attr( InfoRows::OPTION . '[' . $slot . '][free_shipping_threshold]' ) . '" value="' . esc_attr( (string) absint( $entry['free_shipping_threshold'] ?? 0 ) ) . '">';
+				$body .= Ui::field_hint( __( '0 = рядок не показується', 'vextra-core' ) ) . '</div>';
 			}
-			echo '</table>';
+			echo Ui::card( self::NAMES[ $slot ] ?? strtoupper( $slot ), $body );
 		}
-		submit_button();
-		echo '</form></div>';
+		echo '<div class="vx-actionbar">';
+		submit_button( __( 'Зберегти зміни', 'vextra-core' ), 'vx-btn vx-btn--primary', 'submit', false );
+		echo '</div></form></main></div></div>';
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 }

@@ -196,4 +196,160 @@ final class Ui {
 		}
 		return $out . '</dl>';
 	}
+
+	/**
+	 * Scroll region around a table (keyboard reachable, named).
+	 *
+	 * @param string $label      Accessible name.
+	 * @param string $table_html Table (escaped).
+	 * @param string $class      Extra class (e.g. `vx-tablewrap--tall`).
+	 */
+	public static function tablewrap( string $label, string $table_html, string $class = '' ): string {
+		return '<div class="vx-tablewrap' . ( '' !== $class ? ' ' . esc_attr( $class ) : '' ) . '" tabindex="0" role="region" aria-label="' . esc_attr( $label ) . '">' . $table_html . '</div>';
+	}
+
+	/**
+	 * Segmented link filter.
+	 *
+	 * @param array<int,array{label:string,url:string,current:bool,count?:int}> $items Items.
+	 * @param string                                                            $aria  Landmark name.
+	 */
+	public static function seg( array $items, string $aria ): string {
+		$out = '<nav class="vx-seg" aria-label="' . esc_attr( $aria ) . '">';
+		foreach ( $items as $it ) {
+			$out .= '<a class="vx-seg__a" href="' . esc_url( $it['url'] ) . '"' . ( ! empty( $it['current'] ) ? ' aria-current="true"' : '' ) . '>' . esc_html( $it['label'] );
+			if ( isset( $it['count'] ) ) {
+				$out .= ' <span class="vx-count' . ( 0 === (int) $it['count'] ? ' vx-count--zero' : '' ) . '">' . esc_html( (string) $it['count'] ) . '</span>';
+			}
+			$out .= '</a>';
+		}
+		return $out . '</nav>';
+	}
+
+	/**
+	 * Pager «from–to з total» with prev / next links (empty URL = disabled).
+	 *
+	 * @param int    $from  First row number.
+	 * @param int    $to    Last row number.
+	 * @param int    $total Rows.
+	 * @param string $prev  Prev URL or ''.
+	 * @param string $next  Next URL or ''.
+	 */
+	public static function pager( int $from, int $to, int $total, string $prev, string $next ): string {
+		$btn = static function ( string $label, string $url ): string {
+			return '' === $url
+				? '<span class="vx-btn vx-btn--secondary vx-btn--sm is-disabled" aria-disabled="true">' . esc_html( $label ) . '</span>'
+				: '<a class="vx-btn vx-btn--secondary vx-btn--sm" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
+		};
+		return '<nav class="vx-pager" aria-label="' . esc_attr__( 'Сторінки', 'vextra-core' ) . '"><span>' . esc_html( sprintf( '%s–%s з %s', number_format_i18n( $from ), number_format_i18n( $to ), number_format_i18n( $total ) ) ) . '</span><span class="vx-pager__btns">'
+			. $btn( __( 'Назад', 'vextra-core' ), $prev ) . $btn( __( 'Далі', 'vextra-core' ), $next ) . '</span></nav>';
+	}
+
+	/**
+	 * UA label of a log level.
+	 *
+	 * @param string $level debug|info|warning|error.
+	 */
+	public static function level_label( string $level ): string {
+		$map = [
+			'debug'   => __( 'налагодження', 'vextra-core' ),
+			'info'    => __( 'інформація', 'vextra-core' ),
+			'warning' => __( 'попередження', 'vextra-core' ),
+			'error'   => __( 'помилка', 'vextra-core' ),
+		];
+		return $map[ $level ] ?? $level;
+	}
+
+	/**
+	 * Log level badge (UA label).
+	 *
+	 * @param string $level debug|info|warning|error.
+	 */
+	public static function level_badge( string $level ): string {
+		$map = [
+			'debug'   => [ __( 'налагодження', 'vextra-core' ), 'neutral', '·' ],
+			'info'    => [ __( 'інформація', 'vextra-core' ), 'neutral', 'i' ],
+			'warning' => [ __( 'попередження', 'vextra-core' ), 'warning', '!' ],
+			'error'   => [ __( 'помилка', 'vextra-core' ), 'danger', '✕' ],
+		];
+		$m   = $map[ $level ] ?? $map['info'];
+		return self::badge( $m[0], $m[1], $m[2] );
+	}
+
+	/**
+	 * UA label of a log type.
+	 *
+	 * @param string $type Type key.
+	 */
+	public static function type_label( string $type ): string {
+		$map = [
+			'api'     => __( 'API', 'vextra-core' ),
+			'feed'    => __( 'Фід', 'vextra-core' ),
+			'import'  => __( 'Імпорт', 'vextra-core' ),
+			'pricing' => __( 'Ціни', 'vextra-core' ),
+			'sync'    => __( 'Синхронізація', 'vextra-core' ),
+			'order'   => __( 'Замовлення', 'vextra-core' ),
+			'webhook' => __( 'Вебхук', 'vextra-core' ),
+			'system'  => __( 'Система', 'vextra-core' ),
+		];
+		return $map[ $type ] ?? $type;
+	}
+
+	/**
+	 * UA label of an order forwarding mode.
+	 *
+	 * @param string $mode off|dry_run|live.
+	 */
+	public static function mode_label( string $mode ): string {
+		$map = [
+			'off'     => __( 'Вимкнено', 'vextra-core' ),
+			'dry_run' => __( 'Тестовий режим', 'vextra-core' ),
+			'live'    => __( 'Live', 'vextra-core' ),
+		];
+		return $map[ $mode ] ?? $mode;
+	}
+
+	/**
+	 * Protovar order status badge (the one map for the tab and the meta box).
+	 *
+	 * @param string $status new|confirmed|shipped|received|refused|returned|cancelled or ''.
+	 */
+	public static function partner_status_badge( string $status ): string {
+		$map = [
+			'new'       => [ __( 'Нове', 'vextra-core' ), 'info', '●' ],
+			'confirmed' => [ __( 'Підтверджено', 'vextra-core' ), 'info', '●' ],
+			'shipped'   => [ __( 'Відправлено', 'vextra-core' ), 'success', '✓' ],
+			'received'  => [ __( 'Отримано', 'vextra-core' ), 'success', '✓' ],
+			'refused'   => [ __( 'Відмова', 'vextra-core' ), 'danger', '!' ],
+			'returned'  => [ __( 'Повернення', 'vextra-core' ), 'warning', '!' ],
+			'cancelled' => [ __( 'Скасовано', 'vextra-core' ), 'neutral', '–' ],
+		];
+		if ( ! isset( $map[ $status ] ) ) {
+			return self::badge( __( 'не передано', 'vextra-core' ), 'neutral', '–' );
+		}
+		return self::badge( $map[ $status ][0], $map[ $status ][1], $map[ $status ][2] );
+	}
+
+	/**
+	 * Woo order status badge.
+	 *
+	 * @param string $status Status slug without `wc-`.
+	 * @param string $label  Woo label.
+	 */
+	public static function order_status_badge( string $status, string $label ): string {
+		$tones = [
+			'processing'   => [ 'info', '●' ],
+			'on-hold'      => [ 'warning', '!' ],
+			'pending'      => [ 'neutral', '–' ],
+			'completed'    => [ 'success', '✓' ],
+			'vx-shipped'   => [ 'success', '✓' ],
+			'vx-attention' => [ 'danger', '!' ],
+			'vx-refused'   => [ 'warning', '!' ],
+			'cancelled'    => [ 'neutral', '–' ],
+			'refunded'     => [ 'neutral', '–' ],
+			'failed'       => [ 'danger', '✕' ],
+		];
+		$t     = $tones[ $status ] ?? [ 'neutral', '–' ];
+		return self::badge( $label, $t[0], $t[1] );
+	}
 }
