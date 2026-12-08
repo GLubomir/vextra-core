@@ -73,6 +73,20 @@
 		return out;
 	}
 
+	function ruleText(r) {
+		var m;
+		if (r.source === 'tiers' && (m = /^tier (\d+)/.exec(r.rule))) {
+			return 'шкала, діапазон ' + m[1];
+		}
+		if (r.source === 'category' && (m = /^category (\d+)/.exec(r.rule))) {
+			return 'правило категорії (ID ' + m[1] + ')';
+		}
+		if (r.source === 'product') {
+			return 'правило товару';
+		}
+		return r.source + ': ' + r.rule;
+	}
+
 	function out(key, text, error) {
 		var el = result.querySelector('[data-r="' + key + '"]');
 		if (el) {
@@ -94,7 +108,7 @@
 		} else {
 			out('eq', 'дроп ' + document.getElementById('vx-pv-drop').value + ' ₴ → продаж');
 			out('price', r.price + ' ₴');
-			out('meta', 'націнка ' + r.markup + ' ₴ · ' + r.source + ': ' + r.rule);
+			out('meta', 'націнка ' + r.markup + ' ₴ · ' + ruleText(r));
 		}
 		while (vectors.firstChild) {
 			vectors.removeChild(vectors.firstChild);

@@ -868,7 +868,7 @@ final class ProtovarPage {
 		if ( isset( $errors['tiers'] ) ) {
 			$body .= '<p class="vx-error">' . esc_html( (string) $errors['tiers'] ) . '</p>';
 		}
-		$body .= '<div class="vx-tablewrap" tabindex="0" role="region" aria-label="' . esc_attr__( 'Діапазони націнки', 'vextra-core' ) . '"><table class="vx-table vx-table--form"><thead><tr><th scope="col">№</th>'
+		$body .= '<div class="vx-tablewrap" tabindex="0" role="region" aria-label="' . esc_attr__( 'Діапазони націнки', 'vextra-core' ) . '"><table class="vx-table vx-table--form vx-table--tiers"><thead><tr><th scope="col">№</th>'
 			. '<th scope="col">' . $th_tip( 'Від, ₴', 'Початок діапазону дроп-ціни. Дорівнює «До» попереднього діапазону, змінювати не потрібно.' ) . '</th>'
 			. '<th scope="col">' . $th_tip( 'До, ₴', 'Верхня межа дроп-ціни (не включно). Останній діапазон — без межі.' ) . '</th>'
 			. '<th scope="col">' . $th_tip( 'Тип', '₴ — фіксована сума до дроп-ціни; % — відсоток від дроп-ціни.' ) . '</th>'
@@ -884,7 +884,7 @@ final class ProtovarPage {
 
 		// Category rules.
 		$has  = array() !== $cats;
-		$body = '<div id="vx-pv-cats-wrap"' . ( $has ? '' : ' hidden' ) . '><div class="vx-tablewrap" tabindex="0" role="region" aria-label="' . esc_attr__( 'Націнка за категорією', 'vextra-core' ) . '"><table class="vx-table vx-table--form"><thead><tr>'
+		$body = '<div id="vx-pv-cats-wrap"' . ( $has ? '' : ' hidden' ) . '><div class="vx-tablewrap" tabindex="0" role="region" aria-label="' . esc_attr__( 'Націнка за категорією', 'vextra-core' ) . '"><table class="vx-table vx-table--form vx-table--cats"><thead><tr>'
 			. '<th scope="col">' . esc_html__( 'Категорія', 'vextra-core' ) . '</th>'
 			. '<th scope="col">' . esc_html__( 'Тип', 'vextra-core' ) . '</th>'
 			. '<th scope="col">' . esc_html__( 'Значення', 'vextra-core' ) . '</th>'
@@ -900,7 +900,7 @@ final class ProtovarPage {
 
 		// Calculator.
 		$calc = '<div class="vx-field"><label class="vx-label" for="vx-pv-drop">' . esc_html__( 'Дроп-ціна, ₴', 'vextra-core' ) . '</label><input class="vx-input" type="number" min="0.01" step="0.01" id="vx-pv-drop" value="300" inputmode="decimal"></div>'
-			. '<div class="vx-field"><label class="vx-label" for="vx-pv-term">' . esc_html__( 'Категорія (необов\'язково)', 'vextra-core' ) . ' ' . Ui::tooltip( __( 'Категорія', 'vextra-core' ), __( 'Підставте категорію, щоб побачити ціну з урахуванням її правила.', 'vextra-core' ) ) . '</label><select class="vx-input" id="vx-pv-term"><option value="">—</option>';
+			. '<div class="vx-field"><span class="vx-label"><label for="vx-pv-term">' . esc_html__( 'Категорія (необов\'язково)', 'vextra-core' ) . '</label>' . Ui::tooltip( __( 'Категорія', 'vextra-core' ), __( 'Підставте категорію, щоб побачити ціну з урахуванням її правила.', 'vextra-core' ) ) . '</span><select class="vx-input" id="vx-pv-term"><option value="">—</option>';
 		foreach ( $options as $id => $label ) {
 			$calc .= '<option value="' . esc_attr( (string) $id ) . '">' . esc_html( $label ) . '</option>';
 		}
