@@ -55,7 +55,9 @@ final class Module implements ModuleInterface {
 		Schema::maybe_upgrade();
 
 		add_action( EventLog::PRUNE_HOOK, [ EventLog::class, 'prune' ] );
-		add_action( 'action_scheduler_init', [ EventLog::class, 'ensure_scheduled' ] );
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) { // No Action Scheduler query on front-end GET (ADR-004, TASK-075).
+			add_action( 'action_scheduler_init', [ EventLog::class, 'ensure_scheduled' ] );
+		}
 
 		if ( class_exists( 'WooCommerce' ) ) {
 			( new PriceGuard() )->register();
