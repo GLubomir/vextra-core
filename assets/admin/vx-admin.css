@@ -141,7 +141,8 @@
 .vx-admin .vx-btn.is-disabled{opacity:.5;cursor:not-allowed;pointer-events:none}
 .vx-admin .vx-actionbar .vx-btn,.vx-admin .vx-actionbar input.vx-btn{min-height:40px}
 .vx-admin .vx-actionbar input[type=submit].vx-btn--primary{background:var(--vx-color-accent);color:var(--vx-color-on-accent);border:1px solid transparent}
-.vx-admin .vx-details summary{min-height:24px}
+.vx-admin .vx-details summary{display:inline-block;min-height:32px;line-height:32px}
+.vx-admin .vx-count--zero,.vx-admin .vx-seg__a[aria-current] .vx-count--zero{background:var(--vx-color-surface-alt);color:var(--vx-ink-neutral)}
 @media (max-width:1100px){.vx-admin .vx-show-md{display:block}.vx-admin .vx-group{grid-template-columns:1fr}.vx-admin .vx-table--orders{min-width:620px}.vx-admin .vx-table--log{min-width:640px}.vx-admin .vx-table--map{min-width:560px}}
 @media (max-width:782px){.vx-admin .vx-btn--sm,.vx-admin .vx-pager .vx-btn{min-height:40px}.vx-admin input[type=checkbox]{width:24px;height:24px}}
 .vx-protovar-box{font:400 13px/1.4 var(--vx-font-sans);color:var(--vx-color-text);display:flex;flex-direction:column;gap:var(--vx-space-3)}

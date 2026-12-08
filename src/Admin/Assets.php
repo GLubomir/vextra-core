@@ -49,7 +49,7 @@ final class Assets {
 	 * Screens whose page header carries the compact 2FA badge (their full 2FA notices are skipped).
 	 */
 	public static function has_header_badge(): bool {
-		return 'protovar' === self::kind();
+		return in_array( self::kind(), [ 'protovar', 'pdp' ], true );
 	}
 
 	/**

@@ -219,7 +219,7 @@ final class Ui {
 		foreach ( $items as $it ) {
 			$out .= '<a class="vx-seg__a" href="' . esc_url( $it['url'] ) . '"' . ( ! empty( $it['current'] ) ? ' aria-current="true"' : '' ) . '>' . esc_html( $it['label'] );
 			if ( isset( $it['count'] ) ) {
-				$out .= ' <span class="vx-count">' . esc_html( (string) $it['count'] ) . '</span>';
+				$out .= ' <span class="vx-count' . ( 0 === (int) $it['count'] ? ' vx-count--zero' : '' ) . '">' . esc_html( (string) $it['count'] ) . '</span>';
 			}
 			$out .= '</a>';
 		}
