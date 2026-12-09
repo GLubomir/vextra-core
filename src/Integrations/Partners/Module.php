@@ -30,6 +30,7 @@ use Vextra\Core\Integrations\Partners\Protovar\OrderStatuses;
 use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Reprice;
 use Vextra\Core\Integrations\Partners\Protovar\Sync;
+use Vextra\Core\Integrations\Partners\Protovar\TextsCli;
 use Vextra\Core\Integrations\Partners\Protovar\Webhook;
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
@@ -90,6 +91,7 @@ final class Module implements ModuleInterface {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			( new ProtovarCli( $protovar ) )->register();
 			( new PriceCli() )->register();
+			( new TextsCli() )->register(); // TASK-083.
 		}
 	}
 
