@@ -95,7 +95,7 @@ final class Reprice {
 			}
 			$stats['checked'] = (int) ( $stats['checked'] ?? 0 ) + 1;
 			$drop             = (float) $p->get_meta( ProductBuilder::META_DROP, true );
-			$r                = $drop > 0 ? Engine::price( $drop, $id, $rules ) : null;
+			$r                = $drop > 0 ? Engine::price( $drop, $p->get_parent_id() > 0 ? $p->get_parent_id() : $id, $rules ) : null; // TASK-077: a variation is priced by its parent (override + category).
 			if ( null === $r || is_wp_error( $r ) ) {
 				$stats['errors'] = (int) ( $stats['errors'] ?? 0 ) + 1;
 				continue;
@@ -145,7 +145,7 @@ final class Reprice {
 		global $wpdb;
 		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
-				"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s WHERE p.post_type = 'product' AND p.post_status IN ( 'publish', 'draft', 'pending', 'private' ) AND p.ID > %d AND CAST( m.meta_value AS DECIMAL(14,2) ) > 0 ORDER BY p.ID ASC LIMIT %d",
+				"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s WHERE p.post_type IN ( 'product', 'product_variation' ) AND p.post_status IN ( 'publish', 'draft', 'pending', 'private' ) AND p.ID > %d AND CAST( m.meta_value AS DECIMAL(14,2) ) > 0 ORDER BY p.ID ASC LIMIT %d",
 				ProductBuilder::META_DROP,
 				$after,
 				self::BATCH

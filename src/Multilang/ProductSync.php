@@ -174,7 +174,13 @@ final class ProductSync {
 		if ( ! $sku_found || (int) $product_id <= 0 || '' === (string) $sku ) {
 			return $sku_found;
 		}
-		$group = $this->polylang->translations( (int) $product_id );
+		$group     = $this->polylang->translations( (int) $product_id );
+		$variation = false;
+		if ( count( $group ) < 2 && 'product_variation' === get_post_type( (int) $product_id ) ) {
+			// TASK-077: twin variations share the SKU when their PARENTS are translations of each other (variations have no language).
+			$group     = $this->polylang->translations( (int) wp_get_post_parent_id( (int) $product_id ) );
+			$variation = true;
+		}
 		if ( count( $group ) < 2 ) {
 			return $sku_found;
 		}
@@ -190,7 +196,8 @@ final class ProductSync {
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
 		foreach ( (array) $holders as $holder ) {
-			if ( ! in_array( (int) $holder, $group, true ) ) {
+			$owner = $variation ? (int) wp_get_post_parent_id( (int) $holder ) : (int) $holder;
+			if ( ! in_array( $owner, $group, true ) || ( $variation && (int) wp_get_post_parent_id( (int) $product_id ) === $owner ) ) {
 				return $sku_found; // Held by a product outside the group: still a duplicate.
 			}
 		}

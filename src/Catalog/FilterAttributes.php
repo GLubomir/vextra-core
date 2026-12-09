@@ -19,6 +19,11 @@ final class FilterAttributes {
 	public const MAX = 5;
 
 	/**
+	 * Variation-only attribute taxonomies (TASK-077, Architect Q2): never a catalog facet, never selectable as a category filter.
+	 */
+	public const VARIATION_ONLY = [ 'pa_rozmir' ];
+
+	/**
 	 * Attribute taxonomy names chosen for a category (own or inherited), validated against the registered taxonomies.
 	 *
 	 * @param int $term_id `product_cat` term id (any language).
@@ -56,7 +61,7 @@ final class FilterAttributes {
 		$out = [];
 		foreach ( is_array( $raw ) ? $raw : [] as $name ) {
 			$name = is_string( $name ) ? sanitize_key( $name ) : '';
-			if ( str_starts_with( $name, 'pa_' ) && taxonomy_exists( $name ) && ! in_array( $name, $out, true ) ) {
+			if ( str_starts_with( $name, 'pa_' ) && taxonomy_exists( $name ) && ! in_array( $name, $out, true ) && ! in_array( $name, self::VARIATION_ONLY, true ) ) {
 				$out[] = $name;
 			}
 			if ( count( $out ) >= self::MAX ) {
@@ -64,6 +69,15 @@ final class FilterAttributes {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Attribute taxonomies usable as catalog facets: all() without the variation-only ones.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function facetable(): array {
+		return array_diff_key( self::all(), array_flip( self::VARIATION_ONLY ) );
 	}
 
 	/**

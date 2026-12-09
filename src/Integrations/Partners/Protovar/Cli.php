@@ -1,6 +1,7 @@
 <?php
 /**
- * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072), `orders forward <id>|poll|mode` (TASK-074). CLI only. Output passes the Redactor and
+ * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072), `orders forward <id>|poll|mode` (TASK-074),
+ * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077). CLI only. Output passes the Redactor and
  * never contains the key, feed URLs or fragments of them.
  *
  * @package Vextra\Core
@@ -35,6 +36,9 @@ final class Cli {
 		\WP_CLI::add_command( 'vextra protovar sync', [ $this, 'sync' ], [ 'shortdesc' => 'Run the feed sync now, inline (no dump). --enqueue = queue it in Action Scheduler instead.' ] );
 		\WP_CLI::add_command( 'vextra protovar orders', [ $this, 'orders' ], [ 'shortdesc' => 'Order forwarding (TASK-074): `orders forward <order id>` runs the forward job inline (dry_run unless the live gate is open), `orders poll` runs one status poll, `orders mode` prints the effective mode.' ] );
 		\WP_CLI::add_command( 'vextra protovar reprice', [ $this, 'reprice' ], [ 'shortdesc' => 'Re-price every imported product with the saved rules (DB dump first). --enqueue = Action Scheduler.' ] );
+		\WP_CLI::add_command( 'vextra protovar groups', [ $this, 'groups' ], [ 'shortdesc' => 'Offer groups (TASK-077): stored «Можливі групи» list; --refresh = recompute from the feed (stored unless --dry-run); --all = whole feed (report only); --list=<N> rows to print (default 30).' ] );
+		\WP_CLI::add_command( 'vextra protovar group-merge', [ $this, 'group_merge' ], [ 'shortdesc' => 'Merge clean groups of already imported products into variable parents (301 via Rank Math). --dry-run prints groups / merges / redirects; real run takes a protovar-group DB dump first. --existing = only imported offers.' ] );
+		\WP_CLI::add_command( 'vextra protovar group-retarget', [ $this, 'group_retarget' ], [ 'shortdesc' => 'Re-point the 301s of merged products to the current URL of a parent (after its slug was edited). Arg: parent id.' ] );
 	}
 
 	/**
@@ -193,6 +197,8 @@ final class Cli {
 				];
 			}
 			\WP_CLI::log( 'Offers in feed: ' . (int) $res['feed'] );
+			$g = (array) ( $res['groups'] ?? [] );
+			\WP_CLI::log( sprintf( 'Groups (TASK-077): found %d, clean %d (offers %d) -> variable products, doubtful %d, ignored %d, existing parents %d.', (int) ( $g['groups'] ?? 0 ), (int) ( $g['clean'] ?? 0 ), (int) ( $g['grouped'] ?? 0 ), (int) ( $g['doubtful'] ?? 0 ), (int) ( $g['ignored'] ?? 0 ), (int) ( $g['existing'] ?? 0 ) ) );
 			\WP_CLI\Utils\format_items( 'table', $rows, [ 'category', 'would_create', 'would_draft', 'would_update', 'unchanged', 'skipped_price', 'skipped_trashed' ] );
 			foreach ( (array) $res['drafts'] as $line ) {
 				\WP_CLI::log( 'draft: ' . (string) Redactor::clean( (string) $line ) );
@@ -410,6 +416,124 @@ final class Cli {
 		}
 		\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $rows ), [ 'metric', 'value' ] );
 		\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $topc ), [ 'id', 'name', 'count' ] );
+	}
+
+	/**
+	 * `wp vextra protovar groups [--refresh] [--dry-run] [--all] [--list=<N>]`.
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function groups( array $args, array $assoc ): void {
+		unset( $args );
+		$list = isset( $assoc['list'] ) ? max( 0, (int) $assoc['list'] ) : 30;
+		if ( ! empty( $assoc['refresh'] ) || ! empty( $assoc['all'] ) ) {
+			$res = GroupReview::refresh( ! empty( $assoc['dry-run'] ), ! empty( $assoc['all'] ) );
+			if ( is_wp_error( $res ) ) {
+				\WP_CLI::error( (string) Redactor::clean( $res->get_error_message() ) );
+			}
+			$stats  = (array) $res['stats'];
+			$review = (array) $res['review'];
+			$at     = time();
+		} else {
+			$s      = GroupReview::stored();
+			$stats  = (array) $s['stats'];
+			$review = (array) $s['groups'];
+			$at     = (int) $s['at'];
+		}
+		\WP_CLI::log( sprintf( 'Updated: %s', $at > 0 ? wp_date( 'Y-m-d H:i', $at ) : '-' ) );
+		\WP_CLI::log( sprintf( 'Groups found %d: clean %d (offers %d), doubtful %d (pure duplicates %d), ignored %d, existing parents %d.', (int) ( $stats['groups'] ?? 0 ), (int) ( $stats['clean'] ?? 0 ), (int) ( $stats['grouped'] ?? 0 ), (int) ( $stats['doubtful'] ?? 0 ), (int) ( $stats['pure_dups'] ?? 0 ), (int) ( $stats['ignored'] ?? 0 ), (int) ( $stats['existing'] ?? 0 ) ) );
+		$per = [];
+		foreach ( $review as $g ) {
+			foreach ( (array) $g['reasons'] as $code ) {
+				$code         = str_starts_with( (string) $code, 'param:' ) ? (string) $code : Grouper::reason_text( (string) $code );
+				$code         = str_starts_with( $code, 'param:' ) ? 'відрізняється: ' . substr( $code, 6 ) : $code;
+				$per[ $code ] = ( $per[ $code ] ?? 0 ) + 1;
+			}
+		}
+		arsort( $per );
+		$rows = [];
+		foreach ( $per as $reason => $n ) {
+			$rows[] = [
+				'reason' => $reason,
+				'groups' => $n,
+			];
+		}
+		if ( array() !== $rows ) {
+			\WP_CLI\Utils\format_items( 'table', array_slice( $rows, 0, 40 ), [ 'reason', 'groups' ] );
+		}
+		$out = [];
+		foreach ( array_slice( $review, 0, $list ) as $g ) {
+			$out[] = [
+				'key'       => substr( (string) $g['key'], 0, 8 ),
+				'stem'      => mb_substr( (string) $g['stem'], 0, 60 ),
+				'offers'    => (int) $g['n'],
+				'state'     => (string) $g['state'],
+				'mergeable' => ! empty( $g['mergeable'] ) ? 'yes' : 'no',
+				'reasons'   => mb_substr( Grouper::reasons_text( (array) $g['reasons'] ), 0, 80 ),
+			];
+		}
+		if ( array() !== $out ) {
+			\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $out ), [ 'key', 'stem', 'offers', 'state', 'mergeable', 'reasons' ] );
+		}
+		\WP_CLI::success( ! empty( $assoc['dry-run'] ) || ! empty( $assoc['all'] ) ? 'Dry run: nothing stored.' : 'Done.' );
+	}
+
+	/**
+	 * `wp vextra protovar group-merge [--dry-run] [--existing]`.
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function group_merge( array $args, array $assoc ): void {
+		unset( $args );
+		$dry = ! empty( $assoc['dry-run'] );
+		$res = GroupReview::merge_existing( $dry, ! empty( $assoc['existing'] ) );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( (string) Redactor::clean( $res->get_error_message() ) );
+		}
+		$rows = [];
+		foreach ( (array) $res['groups'] as $g ) {
+			$rows[] = [
+				'key'        => substr( (string) $g['key'], 0, 8 ),
+				'stem'       => mb_substr( (string) $g['stem'], 0, 60 ),
+				'offers'     => $g['offers'],
+				'variations' => $g['units'],
+				'merge_ids'  => $g['simple'],
+				'redirects'  => $g['redirects'],
+			];
+		}
+		if ( array() !== $rows ) {
+			\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $rows ), [ 'key', 'stem', 'offers', 'variations', 'merge_ids', 'redirects' ] );
+		}
+		$t = (array) $res['totals'];
+		\WP_CLI::log( sprintf( 'Groups to merge %d, simple products to merge (UA) %d, 301 redirects (UA+RU) %d.', (int) $t['groups'], (int) $t['merged'], (int) $t['redirects'] ) );
+		if ( $dry ) {
+			\WP_CLI::success( 'Dry run: nothing written.' );
+			return;
+		}
+		if ( isset( $res['dump'] ) ) {
+			\WP_CLI::log( 'DB dump: ' . (string) $res['dump'] );
+		}
+		foreach ( (array) ( $res['done'] ?? [] ) as $k => $n ) {
+			\WP_CLI::log( sprintf( '%s: %d', (string) $k, (int) $n ) );
+		}
+		\WP_CLI::success( 'Done.' );
+	}
+
+	/**
+	 * `wp vextra protovar group-retarget <parent id>`.
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function group_retarget( array $args, array $assoc ): void {
+		unset( $assoc );
+		$id = absint( $args[0] ?? 0 );
+		if ( $id <= 1 || 'product' !== get_post_type( $id ) ) {
+			\WP_CLI::error( 'Parent product id required.' );
+		}
+		\WP_CLI::success( sprintf( 'Redirects re-pointed / confirmed: %d.', ( new Merger() )->retarget( $id ) ) );
 	}
 
 	/**

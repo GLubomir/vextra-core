@@ -48,6 +48,10 @@ final class PreFlight {
 				$reasons[] = $label . ': товар видалено з магазину';
 				continue;
 			}
+			if ( -1 === (int) $line['partner_id'] ) {
+				$reasons[] = $label . ': варіація без id пропозиції Protovar';
+				continue;
+			}
 			if ( (int) $line['partner_id'] <= 0 ) {
 				$reasons[] = $label . ': не товар Protovar (змішаний кошик)';
 				continue;
@@ -77,6 +81,34 @@ final class PreFlight {
 			$reasons[] = sprintf( 'сума накладеного платежу %d ₴ менша за суму дроп-цін %s ₴', $cod_sum, self::fmt( $drop ) );
 		}
 		return $reasons;
+	}
+
+	/**
+	 * TASK-077: a variation line whose winner offer is unavailable in the compact list switches to the CURRENT winner among the offers
+	 * collapsed into the variation (`alt_ids`: available first, newest id; Grouper::elect). Lines without alternatives are unchanged.
+	 *
+	 * @param array<int,array<string,mixed>> $lines   Protovar lines (`OrderPayload::lines()`).
+	 * @param array<int,mixed>               $compact Compact list.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function reelect( array $lines, array $compact ): array {
+		$index = self::index( $compact );
+		foreach ( $lines as $n => $line ) {
+			$alts = array_map( 'intval', (array) ( $line['alt_ids'] ?? [] ) );
+			$id   = (int) ( $line['partner_id'] ?? 0 );
+			if ( count( $alts ) < 2 || $id <= 0 || ( isset( $index[ $id ] ) && self::truthy( $index[ $id ]['available'] ?? false ) ) ) {
+				continue;
+			}
+			$av = [];
+			foreach ( $alts as $alt ) {
+				$av[ (string) $alt ] = isset( $index[ $alt ] ) && self::truthy( $index[ $alt ]['available'] ?? false );
+			}
+			$win = (int) Grouper::elect( $av );
+			if ( $win > 0 && $win !== $id && ! empty( $av[ (string) $win ] ) ) {
+				$lines[ $n ]['partner_id'] = $win;
+			}
+		}
+		return $lines;
 	}
 
 	/**

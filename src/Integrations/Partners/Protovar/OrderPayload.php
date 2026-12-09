@@ -15,7 +15,9 @@ namespace Vextra\Core\Integrations\Partners\Protovar;
 use Vextra\Core\Checkout\BuyerName;
 use Vextra\Core\Checkout\Phone;
 use Vextra\Core\Delivery\NovaPoshta\StoreApi;
+use Vextra\Core\Integrations\Partners\EventLog;
 use Vextra\Core\Integrations\Polylang\Polylang;
+use Vextra\Core\Multilang\StockSync;
 use Vextra\Core\Plugin;
 
 final class OrderPayload {
@@ -28,8 +30,9 @@ final class OrderPayload {
 	 * Order lines with partner ids.
 	 *
 	 * @param \WC_Order $order Order.
-	 * @return array<int,array{item_id:int,name:string,product_id:int,partner_id:int,qty:int,total:float,missing:bool}>
-	 *         `partner_id` 0 = not a Protovar product; `missing` = the product no longer exists.
+	 * @return array<int,array{item_id:int,name:string,product_id:int,partner_id:int,qty:int,total:float,missing:bool,alt_ids:array<int,int>}>
+	 *         `partner_id` 0 = not a Protovar product, -1 = Protovar variation without a resolvable offer id (blocks: «Потребує уваги»);
+	 *         `missing` = the product no longer exists; `alt_ids` = every offer id collapsed into the variation (TASK-077 re-election).
 	 */
 	public static function lines( \WC_Order $order ): array {
 		$out = [];
@@ -51,21 +54,38 @@ final class OrderPayload {
 				'qty'        => $qty,
 				'total'      => max( 0.0, $total ),
 				'missing'    => ! $product instanceof \WC_Product,
+				'alt_ids'    => $product instanceof \WC_Product ? self::alt_ids( $product ) : [],
 			];
 		}
 		return $out;
 	}
 
 	/**
-	 * Protovar offer id of a product (`_vx_partner_id` = `protovar:<id>`; a variation falls back to its parent). The RU twin carries only
+	 * Protovar offer id of a product (`_vx_partner_id` = `protovar:<id>`; a variation uses its own winner id, TASK-077, else its parent; a
+	 * Protovar variation with neither = -1). The RU twin carries only
 	 * `_vx_partner = protovar` (TASK-072): its id is read from the UA translation (Polylang adapter). 0 = none.
 	 *
 	 * @param \WC_Product $product Product.
 	 */
 	public static function partner_id( \WC_Product $product ): int {
-		if ( $product->get_parent_id() > 0 && '' === (string) $product->get_meta( ProductBuilder::META_ID, true ) ) {
-			$parent  = wc_get_product( $product->get_parent_id() );
-			$product = $parent instanceof \WC_Product ? $parent : $product;
+		if ( $product->get_parent_id() > 0 ) {
+			$own = self::parse_partner_id( (string) $product->get_meta( ProductBuilder::META_ID, true ) );
+			if ( $own > 0 ) {
+				return $own; // TASK-077: the variation's winner offer.
+			}
+			$parent = wc_get_product( $product->get_parent_id() );
+			if ( ! $parent instanceof \WC_Product ) {
+				return 0;
+			}
+			$fallback = self::partner_id( $parent );
+			if ( $fallback <= 0 && ProductBuilder::PARTNER === (string) $parent->get_meta( ProductBuilder::META_PARTNER, true ) ) {
+				EventLog::add( 'warning', 'order', 'Варіація #' . $product->get_id() . ' товару Protovar без id пропозиції: потребує уваги.', [ 'product' => $parent->get_id() ] );
+				return -1;
+			}
+			if ( $fallback > 0 ) {
+				EventLog::add( 'warning', 'order', 'Варіація #' . $product->get_id() . ' без id пропозиції: взято id батьківського товару.', [ 'product' => $parent->get_id() ] );
+			}
+			return $fallback;
 		}
 		$raw = (string) $product->get_meta( ProductBuilder::META_ID, true );
 		if ( '' === $raw && ProductBuilder::PARTNER === (string) $product->get_meta( ProductBuilder::META_PARTNER, true ) ) {
@@ -77,6 +97,39 @@ final class OrderPayload {
 			}
 		}
 		return self::parse_partner_id( $raw );
+	}
+
+	/**
+	 * Every offer id mapped to a Protovar variation (`_vx_partner_ids` of the UA variation; a RU variation reads its UA twin). [] = none.
+	 *
+	 * @param \WC_Product $product Product / variation.
+	 * @return array<int,int>
+	 */
+	public static function alt_ids( \WC_Product $product ): array {
+		if ( $product->get_parent_id() <= 0 ) {
+			return [];
+		}
+		$raw = (string) $product->get_meta( ProductBuilder::META_IDS, true );
+		if ( '' === $raw ) {
+			$pll = Plugin::instance()->integration( 'polylang' );
+			if ( $pll instanceof Polylang && $pll->is_ready() ) {
+				foreach ( ( new StockSync( $pll ) )->variation_twins( $product ) as $tid ) {
+					$t = wc_get_product( $tid );
+					if ( $t instanceof \WC_Product && '' !== (string) $t->get_meta( ProductBuilder::META_IDS, true ) ) {
+						$raw = (string) $t->get_meta( ProductBuilder::META_IDS, true );
+						break;
+					}
+				}
+			}
+		}
+		$out = [];
+		foreach ( VariableBuilder::ids( $raw ) as $id ) {
+			$n = self::parse_partner_id( ProductBuilder::PARTNER . ':' . $id );
+			if ( $n > 0 ) {
+				$out[] = $n;
+			}
+		}
+		return $out;
 	}
 
 	/**

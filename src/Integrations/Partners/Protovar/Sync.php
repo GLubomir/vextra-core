@@ -37,7 +37,7 @@ final class Sync {
 	public const BATCH       = 50;
 	public const KEEP_DUMPS  = 5;
 
-	private const COUNTERS = [ 'created', 'created_draft', 'updated', 'unchanged', 'skipped_price', 'skipped_unmapped', 'skipped_trashed', 'error', 'missing', 'would_create', 'would_draft', 'would_update' ];
+	private const COUNTERS = [ 'created', 'created_draft', 'updated', 'unchanged', 'skipped_price', 'skipped_unmapped', 'skipped_trashed', 'error', 'missing', 'would_create', 'would_draft', 'would_update', 'grouped', 'variations', 'merged', 'group_error' ];
 
 	/**
 	 * Importer (lazy).
@@ -50,6 +50,9 @@ final class Sync {
 		add_action( self::HOOK, [ $this, 'on_sync' ], 10, 1 );
 		add_action( self::IMPORT_HOOK, [ $this, 'on_import' ] );
 		add_action( self::BATCH_HOOK, [ $this, 'on_batch' ], 10, 2 );
+		( new GroupReview() )->register(); // TASK-077: «Можливі групи» refresh job.
+		( new VariableBuilder() )->register(); // TASK-077: RU twin variation follows a UA variation save.
+		( new Merger() )->register(); // TASK-077: merged redirects follow a parent slug change.
 		// After `init` (taxonomies registered) and only in admin / cron / CLI: no Action Scheduler query on front-end requests.
 		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			add_action( 'init', [ self::class, 'ensure_scheduled' ], 30 );
@@ -148,8 +151,98 @@ final class Sync {
 	}
 
 	/**
+	 * Read the feed once: rows of mapped categories (import ON, partner name unchanged) + already-imported offers (simple products and
+	 * variations), missing simple products / parents of a complete feed, offer -> parent group key. Options: limit, category, all
+	 * (every offer, report only), skip_missing.
+	 *
+	 * @param array<string,mixed> $opts Options.
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	public function collect( array $opts ): array|\WP_Error {
+		$feed = new Feed();
+		if ( ! $feed->is_configured() ) {
+			return new \WP_Error( 'vx_pv_feed_not_configured', 'Фіди не задані.' );
+		}
+		$limit  = max( 0, (int) ( $opts['limit'] ?? 0 ) );
+		$only   = isset( $opts['category'] ) ? (string) $opts['category'] : '';
+		$all    = ! empty( $opts['all'] );
+		$map    = CategoryMap::all();
+		$terms  = CategoryMap::importable();
+		$terms  = '' !== $only ? ( isset( $terms[ $only ] ) ? [ $only => $terms[ $only ] ] : [] ) : $terms;
+		$index  = $this->importer()->index( true );
+		$vindex = VariableBuilder::index();
+		$rows   = [];
+		$seen   = [];
+		$check  = [];
+		$total  = 0;
+		foreach ( $feed->offers() as $o ) {
+			++$total;
+			$seen[ $o->id ] = true;
+			$cat            = $o->categoryId;
+			$term           = 0;
+			if ( isset( $terms[ $cat ] ) ) {
+				if ( ! isset( $check[ $cat ] ) ) {
+					$check[ $cat ] = $this->name_ok( $cat, (string) ( $map[ $cat ]['name'] ?? '' ), $feed );
+				}
+				$term = $check[ $cat ] ? $terms[ $cat ] : 0;
+			}
+			if ( '' !== $only && $cat !== $only ) {
+				continue;
+			}
+			if ( ! $all && $term <= 0 && ! isset( $index[ $o->id ] ) && ! isset( $vindex[ $o->id ] ) ) {
+				continue;
+			}
+			if ( $limit > 0 && count( $rows ) >= $limit ) {
+				continue;
+			}
+			$rows[] = [ self::offer_to_array( $o ), $term ];
+		}
+		if ( null !== $feed->error() ) {
+			return $feed->error();
+		}
+		$this->save_categories( $feed );
+
+		$partial = $limit > 0 || '' !== $only || ! empty( $opts['skip_missing'] ) || 0 === $total;
+		$missing = [];
+		$gone    = [];
+		if ( ! $partial ) {
+			foreach ( $index as $offer => $row ) {
+				if ( ! isset( $seen[ (string) $offer ] ) && 'trash' !== $row[1] ) {
+					$missing[] = $row[0];
+				}
+			}
+			$alive = [];
+			foreach ( $vindex as $offer => $row ) {
+				if ( isset( $seen[ (string) $offer ] ) ) {
+					$alive[ $row[1] ] = true;
+				}
+			}
+			foreach ( $vindex as $row ) {
+				if ( ! isset( $alive[ $row[1] ] ) ) {
+					$gone[ $row[1] ] = $row[1];
+				}
+			}
+		}
+		$offer_parent = [];
+		foreach ( $vindex as $offer => $row ) {
+			if ( Grouper::valid_key( $row[2] ) ) {
+				$offer_parent[ (string) $offer ] = $row[2];
+			}
+		}
+		return [
+			'rows'         => $rows,
+			'total'        => $total,
+			'partial'      => $partial,
+			'missing'      => $missing,
+			'gone_parents' => array_values( $gone ),
+			'offer_parent' => $offer_parent,
+		];
+	}
+
+	/**
 	 * Start a run. Options: dry (bool), limit (int), category (partner id), inline (bool: CLI loops the batches itself),
 	 * trigger (string), skip_missing (bool).
+	 * Offers are grouped (TASK-077) BEFORE batching: a group unit (new / existing variable parent) is never split across batches.
 	 *
 	 * @param string              $mode import|sync.
 	 * @param array<string,mixed> $opts Options.
@@ -159,12 +252,9 @@ final class Sync {
 		$mode   = 'import' === $mode ? 'import' : 'sync';
 		$dry    = ! empty( $opts['dry'] );
 		$inline = ! empty( $opts['inline'] ) || $dry;
-		$limit  = max( 0, (int) ( $opts['limit'] ?? 0 ) );
-		$only   = isset( $opts['category'] ) ? (string) $opts['category'] : '';
 		$t0     = microtime( true );
 
-		$feed = new Feed();
-		if ( ! $feed->is_configured() ) {
+		if ( ! ( new Feed() )->is_configured() ) {
 			return new \WP_Error( 'vx_pv_feed_not_configured', 'Фіди не задані.' );
 		}
 
@@ -184,59 +274,26 @@ final class Sync {
 			}
 		}
 
-		$map   = CategoryMap::all();
-		$terms = CategoryMap::importable();
-		if ( '' !== $only ) {
-			$terms = isset( $terms[ $only ] ) ? [ $only => $terms[ $only ] ] : [];
-		}
-		$index   = $this->importer()->index( true );
-		$rows    = [];
-		$seen    = [];
-		$checked = [];
-		$total   = 0;
-		foreach ( $feed->offers() as $o ) {
-			++$total;
-			$seen[ $o->id ] = true;
-			$cat            = $o->categoryId;
-			$term           = 0;
-			if ( isset( $terms[ $cat ] ) ) {
-				if ( ! isset( $checked[ $cat ] ) ) {
-					$checked[ $cat ] = $this->name_ok( $cat, (string) ( $map[ $cat ]['name'] ?? '' ), $feed );
-				}
-				$term = $checked[ $cat ] ? $terms[ $cat ] : 0;
-			}
-			if ( '' !== $only && $cat !== $only ) {
-				continue;
-			}
-			if ( $term <= 0 && ! isset( $index[ $o->id ] ) ) {
-				continue;
-			}
-			if ( $limit > 0 && count( $rows ) >= $limit ) {
-				continue;
-			}
-			$rows[] = [ $this->to_array( $o ), $term ];
-		}
-		if ( null !== $feed->error() ) {
+		$c = $this->collect( $opts );
+		if ( is_wp_error( $c ) ) {
 			if ( ! $dry ) {
 				$this->unlock();
-				$this->save_stats( $mode, [ 'status' => 'error' ], $feed->error()->get_error_message(), $t0 );
+				$this->save_stats( $mode, [ 'status' => 'error' ], $c->get_error_message(), $t0 );
 			}
-			return $feed->error();
+			return $c;
 		}
-		$this->save_categories( $feed );
-
-		$partial = $limit > 0 || '' !== $only || ! empty( $opts['skip_missing'] ) || 0 === $total;
-		$missing = [];
-		if ( ! $partial ) {
-			foreach ( $index as $offer => $row ) {
-				if ( ! isset( $seen[ (string) $offer ] ) && 'trash' !== $row[1] ) {
-					$missing[] = $row[0];
-				}
-			}
+		$rows   = (array) $c['rows'];
+		$offers = [];
+		foreach ( $rows as $i => $row ) {
+			$offers[ $i ] = self::offer_from_array( (array) $row[0] );
 		}
+		$plan = Grouper::plan( $offers, (array) $c['offer_parent'], VariableBuilder::parents(), GroupReview::decisions() );
 
 		if ( $dry ) {
-			return $this->dry( $rows, $total );
+			return $this->dry( $rows, (int) $c['total'], $plan );
+		}
+		if ( ! $c['partial'] ) {
+			GroupReview::store( $plan['review'], $plan['stats'], GroupReview::offers_by_key( $offers, $plan['review'] ) );
 		}
 
 		if ( 'import' === $mode ) {
@@ -248,11 +305,12 @@ final class Sync {
 				$this->save_stats( $mode, [ 'status' => 'error' ], $msg, $t0 );
 				return new \WP_Error( 'vx_pv_dump_failed', $msg );
 			}
+			update_option( Merger::DUMP_OPTION, time(), false ); // The import dump also covers the first group merge.
 			EventLog::add( 'info', 'import', 'Резервну копію БД створено перед імпортом: ' . wp_basename( (string) $dump ) . '.' );
 		}
 
 		$file = $this->run_file( $run );
-		if ( is_wp_error( $file ) || ! $this->write_run( $file, $rows, $missing ) ) {
+		if ( is_wp_error( $file ) || ! $this->write_run( $file, $rows, (array) $c['missing'], $plan['units'], (array) $c['gone_parents'], ! $c['partial'] ) ) {
 			$this->unlock();
 			return new \WP_Error( 'vx_pv_run_file', 'Не вдалося записати файл запуску.' );
 		}
@@ -264,7 +322,7 @@ final class Sync {
 				'trigger' => (string) ( $opts['trigger'] ?? '' ),
 				'total'   => count( $rows ),
 				'missing' => 0,
-				'feed'    => $total,
+				'feed'    => (int) $c['total'],
 				'started' => time(),
 				'dl'      => 0,
 			],
@@ -287,10 +345,11 @@ final class Sync {
 	}
 
 	/**
-	 * Process one batch of the run (offers, then missing products). Returns the next offset or null when the run is finished.
+	 * Process one batch of the run: units (single offers / whole groups, never split), then missing simple products, then parents whose
+	 * offers all left the feed. Returns the next offset (unit index) or null when the run is finished.
 	 *
 	 * @param string $run    Run id.
-	 * @param int    $offset Offset into rows + missing.
+	 * @param int    $offset Offset into units + missing + gone parents.
 	 */
 	public function batch( string $run, int $offset ): ?int {
 		$state = get_option( self::RUN );
@@ -309,40 +368,65 @@ final class Sync {
 		$this->heartbeat( $run );
 
 		/**
-		 * Batch size of the Protovar import / sync (default 50).
+		 * Batch size of the Protovar import / sync (default 50 offers; a group is never split, so a batch may run over).
 		 *
 		 * @param int $size Offers per batch.
 		 */
 		$size  = max( 1, min( 200, (int) apply_filters( 'vextra/protovar/batch_size', self::BATCH ) ) );
 		$rows  = (array) $data['rows'];
+		$units = (array) $data['units'];
 		$miss  = (array) $data['missing'];
-		$count = count( $rows );
-		$end   = min( $offset + $size, $count + count( $miss ) );
+		$gone  = (array) $data['gone'];
+		$nu    = count( $units );
+		$nm    = count( $miss );
+		$total = $nu + $nm + count( $gone );
 		$rules = Rules::load();
 		$imp   = $this->importer();
 		$dl0   = $imp->builder()->images()->downloads;
+		$done  = 0;
+		$i     = $offset;
 
 		// No wp_defer_term_counting(): with deferred counts Polylang fails to link new term translation pairs (verified 3.9.2).
 		try {
-			for ( $i = $offset; $i < $end; $i++ ) {
-				if ( $i < $count ) {
-					$o   = $this->from_array( (array) $rows[ $i ][0] );
-					$res = $imp->process( $o, (int) $rows[ $i ][1], $rules );
+			for ( ; $i < $total && $done < $size; $i++ ) {
+				if ( $i < $nu ) {
+					$u = (array) $units[ $i ];
+					if ( 'g' === ( $u['t'] ?? '' ) ) {
+						$list = [];
+						$term = 0;
+						foreach ( (array) $u['r'] as $ri ) {
+							$list[] = self::offer_from_array( (array) $rows[ (int) $ri ][0] );
+							$term   = max( $term, (int) $rows[ (int) $ri ][1] );
+						}
+						$res = $imp->process_group( $list, $term, $rules, (string) $u['key'], (int) $u['p'], (string) $u['d'], ! empty( $data['complete'] ) );
+						foreach ( $res as $k => $n ) {
+							$state[ $k ] = (int) ( $state[ $k ] ?? 0 ) + (int) $n;
+						}
+						$done += count( $list );
+						continue;
+					}
+					$ri  = (int) ( $u['r'][0] ?? 0 );
+					$g   = is_array( $u['g'] ?? null ) ? array_map( 'strval', (array) $u['g'] ) : null;
+					$res = $imp->process( self::offer_from_array( (array) $rows[ $ri ][0] ), (int) $rows[ $ri ][1], $rules, false, $g );
 					$key = (string) $res['result'];
+				} elseif ( $i < $nu + $nm ) {
+					$key = $imp->mark_missing( (int) $miss[ $i - $nu ] ) ? 'missing' : 'unchanged';
 				} else {
-					$key = $imp->mark_missing( (int) $miss[ $i - $count ] ) ? 'missing' : 'unchanged';
+					$key = $imp->variable()->parent_missing( (int) $gone[ $i - $nu - $nm ] ) ? 'missing' : 'unchanged';
 				}
 				$state[ $key ] = (int) ( $state[ $key ] ?? 0 ) + 1;
+				++$done;
 			}
 		} catch ( \Throwable $e ) {
 			EventLog::add( 'error', 'sync', 'Пакет синхронізації перервано: ' . $e->getMessage() );
 			$state['error'] = (int) ( $state['error'] ?? 0 ) + 1;
+			++$i; // Skip the failing unit.
 		}
 		$state['dl'] = (int) ( $state['dl'] ?? 0 ) + ( $imp->builder()->images()->downloads - $dl0 );
 		update_option( self::RUN, $state, false );
 
-		if ( $end < $count + count( $miss ) ) {
-			return $end;
+		if ( $i < $total ) {
+			return $i;
 		}
 		$this->finish( $run, $state, '' );
 		return null;
@@ -365,7 +449,7 @@ final class Sync {
 		delete_option( self::RUN );
 		$this->unlock();
 		$msg = sprintf(
-			'%s: створено %d (чернеток %d), оновлено %d, без змін %d, без ціни %d, зникли %d, помилок %d, фото завантажено %d.',
+			'%s: створено %d (чернеток %d), оновлено %d, без змін %d, без ціни %d, зникли %d, помилок %d, фото завантажено %d; групи: нових товарів з варіаціями %d, варіацій %d, об\'єднано товарів %d, помилок груп %d.',
 			'import' === $mode ? 'Імпорт' : 'Синхронізація',
 			(int) ( $state['created'] ?? 0 ) + (int) ( $state['created_draft'] ?? 0 ),
 			(int) ( $state['created_draft'] ?? 0 ),
@@ -374,7 +458,11 @@ final class Sync {
 			(int) ( $state['skipped_price'] ?? 0 ),
 			(int) ( $state['missing'] ?? 0 ),
 			(int) ( $state['error'] ?? 0 ),
-			(int) ( $state['dl'] ?? 0 )
+			(int) ( $state['dl'] ?? 0 ),
+			(int) ( $state['grouped'] ?? 0 ),
+			(int) ( $state['variations'] ?? 0 ),
+			(int) ( $state['merged'] ?? 0 ),
+			(int) ( $state['group_error'] ?? 0 )
 		);
 		EventLog::add( '' === $error ? 'info' : 'error', 'import' === $mode ? 'import' : 'sync', '' === $error ? $msg : $error );
 	}
@@ -402,22 +490,35 @@ final class Sync {
 	}
 
 	/**
-	 * Dry-run summary per category.
+	 * Dry-run summary per category + the grouping plan (groups found / clean / doubtful, would-be parents).
 	 *
 	 * @param array<int,array{0:array<string,mixed>,1:int}> $rows  Rows.
 	 * @param int                                           $total Feed offers.
+	 * @param array<string,mixed>                           $plan  Grouper::plan().
 	 * @return array<string,mixed>
 	 */
-	private function dry( array $rows, int $total ): array {
+	private function dry( array $rows, int $total, array $plan ): array {
 		$rules = Rules::load();
 		$imp   = $this->importer();
 		$cats  = [];
 		$draft = [];
-		foreach ( $rows as $row ) {
-			$o            = $this->from_array( (array) $row[0] );
-			$res          = $imp->process( $o, (int) $row[1], $rules, true );
+		$group = [];
+		foreach ( (array) $plan['units'] as $u ) {
+			if ( 'g' === $u['t'] ) {
+				foreach ( (array) $u['r'] as $ri ) {
+					$group[ (int) $ri ] = (int) $u['p'] > 0 ? 'would_update' : 'would_group';
+				}
+			}
+		}
+		foreach ( $rows as $i => $row ) {
+			$o            = self::offer_from_array( (array) $row[0] );
 			$c            = $o->categoryId;
-			$cats[ $c ] ??= array_fill_keys( self::COUNTERS, 0 );
+			$cats[ $c ] ??= array_fill_keys( array_merge( self::COUNTERS, [ 'would_group' ] ), 0 );
+			if ( isset( $group[ $i ] ) ) {
+				++$cats[ $c ][ $group[ $i ] ];
+				continue;
+			}
+			$res = $imp->process( $o, (int) $row[1], $rules, true );
 			++$cats[ $c ][ $res['result'] ];
 			if ( 'would_draft' === $res['result'] ) {
 				$draft[] = '#' . $o->id . ': ' . implode( '; ', $res['reasons'] );
@@ -427,6 +528,7 @@ final class Sync {
 			'feed'       => $total,
 			'categories' => $cats,
 			'drafts'     => $draft,
+			'groups'     => $plan['stats'],
 		];
 	}
 
@@ -502,6 +604,25 @@ final class Sync {
 		update_option( self::STATS, $stats, false );
 	}
 
+	/**
+	 * Take the run lock for a one-off job (CLI group merge, admin «Об'єднати»). Returns the lock id or '' when busy.
+	 */
+	public function acquire(): string {
+		$run = wp_generate_password( 12, false );
+		return $this->lock( $run ) ? $run : '';
+	}
+
+	/**
+	 * Release a lock taken by acquire().
+	 *
+	 * @param string $run Lock id.
+	 */
+	public function release( string $run ): void {
+		if ( '' !== $run && $this->owns_lock( $run ) ) {
+			$this->unlock();
+		}
+	}
+
 	private function lock( string $run ): bool {
 		$data = [
 			'run' => $run,
@@ -557,19 +678,25 @@ final class Sync {
 	/**
 	 * Write the run file (0600).
 	 *
-	 * @param string                                        $file    Path.
-	 * @param array<int,array{0:array<string,mixed>,1:int}> $rows    Rows.
-	 * @param array<int,int>                                $missing Missing product ids.
+	 * @param string                                        $file     Path.
+	 * @param array<int,array{0:array<string,mixed>,1:int}> $rows     Rows.
+	 * @param array<int,int>                                $missing  Missing simple product ids.
+	 * @param array<int,array<string,mixed>>                $units    Grouper::plan() units.
+	 * @param array<int,int>                                $gone     Parents whose offers all left the feed.
+	 * @param bool                                          $complete Complete feed.
 	 */
-	private function write_run( string $file, array $rows, array $missing ): bool {
+	private function write_run( string $file, array $rows, array $missing, array $units, array $gone, bool $complete ): bool {
 		$umask = umask( 0077 );
 		try {
 			$ok = false !== file_put_contents(
 				$file,
 				(string) wp_json_encode(
 					[
-						'rows'    => $rows,
-						'missing' => $missing,
+						'rows'     => $rows,
+						'missing'  => $missing,
+						'units'    => $units,
+						'gone'     => $gone,
+						'complete' => $complete,
 					],
 					JSON_UNESCAPED_UNICODE
 				)
@@ -585,29 +712,32 @@ final class Sync {
 	 * Read the run file.
 	 *
 	 * @param string $file Path.
-	 * @return array{rows:array<int,mixed>,missing:array<int,int>}|null
+	 * @return array{rows:array<int,mixed>,missing:array<int,int>,units:array<int,mixed>,gone:array<int,int>,complete:bool}|null
 	 */
 	private function read_run( string $file ): ?array {
 		if ( ! is_file( $file ) ) {
 			return null;
 		}
 		$data = json_decode( (string) file_get_contents( $file ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		if ( ! is_array( $data ) || ! isset( $data['rows'], $data['missing'] ) ) {
+		if ( ! is_array( $data ) || ! isset( $data['rows'], $data['missing'], $data['units'] ) ) {
 			return null;
 		}
 		return [
-			'rows'    => (array) $data['rows'],
-			'missing' => array_map( 'intval', (array) $data['missing'] ),
+			'rows'     => (array) $data['rows'],
+			'missing'  => array_map( 'intval', (array) $data['missing'] ),
+			'units'    => (array) $data['units'],
+			'gone'     => array_map( 'intval', (array) ( $data['gone'] ?? [] ) ),
+			'complete' => ! empty( $data['complete'] ),
 		];
 	}
 
 	/**
-	 * DTO -> array (run file).
+	 * DTO -> array (run file, group review file).
 	 *
 	 * @param OfferDto $o Offer.
-	 * @return array<string,mixed>
+	 * @return array<int,mixed>
 	 */
-	private function to_array( OfferDto $o ): array {
+	public static function offer_to_array( OfferDto $o ): array {
 		return [ $o->id, $o->nameUa, $o->nameRu, $o->price, $o->available, $o->categoryId, $o->pictures, $o->vendorCode, $o->vendor, $o->description, $o->params, $o->ruMissing ];
 	}
 
@@ -616,7 +746,7 @@ final class Sync {
 	 *
 	 * @param array<int,mixed> $a Array.
 	 */
-	private function from_array( array $a ): OfferDto {
+	public static function offer_from_array( array $a ): OfferDto {
 		$params = [];
 		foreach ( (array) ( $a[10] ?? [] ) as $p ) {
 			if ( is_array( $p ) ) {

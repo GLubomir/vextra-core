@@ -20,6 +20,8 @@ use Vextra\Core\Integrations\Partners\Protovar\Breaker;
 use Vextra\Core\Integrations\Partners\Protovar\CategoryMap;
 use Vextra\Core\Integrations\Partners\Protovar\Cli as ProtovarCli;
 use Vextra\Core\Integrations\Partners\Protovar\Counters;
+use Vextra\Core\Integrations\Partners\Protovar\GroupReview;
+use Vextra\Core\Integrations\Partners\Protovar\Grouper;
 use Vextra\Core\Integrations\Partners\Protovar\Images;
 use Vextra\Core\Integrations\Partners\Protovar\Mode;
 use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
@@ -44,6 +46,7 @@ final class ProtovarPage {
 		'log'        => 'Журнал',
 		'categories' => 'Категорії',
 		'products'   => 'Товари',
+		'groups'     => 'Можливі групи',
 		'orders'     => 'Замовлення',
 	];
 	private const NOTICES  = [
@@ -64,6 +67,12 @@ final class ProtovarPage {
 		'mode_invalid'  => [ 'error', 'Невідомий режим.' ],
 		'live_blocked'  => [ 'error', 'Live заблоковано: у wp-config.php не задано VX_PROTOVAR_LIVE_ORDERS = true. Режим не змінено.' ],
 		'live_noack'    => [ 'error', 'Live не увімкнено: поставте позначку і введіть слово підтвердження.' ],
+		'group_merged'  => [ 'success', 'Групу об\'єднано в один товар з варіаціями; старі адреси переспрямовано (301).' ],
+		'group_failed'  => [ 'error', 'Групу не об\'єднано: подробиці в Журналі.' ],
+		'group_stale'   => [ 'warning', 'Дані групи застаріли: натисніть «Оновити» і спробуйте ще раз.' ],
+		'group_ignored' => [ 'success', 'Групу більше не буде запропоновано (список «Ігноровані»).' ],
+		'group_restore' => [ 'success', 'Групу повернуто до списку.' ],
+		'groups_queued' => [ 'success', 'Оновлення списку груп поставлено в чергу.' ],
 	];
 
 	/**
@@ -96,6 +105,10 @@ final class ProtovarPage {
 		add_action( 'admin_post_vextra_pv_sync_now', [ $this, 'handle_sync_now' ] );
 		add_action( 'admin_post_vextra_pv_reprice', [ $this, 'handle_reprice' ] );
 		add_action( 'admin_post_vextra_pv_save_mode', [ $this, 'handle_save_mode' ] );
+		add_action( 'admin_post_vextra_pv_group_merge', [ $this, 'handle_group_merge' ] );
+		add_action( 'admin_post_vextra_pv_group_ignore', [ $this, 'handle_group_ignore' ] );
+		add_action( 'admin_post_vextra_pv_group_restore', [ $this, 'handle_group_restore' ] );
+		add_action( 'admin_post_vextra_pv_groups_refresh', [ $this, 'handle_groups_refresh' ] );
 	}
 
 	public function menu(): void {
@@ -231,6 +244,59 @@ final class ProtovarPage {
 		$this->back( 'categories', 'map_saved' );
 	}
 
+	/**
+	 * «Об'єднати» (TASK-077): capability + nonce first, then the posted key must be a mergeable, not ignored row of the CURRENT stored
+	 * list (posted offer ids are never read); offers come from the private group file and must match the row.
+	 */
+	public function handle_group_merge(): void {
+		$this->guard( 'vextra_pv_group_merge' );
+		$key = $this->group_key( false );
+		$row = GroupReview::stored()['groups'][ $key ];
+		if ( empty( $row['mergeable'] ) ) {
+			wp_die( esc_html__( 'Цю групу не можна об\'єднати.', 'vextra-core' ), '', [ 'response' => 403 ] );
+		}
+		$offers = GroupReview::offers_for( $key );
+		if ( null === $offers ) {
+			$this->back( 'groups', 'group_stale' );
+		}
+		$res = GroupReview::merge_key( $key, $offers );
+		$this->back( 'groups', is_wp_error( $res ) ? ( 'vx_pv_locked' === $res->get_error_code() ? 'busy' : 'group_failed' ) : 'group_merged' );
+	}
+
+	public function handle_group_ignore(): void {
+		$this->guard( 'vextra_pv_group_ignore' );
+		GroupReview::decide( $this->group_key( false ), 'ignore' );
+		$this->back( 'groups', 'group_ignored' );
+	}
+
+	public function handle_group_restore(): void {
+		$this->guard( 'vextra_pv_group_restore' );
+		GroupReview::decide( $this->group_key( true ), '' );
+		$this->back( 'groups', 'group_restore' );
+	}
+
+	public function handle_groups_refresh(): void {
+		$this->guard( 'vextra_pv_groups_refresh' );
+		$res = GroupReview::enqueue();
+		$this->back( 'groups', 'queued' === $res ? 'groups_queued' : $res );
+	}
+
+	/**
+	 * Posted group key, validated: `[a-f0-9]{32}` AND present in the stored list (ignored rows only when $ignored, open rows otherwise).
+	 * Anything else = 403.
+	 *
+	 * @param bool $ignored Expect an ignored row.
+	 */
+	private function group_key( bool $ignored ): string {
+		$key = isset( $_POST['key'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$row = Grouper::valid_key( $key ) ? ( GroupReview::stored()['groups'][ $key ] ?? null ) : null;
+		$is  = 'ignore' === ( GroupReview::decisions()[ $key ] ?? '' );
+		if ( ! is_array( $row ) || $is !== $ignored ) {
+			wp_die( esc_html__( 'Невідома група.', 'vextra-core' ), '', [ 'response' => 403 ] );
+		}
+		return $key;
+	}
+
 	public function handle_import(): void {
 		$this->guard( 'vextra_pv_import' );
 		$res = Sync::enqueue_import();
@@ -341,6 +407,7 @@ final class ProtovarPage {
 					'log'        => [ 'Журнал подій', 'Усе, що робила інтеграція: запити до API, імпорт фіду, синхронізація, передача замовлень, вебхуки. Починайте з рівня «помилка» — це події, що потребують дії. Записи зберігаються 30 днів.' ],
 					'categories' => [ 'Категорії партнера', 'Зіставте категорії партнера з категоріями магазину (українською) і позначте ті, що треба імпортувати. Імпортуються лише позначені категорії.' ],
 					'products'   => [ 'Товари партнера', 'Скільки товарів імпортовано, коли була остання синхронізація і що пішло не так. Звідси запускається імпорт та оновлення цін і наявності.' ],
+					'groups'     => [ 'Можливі групи', 'Схожі пропозиції партнера (той самий товар у різних кольорах чи розмірах). Чисті групи об\'єднуються в товар з варіаціями автоматично; тут — сумнівні: об\'єднайте їх або позначте «Не групувати».' ],
 					'orders'     => [ 'Замовлення партнера', 'Замовлення з товарами Protovar: чи передано їх партнеру, статус у Protovar і ТТН. Замовлення «Потребує уваги» не передані автоматично — їх треба переглянути.' ],
 				];
 				$badge = 'orders' === $tab ? Ui::badge( Ui::mode_label( Mode::get() ), 'dry_run' === Mode::get() ? 'warning' : ( 'live' === Mode::get() ? 'danger' : 'neutral' ) ) : '';
@@ -351,6 +418,8 @@ final class ProtovarPage {
 					$this->tab_categories();
 				} elseif ( 'products' === $tab ) {
 					$this->tab_products();
+				} elseif ( 'groups' === $tab ) {
+					( new GroupsTab() )->render( $this->tab_url( 'groups' ) );
 				} else {
 					( new OrdersTab() )->render( $this->tab_url( 'orders' ) );
 				}
@@ -724,7 +793,18 @@ final class ProtovarPage {
 			$run .= '<div class="vx-row">' . $this->form_html( 'vextra_pv_import', 'Імпортувати', 'vx-btn vx-btn--primary', 'Запустити імпорт зіставлених категорій? Перед записом буде зроблено резервну копію БД.' )
 				. $this->form_html( 'vextra_pv_sync_now', 'Оновити зараз', 'vx-btn vx-btn--secondary' ) . '</div>';
 		}
+		$g     = Counters::groups();
+		$group = Ui::dl(
+			[
+				[ 'Товари з варіаціями', $n( $g['parents'] ), 'Чисті групи пропозицій (той самий товар у кількох кольорах / розмірах), об\'єднані в один товар.' ],
+				[ 'Варіації', $n( $g['variations'] ) ],
+				[ 'Об\'єднані товари (чернетки, 301)', $n( $g['merged'] ), 'Колишні окремі товари групи: чернетки, їхні адреси переспрямовано на товар з варіаціями. Не видаляються.' ],
+				[ 'Сумнівні групи', '<a class="vx-link" href="' . esc_url( $this->tab_url( 'groups' ) ) . '">' . $n( $g['doubtful'] ) . '</a>' ],
+				[ 'Ігноровані групи', $n( $g['ignored'] ) ],
+			]
+		);
 		echo '<div class="vx-grid vx-grid--2">' . Ui::card( __( 'Каталог', 'vextra-core' ), $catalog ) . Ui::card( __( 'Синхронізація та імпорт', 'vextra-core' ), $run, __( 'Імпорт додає товари зіставлених категорій; «Оновити зараз» оновлює ціни й наявність. Обидві дії виконуються в черзі.', 'vextra-core' ) ) . '</div>';
+		echo Ui::card( __( 'Групування (варіації)', 'vextra-core' ), $group ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helpers.
 
 		$errs = EventLog::query( [ 'level' => 'error' ], 1, 10 );
 		if ( array() === $errs['rows'] ) {

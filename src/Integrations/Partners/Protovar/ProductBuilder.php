@@ -47,6 +47,15 @@ final class ProductBuilder {
 	public const META_DRAFT      = '_vx_pv_draft_reason';
 	public const META_LOCK       = '_vx_lock_content';
 	public const META_RU         = '_vx_ru_untranslated';
+	public const META_GROUP_KEY  = '_vx_group_key'; // TASK-077: md5 group key (UA parent + doubtful / ignored simple products).
+	public const META_GROUP_ST   = '_vx_group_state'; // parent | doubtful | ignored | merged.
+	public const META_GROUP_WHY  = '_vx_group_reason';
+	public const META_IDS        = '_vx_partner_ids'; // UA variation: comma list of every offer id collapsed into it.
+	public const META_OFFERS     = '_vx_pv_offers'; // UA variation: JSON {offer id: [available 0|1, drop price]} of the last sync.
+	public const META_MERGED     = '_vx_merged_into';
+	public const META_MERGED_URL = '_vx_merged_from_url';
+	public const META_MERGED_ID  = '_vx_merged_partner_id';
+	public const META_MERGED_SKU = '_vx_merged_sku';
 	public const THIN_CHARS      = 150;
 	public const CONTENT_VERSION = 2; // Bump when the mapping rules change: every imported product gets one content update (slugs never).
 	public const SYNC_REFRESH    = 12 * HOUR_IN_SECONDS; // `_vx_stock_synced_at` (unix; Recommend stale check 72 h) refresh of unchanged offers.
@@ -368,7 +377,7 @@ final class ProductBuilder {
 		if ( ! function_exists( 'wc_attribute_taxonomy_id_by_name' ) || ! function_exists( 'wc_create_attribute' ) ) {
 			return $created;
 		}
-		foreach ( AttributeNormalizer::globals() as $slug => $def ) {
+		foreach ( AttributeNormalizer::globals() + [ Grouper::SIZE_SLUG => Grouper::SIZE_DEF ] as $slug => $def ) {
 			$tax = 'pa_' . $slug;
 			if ( wc_attribute_taxonomy_id_by_name( $tax ) <= 0 ) {
 				$res = wc_create_attribute(
@@ -456,6 +465,28 @@ final class ProductBuilder {
 	}
 
 	/**
+	 * Group meta of a simple product (doubtful / ignored group member, TASK-077); null = not in a candidate group. Meta-only save.
+	 *
+	 * @param \WC_Product                            $p Product.
+	 * @param array{0:string,1:string,2:string}|null $g [key, state, reason].
+	 */
+	public function group_meta( \WC_Product $p, ?array $g ): void {
+		$want = null === $g ? [ '', '', '' ] : [ (string) $g[0], (string) $g[1], mb_substr( (string) $g[2], 0, 300 ) ];
+		$have = [ (string) $p->get_meta( self::META_GROUP_KEY, true ), (string) $p->get_meta( self::META_GROUP_ST, true ), (string) $p->get_meta( self::META_GROUP_WHY, true ) ];
+		if ( $want === $have || in_array( $have[1], [ 'parent', 'merged' ], true ) ) {
+			return;
+		}
+		foreach ( [ self::META_GROUP_KEY, self::META_GROUP_ST, self::META_GROUP_WHY ] as $i => $k ) {
+			if ( '' === $want[ $i ] ) {
+				$p->delete_meta_data( $k );
+			} else {
+				$p->update_meta_data( $k, $want[ $i ] );
+			}
+		}
+		$p->save_meta_data();
+	}
+
+	/**
 	 * Name, description, attributes, package, meta shared by create and content update.
 	 *
 	 * @param \WC_Product         $p       Product.
@@ -488,7 +519,7 @@ final class ProductBuilder {
 	 * @param array<string,mixed> $attrs AttributeNormalizer::classify().
 	 * @return array<string,\WC_Product_Attribute>
 	 */
-	private function attributes( array $attrs ): array {
+	public function attributes( array $attrs ): array {
 		$out = [];
 		$pos = 0;
 		foreach ( (array) $attrs['global'] as $slug => $pairs ) {
@@ -541,7 +572,7 @@ final class ProductBuilder {
 	 * @param array<int,int>    $ids  Attachment ids (order kept).
 	 * @param array<int,string> $urls Picture URLs of the plan.
 	 */
-	private function set_images( \WC_Product $p, array $ids, array $urls ): void {
+	public function set_images( \WC_Product $p, array $ids, array $urls ): void {
 		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
 		$p->set_image_id( $ids[0] ?? 0 );
 		$p->set_gallery_image_ids( array_slice( $ids, 1 ) );
@@ -558,7 +589,7 @@ final class ProductBuilder {
 	 * @param string      $offer_id Offer id.
 	 * @return string publish|draft
 	 */
-	private function gate( \WC_Product $p, array $reasons, string $offer_id ): string {
+	public function gate( \WC_Product $p, array $reasons, string $offer_id ): string {
 		if ( '' === (string) $p->get_sku( 'edit' ) ) {
 			$reasons[] = 'немає SKU';
 		}
@@ -711,7 +742,7 @@ final class ProductBuilder {
 	 * @param string      $old Old title.
 	 * @param string      $new New title.
 	 */
-	private function refresh_alts( \WC_Product $p, string $old, string $new ): void {
+	public function refresh_alts( \WC_Product $p, string $old, string $new ): void {
 		if ( $old === $new || '' === $old ) {
 			return;
 		}
@@ -737,7 +768,7 @@ final class ProductBuilder {
 	 * @param \WC_Product $p Product.
 	 * @return array<string,\WC_Product_Attribute>
 	 */
-	private function local_only( \WC_Product $p ): array {
+	public function local_only( \WC_Product $p ): array {
 		$out = [];
 		foreach ( $p->get_attributes( 'edit' ) as $key => $a ) {
 			if ( $a instanceof \WC_Product_Attribute && ! $a->is_taxonomy() ) {
@@ -753,7 +784,7 @@ final class ProductBuilder {
 	 * @param int    $ru_id RU product.
 	 * @param string $name  RU display title.
 	 */
-	private function ru_alts( int $ru_id, string $name ): void {
+	public function ru_alts( int $ru_id, string $name ): void {
 		$t = wc_get_product( $ru_id );
 		if ( ! $t instanceof \WC_Product ) {
 			return;
@@ -788,7 +819,7 @@ final class ProductBuilder {
 	 * @param int    $id     UA product id.
 	 * @param string $vendor Sanitised vendor.
 	 */
-	private function brand( int $id, string $vendor ): void {
+	public function brand( int $id, string $vendor ): void {
 		if ( ! taxonomy_exists( self::BRAND_TAX ) ) {
 			return;
 		}
