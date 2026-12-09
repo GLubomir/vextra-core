@@ -8,6 +8,8 @@
  * heartbeat). The start step streams both feeds once, keeps only offers of mapped categories (import ON, partner name unchanged) and
  * already-imported ids, and writes them to a private run file (0600, deleted at the end); batches read that file. Offers missing from a
  * complete feed are set out of stock (never deleted). Stats: option `vextra_pv_sync_stats`. CLI runs the same steps inline.
+ * TASK-082: NEW offers are paced by NewQueue (daily cap + per-run chunk, deterministic order); updates are never limited. One product
+ * sitemap invalidation per run that created something.
  *
  * @package Vextra\Core
  */
@@ -20,6 +22,8 @@ namespace Vextra\Core\Integrations\Partners\Protovar;
 
 use Vextra\Core\Backup\Dumper;
 use Vextra\Core\Integrations\Partners\EventLog;
+use Vextra\Core\Integrations\RankMath\RankMath;
+use Vextra\Core\Plugin;
 use Vextra\Core\Pricing\Rules;
 
 final class Sync {
@@ -36,6 +40,8 @@ final class Sync {
 	public const STALE       = 30 * MINUTE_IN_SECONDS;
 	public const BATCH       = 50;
 	public const KEEP_DUMPS  = 5;
+	public const DAILY_CAP   = 500; // TASK-082: new offers per site day (option `vextra_pv_daily_cap`, filter `vextra/protovar/daily_cap`).
+	public const NEW_PER_RUN = 50; // TASK-082: new offers per run (filter `vextra/protovar/new_per_run`, CLI `--chunk`).
 
 	private const COUNTERS = [ 'created', 'created_draft', 'updated', 'unchanged', 'skipped_price', 'skipped_unmapped', 'skipped_trashed', 'error', 'missing', 'would_create', 'would_draft', 'would_update', 'grouped', 'variations', 'merged', 'group_error' ];
 
@@ -153,7 +159,7 @@ final class Sync {
 	/**
 	 * Read the feed once: rows of mapped categories (import ON, partner name unchanged) + already-imported offers (simple products and
 	 * variations), missing simple products / parents of a complete feed, offer -> parent group key. Options: limit, category, all
-	 * (every offer, report only), skip_missing.
+	 * (every offer, report only), skip_missing, quiet (read-only report: no stored feed categories, no renumbering log rows).
 	 *
 	 * @param array<string,mixed> $opts Options.
 	 * @return array<string,mixed>|\WP_Error
@@ -166,6 +172,7 @@ final class Sync {
 		$limit  = max( 0, (int) ( $opts['limit'] ?? 0 ) );
 		$only   = isset( $opts['category'] ) ? (string) $opts['category'] : '';
 		$all    = ! empty( $opts['all'] );
+		$quiet  = ! empty( $opts['quiet'] );
 		$map    = CategoryMap::all();
 		$terms  = CategoryMap::importable();
 		$terms  = '' !== $only ? ( isset( $terms[ $only ] ) ? [ $only => $terms[ $only ] ] : [] ) : $terms;
@@ -182,7 +189,7 @@ final class Sync {
 			$term           = 0;
 			if ( isset( $terms[ $cat ] ) ) {
 				if ( ! isset( $check[ $cat ] ) ) {
-					$check[ $cat ] = $this->name_ok( $cat, (string) ( $map[ $cat ]['name'] ?? '' ), $feed );
+					$check[ $cat ] = $this->name_ok( $cat, (string) ( $map[ $cat ]['name'] ?? '' ), $feed, ! $quiet );
 				}
 				$term = $check[ $cat ] ? $terms[ $cat ] : 0;
 			}
@@ -200,7 +207,9 @@ final class Sync {
 		if ( null !== $feed->error() ) {
 			return $feed->error();
 		}
-		$this->save_categories( $feed );
+		if ( ! $quiet ) {
+			$this->save_categories( $feed );
+		}
 
 		$partial = $limit > 0 || '' !== $only || ! empty( $opts['skip_missing'] ) || 0 === $total;
 		$missing = [];
@@ -236,13 +245,16 @@ final class Sync {
 			'missing'      => $missing,
 			'gone_parents' => array_values( $gone ),
 			'offer_parent' => $offer_parent,
+			'vindex'       => $vindex,
 		];
 	}
 
 	/**
 	 * Start a run. Options: dry (bool), limit (int), category (partner id), inline (bool: CLI loops the batches itself),
-	 * trigger (string), skip_missing (bool).
+	 * trigger (string), skip_missing (bool); WP-CLI only (ignored elsewhere, never read from AS args / REST / POST): ignore_cap (bool,
+	 * skips the daily cap, the per-run chunk stays), chunk (int 1..500, per-run chunk of this run).
 	 * Offers are grouped (TASK-077) BEFORE batching: a group unit (new / existing variable parent) is never split across batches.
+	 * New units are then paced (TASK-082, NewQueue): at most min( chunk, cap - created today ) new offers per run, the rest waits.
 	 *
 	 * @param string              $mode import|sync.
 	 * @param array<string,mixed> $opts Options.
@@ -287,13 +299,19 @@ final class Sync {
 		foreach ( $rows as $i => $row ) {
 			$offers[ $i ] = self::offer_from_array( (array) $row[0] );
 		}
-		$plan = Grouper::plan( $offers, (array) $c['offer_parent'], VariableBuilder::parents(), GroupReview::decisions() );
+		$parents = VariableBuilder::parents();
+		$plan    = Grouper::plan( $offers, (array) $c['offer_parent'], $parents, GroupReview::decisions() );
+
+		if ( ! $dry && ! $c['partial'] ) {
+			GroupReview::store( $plan['review'], $plan['stats'], GroupReview::offers_by_key( $offers, $plan['review'] ) ); // Whole feed, before the pace trim.
+		}
+		// TASK-082: new units beyond the daily cap / per-run chunk wait for a later run; updates pass through untouched.
+		$pace                     = $this->pace( $rows, $plan, $c, $offers, $parents, $opts );
+		[ $rows, $plan['units'] ] = NewQueue::compact( $rows, $pace['units'] );
+		unset( $offers );
 
 		if ( $dry ) {
-			return $this->dry( $rows, (int) $c['total'], $plan );
-		}
-		if ( ! $c['partial'] ) {
-			GroupReview::store( $plan['review'], $plan['stats'], GroupReview::offers_by_key( $offers, $plan['review'] ) );
+			return $this->dry( $rows, (int) $c['total'], $plan ) + [ 'pace' => $pace['stats'] ];
 		}
 
 		if ( 'import' === $mode ) {
@@ -307,6 +325,10 @@ final class Sync {
 			}
 			update_option( Merger::DUMP_OPTION, time(), false ); // The import dump also covers the first group merge.
 			EventLog::add( 'info', 'import', 'Резервну копію БД створено перед імпортом: ' . wp_basename( (string) $dump ) . '.' );
+		}
+
+		if ( ! empty( $pace['stats']['ignore_cap'] ) ) {
+			EventLog::add( 'warning', $mode, 'Денний ліміт нових товарів пропущено для цього запуску (--ignore-cap, користувач wp-cli); ліміт за запуск діє.' );
 		}
 
 		$file = $this->run_file( $run );
@@ -325,9 +347,13 @@ final class Sync {
 				'feed'    => (int) $c['total'],
 				'started' => time(),
 				'dl'      => 0,
+				'queued'  => (int) $pace['stats']['queued_offers'],
 			],
 			false
 		);
+		if ( (int) ( $opts['limit'] ?? 0 ) <= 0 && '' === (string) ( $opts['category'] ?? '' ) ) {
+			NewQueue::save_snapshot( $pace['stats'] ); // Admin «У черзі»: only runs that saw every import-ON category.
+		}
 
 		if ( ! $inline ) {
 			as_enqueue_async_action( self::BATCH_HOOK, [ $run, 0 ], self::GROUP );
@@ -342,6 +368,64 @@ final class Sync {
 		}
 		$stats = get_option( self::STATS, [] );
 		return is_array( $stats ) ? (array) ( $stats['last'] ?? [] ) : [];
+	}
+
+	/**
+	 * Pace the new units of a plan (TASK-082). `ignore_cap` / `chunk` are honoured only under WP-CLI.
+	 *
+	 * @param array<int,array{0:array<int,mixed>,1:int}> $rows    Rows.
+	 * @param array<string,mixed>                        $plan    Grouper::plan().
+	 * @param array<string,mixed>                        $c       collect().
+	 * @param array<int,OfferDto>                        $offers  Row index => offer.
+	 * @param array<string,int>                          $parents VariableBuilder::parents().
+	 * @param array<string,mixed>                        $opts    Run options.
+	 * @return array{units:array<int,array<string,mixed>>,queue:array<int,array<string,mixed>>,stats:array<string,mixed>}
+	 */
+	private function pace( array $rows, array $plan, array $c, array $offers, array $parents, array $opts ): array {
+		$cli    = defined( 'WP_CLI' ) && WP_CLI;
+		$replan = static function ( array $idx ) use ( $offers, $c, $parents ): array {
+			$sub = array_intersect_key( $offers, array_flip( $idx ) );
+			return (array) Grouper::plan( $sub, (array) $c['offer_parent'], $parents, GroupReview::decisions() )['units'];
+		};
+		return NewQueue::select(
+			$rows,
+			(array) $plan['units'],
+			$this->importer()->index(),
+			(array) ( $c['vindex'] ?? [] ),
+			array_map( 'strval', array_keys( CategoryMap::importable() ) ),
+			[
+				'cap'        => NewQueue::cap(),
+				'created'    => NewQueue::created_today(),
+				'chunk'      => NewQueue::chunk( $cli ? max( 0, (int) ( $opts['chunk'] ?? 0 ) ) : 0 ),
+				'ignore_cap' => $cli && ! empty( $opts['ignore_cap'] ),
+			],
+			$replan
+		);
+	}
+
+	/**
+	 * Read-only queue report (CLI `queue`): feed read once, no lock, no dump, no option / meta / post writes.
+	 *
+	 * @return array{stats:array<string,mixed>,queue:array<int,array<string,mixed>>,feed:int}|\WP_Error
+	 */
+	public function queue_report(): array|\WP_Error {
+		$c = $this->collect( [ 'quiet' => true ] );
+		if ( is_wp_error( $c ) ) {
+			return $c;
+		}
+		$rows   = (array) $c['rows'];
+		$offers = [];
+		foreach ( $rows as $i => $row ) {
+			$offers[ $i ] = self::offer_from_array( (array) $row[0] );
+		}
+		$parents = VariableBuilder::parents();
+		$plan    = Grouper::plan( $offers, (array) $c['offer_parent'], $parents, GroupReview::decisions() );
+		$pace    = $this->pace( $rows, $plan, $c, $offers, $parents, [] );
+		return [
+			'stats' => $pace['stats'],
+			'queue' => $pace['queue'],
+			'feed'  => (int) $c['total'],
+		];
 	}
 
 	/**
@@ -448,8 +532,9 @@ final class Sync {
 		$this->save_stats( $mode, $state + [ 'status' => '' === $error ? 'ok' : 'error' ], $error, (float) ( $state['started'] ?? time() ) );
 		delete_option( self::RUN );
 		$this->unlock();
-		$msg = sprintf(
-			'%s: створено %d (чернеток %d), оновлено %d, без змін %d, без ціни %d, зникли %d, помилок %d, фото завантажено %d; групи: нових товарів з варіаціями %d, варіацій %d, об\'єднано товарів %d, помилок груп %d.',
+		$queued = (int) ( $state['queued'] ?? 0 );
+		$msg    = sprintf(
+			'%s: створено %d (чернеток %d), оновлено %d, без змін %d, без ціни %d, зникли %d, помилок %d, фото завантажено %d; групи: нових товарів з варіаціями %d, варіацій %d, об\'єднано товарів %d, помилок груп %d; нових сьогодні %d/%d, у черзі %d.',
 			'import' === $mode ? 'Імпорт' : 'Синхронізація',
 			(int) ( $state['created'] ?? 0 ) + (int) ( $state['created_draft'] ?? 0 ),
 			(int) ( $state['created_draft'] ?? 0 ),
@@ -462,9 +547,24 @@ final class Sync {
 			(int) ( $state['grouped'] ?? 0 ),
 			(int) ( $state['variations'] ?? 0 ),
 			(int) ( $state['merged'] ?? 0 ),
-			(int) ( $state['group_error'] ?? 0 )
+			(int) ( $state['group_error'] ?? 0 ),
+			NewQueue::created_today(),
+			NewQueue::cap(),
+			$queued
 		);
-		EventLog::add( '' === $error ? 'info' : 'error', 'import' === $mode ? 'import' : 'sync', '' === $error ? $msg : $error );
+
+		$type = 'import' === $mode ? 'import' : 'sync';
+		EventLog::add( '' === $error ? 'info' : 'error', $type, '' === $error ? $msg : $error );
+		if ( $queued > 0 ) {
+			EventLog::add( 'info', $type, sprintf( 'Ліміт створення нових товарів: відкладено %d пропозицій до наступного запуску/доби.', $queued ) );
+		}
+		// One product-sitemap invalidation per run that created something (TASK-082), not one per product.
+		if ( (int) ( $state['created'] ?? 0 ) + (int) ( $state['created_draft'] ?? 0 ) + (int) ( $state['grouped'] ?? 0 ) + (int) ( $state['variations'] ?? 0 ) > 0 ) {
+			$rm = Plugin::instance()->integration( 'rankmath' );
+			if ( $rm instanceof RankMath ) {
+				$rm->invalidate_sitemap( 'product' );
+			}
+		}
 	}
 
 	/**
@@ -538,12 +638,16 @@ final class Sync {
 	 * @param string $cat   Partner id.
 	 * @param string $saved Saved name ('' = legacy row, accepted).
 	 * @param Feed   $feed  Feed (categories already read).
+	 * @param bool   $log   Write the Журнал alert (false = read-only report).
 	 */
-	private function name_ok( string $cat, string $saved, Feed $feed ): bool {
+	private function name_ok( string $cat, string $saved, Feed $feed, bool $log = true ): bool {
 		$cats = $feed->categories();
 		$now  = is_array( $cats ) ? (string) ( $cats[ (int) $cat ] ?? '' ) : '';
 		if ( '' === $saved || '' === $now || CategoryMapper::same_name( $saved, $now ) ) {
 			return true;
+		}
+		if ( ! $log ) {
+			return false;
 		}
 		EventLog::add( 'error', 'import', sprintf( 'Категорію партнера #%s перейменовано/перенумеровано («%s» → «%s»): нові товари з неї не імпортуються, перевірте мапінг.', $cat, $saved, $now ) );
 		return false;
@@ -601,7 +705,7 @@ final class Sync {
 	private function save_stats( string $mode, array $state, string $error, float $t0 ): void {
 		$stats           = get_option( self::STATS, [] );
 		$stats           = is_array( $stats ) ? $stats : [];
-		$row             = array_intersect_key( $state, array_flip( array_merge( self::COUNTERS, [ 'status', 'total', 'feed', 'dl', 'trigger' ] ) ) );
+		$row             = array_intersect_key( $state, array_flip( array_merge( self::COUNTERS, [ 'status', 'total', 'feed', 'dl', 'trigger', 'queued' ] ) ) );
 		$row['mode']     = $mode;
 		$row['started']  = (int) $t0;
 		$row['finished'] = time();

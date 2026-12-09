@@ -863,3 +863,81 @@ msgstr "Текст совпадает с украинским: RU-страниц
 #: src/Integrations/Partners/Admin/ProductTextBox.php
 msgid "Текст коротший за 150 символів."
 msgstr "Текст короче 150 символов."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Публікація нових товарів"
+msgstr "Публикация новых товаров"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Створено сьогодні"
+msgstr "Создано сегодня"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Нові пропозиції партнера (товар або варіація разом з RU-копією), створені сьогодні за часом сайту."
+msgstr "Новые предложения партнёра (товар или вариация вместе с RU-копией), созданные сегодня по времени сайта."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "У черзі"
+msgstr "В очереди"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+#, php-format
+msgid "У черзі (станом на %s)"
+msgstr "В очереди (по состоянию на %s)"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Нові пропозиції, що чекають на створення після останнього запуску імпорту або синхронізації."
+msgstr "Новые предложения, ожидающие создания после последнего запуска импорта или синхронизации."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Орієнтовно днів"
+msgstr "Примерно дней"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Ліміт за запуск"
+msgstr "Лимит за запуск"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Скільки нових товарів створює один запуск. Змінюється лише в коді (фільтр)."
+msgstr "Сколько новых товаров создаёт один запуск. Меняется только в коде (фильтр)."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Створення нових товарів призупинено (ліміт на добу 0). Ціни й наявність оновлюються як завжди."
+msgstr "Создание новых товаров приостановлено (лимит в сутки 0). Цены и наличие обновляются как обычно."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Ліміт на добу"
+msgstr "Лимит в сутки"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+#, php-format
+msgid "Від 0 до %d нових пропозицій на добу; 0 — призупинити створення нових товарів. Значення може змінити фільтр у коді."
+msgstr "От 0 до %d новых предложений в сутки; 0 — приостановить создание новых товаров. Значение может изменить фильтр в коде."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+#, php-format
+msgid "Зараз діє %d (змінено фільтром)."
+msgstr "Сейчас действует %d (изменено фильтром)."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Зберегти"
+msgstr "Сохранить"
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+#, php-format
+msgid "Нові товари партнера з'являються поступово: не більше ліміту на добу і %d за один запуск. Оновлення вже створених товарів не обмежуються."
+msgstr "Новые товары партнёра появляются постепенно: не больше лимита в сутки и %d за один запуск. Обновления уже созданных товаров не ограничиваются."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+msgid "Ліміт нових товарів на добу збережено."
+msgstr "Лимит новых товаров в сутки сохранён."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+#, php-format
+msgid "Значення більше за максимум: збережено %d."
+msgstr "Значение больше максимума: сохранено %d."
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php
+#, php-format
+msgid "Ліміт не збережено: введіть ціле число від 0 до %d."
+msgstr "Лимит не сохранён: введите целое число от 0 до %d."

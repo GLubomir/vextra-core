@@ -61,6 +61,8 @@ final class ProductBuilder {
 	public const SYNC_REFRESH    = 12 * HOUR_IN_SECONDS; // `_vx_stock_synced_at` (unix; Recommend stale check 72 h) refresh of unchanged offers.
 	private const BRAND_TAX      = 'product_brand';
 
+	public const META_CREATED_DAY = '_vx_pv_created_day'; // TASK-082: site-local `Y-m-d` of the creation (UA simple product / UA variation); NewQueue counts it.
+
 	/**
 	 * Polylang adapter.
 	 *
@@ -225,6 +227,7 @@ final class ProductBuilder {
 			$p->update_meta_data( self::META_DROP_AT, current_time( 'mysql' ) );
 			$p->update_meta_data( self::META_SYNCED, time() );
 			$p->update_meta_data( self::META_HASH, self::hash( $o ) );
+			$p->update_meta_data( self::META_CREATED_DAY, NewQueue::today() );
 			$id = (int) $p->save();
 		} catch ( \Throwable $e ) {
 			return new \WP_Error( 'vx_pv_create', $e->getMessage() );
