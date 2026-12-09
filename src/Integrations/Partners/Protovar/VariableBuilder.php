@@ -753,14 +753,8 @@ final class VariableBuilder {
 			}
 		}
 		$p->set_attributes( $list );
-		$p->set_description( (string) $plan['desc'] );
+		TextState::apply_feed_text( $p, (string) $plan['desc'] ); // Description + state + hash + thin only while the text is not protected (TASK-081).
 		$p->update_meta_data( ProductBuilder::META_SKU, mb_substr( sanitize_text_field( $best->vendorCode ), 0, 64 ) );
-		$p->update_meta_data( ProductBuilder::META_SOURCE, 'feed' );
-		if ( (int) $plan['desc_len'] < ProductBuilder::THIN_CHARS ) {
-			$p->update_meta_data( ProductBuilder::META_THIN, '1' );
-		} else {
-			$p->delete_meta_data( ProductBuilder::META_THIN );
-		}
 		$p->update_meta_data( ProductBuilder::META_GROUP, AttributeNormalizer::group_hint( (string) $plan['name_ua'], $term_id ) );
 		$p->update_meta_data( ProductBuilder::META_CHASH, self::content_hash( $best, $a ) );
 		$p->update_meta_data( ProductBuilder::META_HASH, md5( $best->id . '|' . self::content_hash( $best, $a ) ) );
@@ -817,7 +811,7 @@ final class VariableBuilder {
 		$t     = $ru_id > 0 ? wc_get_product( $ru_id ) : null;
 		if ( $t instanceof \WC_Product && '1' === (string) $t->get_meta( ProductBuilder::META_RU, true ) ) {
 			$t->set_name( '' !== (string) $a['stem_ru'] ? (string) $a['stem_ru'] : (string) $a['stem'] );
-			$t->set_description( (string) $plan['desc'] );
+			TextState::apply_feed_text( $t, (string) $plan['desc'] ); // Own state / lock / hash / thin (TASK-081).
 			ProductSync::guarded( static fn() => $t->save() );
 		}
 		return true;
@@ -897,14 +891,10 @@ final class VariableBuilder {
 			$t->set_status( $status );
 			$t->set_catalog_visibility( 'visible' );
 			$t->set_manage_stock( false );
-			$t->set_description( (string) $plan['desc'] );
 			$t->set_attributes( $this->b->local_only( $ua ) );
 			$t->update_meta_data( ProductBuilder::META_PARTNER, ProductBuilder::PARTNER );
 			$t->update_meta_data( ProductBuilder::META_RU, '1' );
-			$t->update_meta_data( ProductBuilder::META_SOURCE, 'feed' );
-			if ( '' !== (string) $ua->get_meta( ProductBuilder::META_THIN, true ) ) {
-				$t->update_meta_data( ProductBuilder::META_THIN, '1' );
-			}
+			TextState::apply_feed_text( $t, (string) $plan['desc'] ); // Own state / hash / thin (TASK-081).
 			$ru_id = (int) $t->save();
 		} catch ( \Throwable $e ) {
 			EventLog::add( 'error', 'import', 'Група «' . (string) $a['stem'] . '»: RU-товар не створено (' . $e->getMessage() . ').', [ 'product' => $ua->get_id() ] );

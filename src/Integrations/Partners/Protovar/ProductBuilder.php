@@ -511,7 +511,7 @@ final class ProductBuilder {
 	 * @param int                 $term_id UA term (group hint).
 	 */
 	private function content( \WC_Product $p, OfferDto $o, array $plan, int $term_id ): void {
-		$p->set_description( (string) $plan['desc'] );
+		TextState::apply_feed_text( $p, (string) $plan['desc'] ); // Description + state + hash + thin, only while the text is not protected (TASK-081).
 		$p->set_attributes( $this->attributes( (array) $plan['attrs'] ) );
 		$pkg = (array) $plan['attrs']['package'];
 		$p->set_weight( isset( $pkg['weight'] ) ? wc_format_decimal( $pkg['weight'] ) : '' );
@@ -519,12 +519,6 @@ final class ProductBuilder {
 		$p->set_width( isset( $pkg['width'] ) ? wc_format_decimal( $pkg['width'] ) : '' );
 		$p->set_height( isset( $pkg['height'] ) ? wc_format_decimal( $pkg['height'] ) : '' );
 		$p->update_meta_data( self::META_SKU, mb_substr( sanitize_text_field( $o->vendorCode ), 0, 64 ) );
-		$p->update_meta_data( self::META_SOURCE, 'feed' );
-		if ( (int) $plan['desc_len'] < self::THIN_CHARS ) {
-			$p->update_meta_data( self::META_THIN, '1' );
-		} else {
-			$p->delete_meta_data( self::META_THIN );
-		}
 		$p->update_meta_data( self::META_GROUP, AttributeNormalizer::group_hint( (string) $plan['name_ua'], $term_id ) );
 		$p->update_meta_data( self::META_CHASH, self::content_hash( $o ) );
 	}
@@ -664,14 +658,10 @@ final class ProductBuilder {
 			$t->set_manage_stock( false );
 			$t->set_stock_status( $ua->get_stock_status( 'edit' ) );
 			$t->set_regular_price( (string) $ua->get_regular_price( 'edit' ) );
-			$t->set_description( (string) $plan['desc'] );
 			$t->set_attributes( $this->local_only( $ua ) );
 			$t->update_meta_data( self::META_PARTNER, self::PARTNER );
 			$t->update_meta_data( self::META_RU, '1' );
-			$t->update_meta_data( self::META_SOURCE, 'feed' );
-			if ( '' !== (string) $ua->get_meta( self::META_THIN, true ) ) {
-				$t->update_meta_data( self::META_THIN, '1' );
-			}
+			TextState::apply_feed_text( $t, (string) $plan['desc'] ); // Own state / hash / thin (TASK-081).
 			$ru_id = (int) $t->save();
 		} catch ( \Throwable $e ) {
 			EventLog::add( 'error', 'import', 'Протовар #' . $o->id . ': RU-товар не створено (' . $e->getMessage() . ').', [ 'product' => $ua->get_id() ] );
@@ -727,7 +717,7 @@ final class ProductBuilder {
 		if ( null !== $plan && '1' === (string) $t->get_meta( self::META_RU, true ) ) {
 			$this->refresh_alts( $t, (string) $t->get_name( 'edit' ), (string) $plan['title_ru'] );
 			$t->set_name( (string) $plan['title_ru'] );
-			$t->set_description( (string) $plan['desc'] );
+			TextState::apply_feed_text( $t, (string) $plan['desc'] ); // Own state / lock / hash: a protected RU text is kept (TASK-081).
 			$attrs = $t->get_attributes( 'edit' );
 			foreach ( $attrs as $key => $a ) {
 				if ( $a instanceof \WC_Product_Attribute && ! $a->is_taxonomy() ) {
@@ -735,11 +725,6 @@ final class ProductBuilder {
 				}
 			}
 			$t->set_attributes( $attrs + $this->local_only( $ua ) );
-			if ( '' !== (string) $ua->get_meta( self::META_THIN, true ) ) {
-				$t->update_meta_data( self::META_THIN, '1' );
-			} else {
-				$t->delete_meta_data( self::META_THIN );
-			}
 			$dirty = true;
 		}
 		if ( $dirty ) {
