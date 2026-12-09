@@ -298,7 +298,7 @@ final class SlugBuilder {
 			if ( '' === $val ) {
 				continue;
 			}
-			if ( 'colour' === $k && ! $blank && AttributeNormalizer::colour_in( $name, $val ) ) {
+			if ( 'colour' === $k && ! $blank && ( AttributeNormalizer::colour_in( $name, $val ) || self::colour_named( $name, $val ) ) ) {
 				continue;
 			}
 			$ts = $this->t->transliterate( $val, $lang, 24 );
@@ -312,6 +312,27 @@ final class SlugBuilder {
 			$tail[] = $ts;
 		}
 		return $tail;
+	}
+
+	/**
+	 * Every word of the colour (normalised 4-letter stem: `серебристый` ~ `серебряного`, `срібний` ~ `срібного`) already stands in the name.
+	 *
+	 * @param string $name   Name.
+	 * @param string $colour Colour term name.
+	 */
+	private static function colour_named( string $name, string $colour ): bool {
+		$norm  = static fn( string $v ): string => (string) preg_replace( '/[иіїы]/u', 'и', str_replace( [ 'ё', 'є' ], 'е', mb_strtolower( $v, 'UTF-8' ) ) );
+		$words = array_filter( (array) preg_split( '/[^\p{L}]+/u', $norm( $colour ) ), static fn( $w ): bool => mb_strlen( (string) $w ) >= 3 );
+		if ( array() === $words ) {
+			return false;
+		}
+		$hay = ' ' . implode( ' ', (array) preg_split( '/[^\p{L}]+/u', $norm( $name ) ) );
+		foreach ( $words as $w ) {
+			if ( ! str_contains( $hay, ' ' . mb_substr( (string) $w, 0, min( 4, mb_strlen( (string) $w ) ) ) ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -345,6 +366,9 @@ final class SlugBuilder {
 		$tail_s = implode( '-', $tail );
 		$budget = self::MAX - ( '' === $tail_s ? 0 : strlen( $tail_s ) + 1 );
 		$c      = $this->t->transliterate( $core, 'uk', max( 8, $budget ) );
+		if ( strlen( $core ) > max( 8, $budget ) ) {
+			$c = (string) preg_replace( '/(?:-\d+)+$/', '', $c ); // The cut left a model-code / number fragment: drop it.
+		}
 		$c      = '' === $c ? substr( $core, 0, max( 8, $budget ) ) : $c;
 		return trim( $c . ( '' === $tail_s ? '' : '-' . $tail_s ), '-' );
 	}
