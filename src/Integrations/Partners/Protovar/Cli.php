@@ -2,7 +2,7 @@
 /**
  * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072), `orders forward <id>|poll|mode` (TASK-074),
  * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077), `reslug [--dry-run]` (TASK-079), `text-state [--dry-run]` (TASK-081), `queue [--list=<N>] [--format=table|json]` + `--ignore-cap` /
- * `--chunk=<n>` on `import` / `sync` (TASK-082). CLI only. Output passes the Redactor and
+ * `--chunk=<n>` on `import` / `sync` (TASK-082), `dups list|notdup|apply|undo|swap` (TASK-085). CLI only. Output passes the Redactor and
  * never contains the key, feed URLs or fragments of them.
  *
  * @package Vextra\Core
@@ -54,6 +54,7 @@ final class Cli {
 		\WP_CLI::add_command( 'vextra protovar group-retarget', [ $this, 'group_retarget' ], [ 'shortdesc' => 'Re-point the 301s of merged products to the current URL of a parent (after its slug was edited). Arg: parent id.' ] );
 		\WP_CLI::add_command( 'vextra protovar reslug', [ $this, 'reslug' ], [ 'shortdesc' => 'One-off (TASK-079): give published Protovar products (UA + RU, simple + variable parents) the SlugBuilder slug + one 301 old -> new URL (Rank Math). Slugs edited by hand are skipped + listed. --dry-run prints the table and writes nothing; a real run takes a protovar-slug DB dump first and refuses when Rank Math Redirections is off.' ] );
 		\WP_CLI::add_command( 'vextra protovar queue', [ $this, 'queue' ], [ 'shortdesc' => 'Read-only report of the new-offer queue (TASK-082): daily cap, created today, remaining, this-run take, queued offers / units per category, estimated days, first N units in queue order. Reads the feed once; writes nothing (no lock, no dump, no options). Flags: --list=<N> (default 20), --format=table|json.' ] );
+		\WP_CLI::add_command( 'vextra protovar dups', [ $this, 'dups' ], [ 'shortdesc' => 'Duplicate offers (TASK-085): `dups list [--refresh] [--scope=groups|all] [--tier=exact|likely] [--limit=N] [--format=table|json]` (DB only, never the feed; scope all = report only), `dups notdup <idA> <idB> [--remove]` (UA product ids).' ] );
 		\WP_CLI::add_command( 'vextra protovar text-state', [ $this, 'text_state' ], [ 'shortdesc' => 'One-off / re-run (TASK-081): text state of every Protovar product (UA + RU, simple + variable): empty `_vx_desc_source` = feed, empty `_vx_text_feed_hash` = fingerprint of the current text (assumption: legacy texts are unedited feed texts), `_vx_thin` from the saved text, `_vx_idx` (PDP index gate); sitemap invalidated once. Re-run after changing the gate thresholds. --dry-run writes nothing; a real run takes a protovar-text DB dump first. Idempotent.' ] );
 	}
 
@@ -706,6 +707,86 @@ final class Cli {
 	}
 
 	/**
+	 * `wp vextra protovar dups <list|notdup|apply|undo|swap> ...` (TASK-085).
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function dups( array $args, array $assoc ): void {
+		$sub = (string) ( $args[0] ?? 'list' );
+		switch ( $sub ) {
+			case 'list':
+				$this->dups_list( $assoc );
+				return;
+			case 'notdup':
+				$a = absint( $args[1] ?? 0 );
+				$b = absint( $args[2] ?? 0 );
+				foreach ( [ $a, $b ] as $id ) {
+					if ( $id <= 1 || ! str_starts_with( (string) get_post_meta( $id, ProductBuilder::META_ID, true ), ProductBuilder::PARTNER . ':' ) ) {
+						\WP_CLI::error( sprintf( 'Product #%d is not a UA Protovar product.', $id ) );
+					}
+				}
+				if ( $a === $b ) {
+					\WP_CLI::error( 'Two different product ids required.' );
+				}
+				$n = DupReview::set_notdup( [ DupFinder::pair( $a, $b ) ], empty( $assoc['remove'] ) );
+				\WP_CLI::success( sprintf( '%s: %d pair(s) changed. Run `dups list --refresh` to rebuild the sets.', empty( $assoc['remove'] ) ? 'Not duplicates' : 'Removed from not-duplicates', $n ) );
+				return;
+		}
+		\WP_CLI::error( 'Unknown subcommand. Use: list, notdup.' );
+	}
+
+	/**
+	 * `dups list`.
+	 *
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	private function dups_list( array $assoc ): void {
+		$scope = in_array( (string) ( $assoc['scope'] ?? 'groups' ), DupFinder::SCOPES, true ) ? (string) ( $assoc['scope'] ?? 'groups' ) : 'groups';
+		$tier  = in_array( (string) ( $assoc['tier'] ?? '' ), DupFinder::TIERS, true ) ? (string) $assoc['tier'] : '';
+		$limit = isset( $assoc['limit'] ) ? max( 1, (int) $assoc['limit'] ) : 50;
+		$json  = 'json' === ( $assoc['format'] ?? 'table' );
+		$data  = ! empty( $assoc['refresh'] ) || 'all' === $scope ? DupReview::refresh( $scope, 'groups' === $scope ) : DupReview::stored();
+		$sets  = array_filter( (array) $data['sets'], static fn( array $s ): bool => '' === $tier || $tier === $s['tier'] );
+		$sets  = array_slice( $sets, 0, $limit, true );
+		if ( $json ) {
+			$out = [
+				'at'    => (int) $data['at'],
+				'scope' => $scope,
+				'stats' => $data['stats'],
+				'sets'  => array_values( $sets ),
+			];
+			\WP_CLI::line( (string) wp_json_encode( Redactor::clean( $out ), JSON_UNESCAPED_UNICODE ) );
+			return;
+		}
+		$st = (array) $data['stats'];
+		\WP_CLI::log( sprintf( 'Updated: %s, scope %s. Candidates %d, sets %d (exact %d, likely %d, too big %d), would leave the catalog %d.', (int) $data['at'] > 0 ? wp_date( 'Y-m-d H:i', (int) $data['at'] ) : '-', $scope, (int) ( $st['candidates'] ?? 0 ), (int) ( $st['sets'] ?? 0 ), (int) ( $st['exact'] ?? 0 ), (int) ( $st['likely'] ?? 0 ), (int) ( $st['big'] ?? 0 ), (int) ( $st['losers'] ?? 0 ) ) );
+		$rows = [];
+		foreach ( $sets as $s ) {
+			foreach ( (array) $s['members'] as $m ) {
+				$rows[] = [
+					'set'      => substr( (string) $s['key'], 0, 8 ),
+					'tier'     => (string) $s['tier'] . ( ! empty( $s['big'] ) ? ' (big)' : '' ),
+					'id'       => (int) $m['id'],
+					'offer'    => (string) $m['offer'],
+					'win'      => (int) $m['id'] === (int) $s['suggested'] ? '*' : '',
+					'name'     => mb_substr( (string) $m['name'], 0, 50 ),
+					'price'    => (float) $m['price'],
+					'stock'    => (string) $m['stock'],
+					'pictures' => (int) $m['pics'] . ' (' . (int) $m['shared'] . ' shared)',
+					'text'     => '~' . (int) $m['text'],
+					'gate'     => (int) $m['idx'],
+					'diff'     => mb_substr( implode( ', ', (array) $s['diff'] ), 0, 40 ),
+				];
+			}
+		}
+		if ( array() !== $rows ) {
+			\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $rows ), [ 'set', 'tier', 'id', 'offer', 'win', 'name', 'price', 'stock', 'pictures', 'text', 'gate', 'diff' ] );
+		}
+		\WP_CLI::success( 'all' === $scope ? 'Scope all: report only, nothing stored.' : ( ! empty( $assoc['refresh'] ) ? 'Refreshed and stored.' : 'Stored list.' ) );
+	}
+
+	/**
 	 * Redact rows.
 	 *
 	 * @param array<int,array<string,mixed>> $rows Rows.
@@ -822,9 +903,9 @@ final class Cli {
 				if ( $meta || $old !== ( $res ? '1' : '0' ) ) {
 					++$counts['changed'];
 				}
-				$lang = null !== $pll ? $pll->post_language( $id ) : '';
-				$key  = ( '' !== $lang && null !== $pll && $lang !== $pll->default_language() ? 'RU' : 'UA' ) . ' ' . ( $p->is_type( 'variable' ) ? 'variable' : 'simple' );
-				$matrix[ $key ][ $state ]               = ( $matrix[ $key ][ $state ] ?? 0 ) + 1;
+				$lang                     = null !== $pll ? $pll->post_language( $id ) : '';
+				$key                      = ( '' !== $lang && null !== $pll && $lang !== $pll->default_language() ? 'RU' : 'UA' ) . ' ' . ( $p->is_type( 'variable' ) ? 'variable' : 'simple' );
+				$matrix[ $key ][ $state ] = ( $matrix[ $key ][ $state ] ?? 0 ) + 1;
 				$matrix[ $key ][ $res ? 'idx:yes' : 'idx:no' ] = ( $matrix[ $key ][ $res ? 'idx:yes' : 'idx:no' ] ?? 0 ) + 1;
 			}
 			wp_cache_flush_runtime();

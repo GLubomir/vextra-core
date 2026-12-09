@@ -103,6 +103,20 @@ final class Assets {
 				'before'
 			);
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only, compared to one literal.
+			if ( isset( $_GET['tab'] ) && 'duplicates' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) { // TASK-085: Дублікати tab only.
+				wp_enqueue_style( 'vextra-protovar-dups', $url . 'protovar-dups.css', [ 'vextra-admin' ], self::ver( $dir . 'protovar-dups.css' ) );
+				wp_enqueue_script(
+					'vextra-protovar-dups',
+					$url . 'protovar-dups.js',
+					[ 'vextra-admin' ],
+					self::ver( $dir . 'protovar-dups.js' ),
+					[
+						'in_footer' => true,
+						'strategy'  => 'defer',
+					]
+				);
+			}
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only, compared to one literal.
 			if ( isset( $_GET['tab'] ) && 'categories' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) { // TASK-078: Категорії tab only.
 				wp_enqueue_style( 'vextra-protovar-categories', $url . 'protovar-categories.css', [ 'vextra-admin' ], self::ver( $dir . 'protovar-categories.css' ) );
 				wp_enqueue_script(

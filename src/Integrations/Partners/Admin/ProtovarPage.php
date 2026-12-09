@@ -22,6 +22,7 @@ use Vextra\Core\Integrations\Partners\Protovar\CategoryMap;
 use Vextra\Core\Integrations\Partners\Protovar\CategoryMapper;
 use Vextra\Core\Integrations\Partners\Protovar\Cli as ProtovarCli;
 use Vextra\Core\Integrations\Partners\Protovar\Counters;
+use Vextra\Core\Integrations\Partners\Protovar\DupReview;
 use Vextra\Core\Integrations\Partners\Protovar\GroupReview;
 use Vextra\Core\Integrations\Partners\Protovar\Grouper;
 use Vextra\Core\Integrations\Partners\Protovar\Mode;
@@ -51,6 +52,7 @@ final class ProtovarPage {
 		'categories' => 'Категорії',
 		'products'   => 'Товари',
 		'groups'     => 'Можливі групи',
+		'duplicates' => 'Дублікати',
 		'texts'      => 'Тексти',
 		'orders'     => 'Замовлення',
 	];
@@ -126,6 +128,7 @@ final class ProtovarPage {
 		add_action( 'admin_post_vextra_pv_texts_upload', [ $this, 'handle_texts_upload' ] );
 		add_action( 'admin_post_vextra_pv_texts_apply', [ $this, 'handle_texts_apply' ] );
 		add_action( 'admin_post_vextra_pv_texts_cancel', [ $this, 'handle_texts_cancel' ] );
+		( new DuplicatesTab() )->register(); // TASK-085: «Дублікати» admin-post handlers.
 	}
 
 	public function menu(): void {
@@ -696,11 +699,13 @@ final class ProtovarPage {
 		// phpcs:enable
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers / form_html() / row builders return HTML escaped at build time.
 
-		$flash = isset( self::NOTICES[ $nc ] ) ? Ui::notice( self::NOTICES[ $nc ][0], self::NOTICES[ $nc ][1] ) : ( str_starts_with( $nc, 'texts_' ) ? $this->texts_notice( $nc ) : $this->cap_notice( $nc ) );
+		$flash = isset( self::NOTICES[ $nc ] ) ? Ui::notice( self::NOTICES[ $nc ][0], self::NOTICES[ $nc ][1] ) : ( str_starts_with( $nc, 'texts_' ) ? $this->texts_notice( $nc ) : ( str_starts_with( $nc, 'dup_' ) ? DuplicatesTab::notice( $nc ) : $this->cap_notice( $nc ) ) );
+		$flash = $this->dup_alert_notice() . $flash; // TASK-085: «потребує уваги» on every Protovar tab.
 
 		echo '<div class="wrap"><div class="vx-wrap">';
-		$tabs          = self::TABS;
-		$tabs['texts'] = __( 'Тексти', 'vextra-core' );
+		$tabs               = self::TABS;
+		$tabs['texts']      = __( 'Тексти', 'vextra-core' );
+		$tabs['duplicates'] = __( 'Дублікати', 'vextra-core' );
 		echo Ui::tabs( $tabs, $tab, fn( string $key ): string => $this->tab_url( $key ), __( 'Розділи Protovar', 'vextra-core' ) );
 		echo '<hr class="wp-header-end"><main class="vx-page">';
 
@@ -717,6 +722,7 @@ final class ProtovarPage {
 					'categories' => [ 'Категорії партнера', 'Знайдіть категорії партнера, зіставте їх з категоріями магазину (українською) і позначте ті, що треба імпортувати. Імпортуються лише позначені категорії.' ],
 					'products'   => [ 'Товари партнера', 'Скільки товарів імпортовано, коли була остання синхронізація і що пішло не так. Звідси запускається імпорт та оновлення цін і наявності.' ],
 					'groups'     => [ 'Можливі групи', 'Схожі пропозиції партнера (той самий товар у різних кольорах чи розмірах). Чисті групи об\'єднуються в товар з варіаціями автоматично; тут — сумнівні: об\'єднайте їх або позначте «Не групувати».' ],
+					'duplicates' => [ __( 'Дублікати', 'vextra-core' ), __( 'Той самий товар, який партнер продає під кількома номерами. Оберіть переможця: інші стануть чернетками з перенаправленням 301 на нього (українська -> українська, російська -> російська). Дію можна повернути.', 'vextra-core' ) ],
 					'texts'      => [ __( 'Тексти товарів', 'vextra-core' ), __( 'Скільки текстів з фіду, чернеток і перевірених, які сторінки відкриті для індексації. Звідси експортуються й імпортуються тексти (CSV).', 'vextra-core' ) ],
 					'orders'     => [ 'Замовлення партнера', 'Замовлення з товарами Protovar: чи передано їх партнеру, статус у Protovar і ТТН. Замовлення «Потребує уваги» не передані автоматично — їх треба переглянути.' ],
 				];
@@ -730,6 +736,8 @@ final class ProtovarPage {
 					$this->tab_products();
 				} elseif ( 'groups' === $tab ) {
 					( new GroupsTab() )->render( $this->tab_url( 'groups' ) );
+				} elseif ( 'duplicates' === $tab ) {
+					( new DuplicatesTab() )->render( $this->tab_url( 'duplicates' ) );
 				} elseif ( 'texts' === $tab ) {
 					( new TextsTab( $this->pll() ) )->render();
 				} else {
@@ -738,6 +746,18 @@ final class ProtovarPage {
 		}
 		echo '</main></div></div>';
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * «Потребує уваги» (TASK-085): one option read; a notice with a link to the «Дублікати» attention view.
+	 */
+	private function dup_alert_notice(): string {
+		$n = count( DupReview::active_alerts() );
+		if ( 0 === $n ) {
+			return '';
+		}
+		$url = add_query_arg( 'view', 'attention', $this->tab_url( 'duplicates' ) );
+		return '<div class="vx-notice vx-notice--warning" role="status"><span aria-hidden="true">!</span><p>' . esc_html( sprintf( /* translators: %d: sets */ _n( 'Дублікати: %d набір потребує уваги (переможець недоступний або немає в наявності).', 'Дублікати: %d наборів потребують уваги (переможець недоступний або немає в наявності).', $n, 'vextra-core' ), $n ) ) . ' <a class="vx-link" href="' . esc_url( $url ) . '">' . esc_html__( 'Переглянути', 'vextra-core' ) . '</a></p></div>';
 	}
 
 	/**
@@ -1067,6 +1087,7 @@ final class ProtovarPage {
 				[ 'Об\'єднані товари (чернетки, 301)', $n( $g['merged'] ), 'Колишні окремі товари групи: чернетки, їхні адреси переспрямовано на товар з варіаціями. Не видаляються.' ],
 				[ 'Сумнівні групи', '<a class="vx-link" href="' . esc_url( $this->tab_url( 'groups' ) ) . '">' . $n( $g['doubtful'] ) . '</a>' ],
 				[ 'Ігноровані групи', $n( $g['ignored'] ) ],
+				[ __( 'Дублікати (чернетки, 301)', 'vextra-core' ), '<a class="vx-link" href="' . esc_url( $this->tab_url( 'duplicates' ) ) . '">' . $n( $c['duplicates'] ) . '</a>', __( 'Той самий товар під іншим номером партнера: чернетка з 301 на обраний товар. Синхронізація оновлює ціну й наявність, але ніколи не публікує.', 'vextra-core' ) ],
 			]
 		);
 		echo '<div class="vx-grid vx-grid--2">' . Ui::card( __( 'Каталог', 'vextra-core' ), $catalog ) . Ui::card( __( 'Синхронізація та імпорт', 'vextra-core' ), $run, __( 'Імпорт додає товари зіставлених категорій; «Оновити зараз» оновлює ціни й наявність. Обидві дії виконуються в черзі.', 'vextra-core' ) ) . '</div>';
