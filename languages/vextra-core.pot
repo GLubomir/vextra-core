@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-23T18:27:51+00:00\n"
+"POT-Creation-Date: 2026-12-09T22:40:04+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: vextra-core\n"
@@ -29,10 +29,410 @@ msgstr ""
 msgid "Vextra"
 msgstr ""
 
+#: src/Account/Claim.php:181
+msgid "Сторінка застаріла. Відкрийте посилання з листа ще раз."
+msgstr ""
+
+#: src/Account/Claim.php:185
+msgid "Паролі не збігаються."
+msgstr ""
+
+#: src/Account/Claim.php:292
+msgid "Прив'язано до акаунта після підтвердження e-mail"
+msgstr ""
+
+#: src/Account/Claim.php:350
+#: src/Account/Passwords.php:162
+#: src/Reviews/Policy.php:165
+msgid "Покупець"
+msgstr ""
+
+#: src/Account/Claim.php:402
+msgid "Посилання недійсне або застаріло. Увійдіть або попросіть новий лист."
+msgstr ""
+
+#: src/Account/Claim.php:404
+msgid "До входу"
+msgstr ""
+
+#: src/Account/Claim.php:418
+msgid "Новий пароль"
+msgstr ""
+
+#: src/Account/Claim.php:420
+msgid "Повторіть пароль"
+msgstr ""
+
+#: src/Account/Claim.php:421
+msgid "Створити акаунт"
+msgstr ""
+
+#: src/Account/ClaimRequest.php:46
+msgid "Якщо адресу можна використати, ми надіслали лист із посиланням. Воно діє 24 години."
+msgstr ""
+
+#: src/Account/ClaimRequest.php:53
+msgid "Введіть коректну адресу e-mail латиницею, до 100 символів."
+msgstr ""
+
+#: src/Account/EmailChange.php:52
+msgid "Інші дані збережено. На нову адресу надіслано посилання для підтвердження, поки що діє поточна адреса."
+msgstr ""
+
+#: src/Account/EmailChange.php:54
+msgid "Ми надіслали посилання для підтвердження на нову адресу. До підтвердження діє поточний e-mail."
+msgstr ""
+
+#: src/Account/EmailChange.php:122
+msgid "Увійдіть в акаунт, щоб підтвердити новий e-mail."
+msgstr ""
+
+#: src/Account/EmailChange.php:158
+msgid "E-mail змінено."
+msgstr ""
+
+#: src/Account/EmailChange.php:173
+msgid "Посилання для зміни e-mail недійсне або застаріло."
+msgstr ""
+
+#: src/Account/Emails.php:86
+#: src/Account/Emails.php:87
+msgid "Підтвердіть e-mail і задайте пароль"
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:89
+#, php-format
+msgid "Ви (або хтось інший) попросили створити акаунт у магазині %s з цією адресою."
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:89
+msgid "Щоб завершити реєстрацію, перейдіть за посиланням і задайте пароль. Посилання діє 24 години й спрацьовує один раз."
+msgstr ""
+
+#: src/Account/Emails.php:90
+msgid "Задати пароль"
+msgstr ""
+
+#: src/Account/Emails.php:91
+msgid "Якщо це були не ви, просто проігноруйте цей лист: акаунт не буде створено."
+msgstr ""
+
+#: src/Account/Emails.php:112
+#: src/Account/Emails.php:113
+msgid "Підтвердіть нову адресу e-mail"
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:115
+#, php-format
+msgid "Хтось (можливо, ви) попросив змінити e-mail акаунта в магазині %s на цю адресу."
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:115
+msgid "Щоб підтвердити, увійдіть в акаунт і перейдіть за посиланням. Посилання діє 24 години й спрацьовує один раз."
+msgstr ""
+
+#: src/Account/Emails.php:116
+msgid "Підтвердити e-mail"
+msgstr ""
+
+#: src/Account/Emails.php:117
+msgid "Якщо це були не ви, просто проігноруйте цей лист."
+msgstr ""
+
+#: src/Account/Emails.php:136
+#: src/Account/Emails.php:137
+msgid "У вас уже є акаунт"
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:139
+#, php-format
+msgid "Хтось (можливо, ви) попросив створити акаунт у магазині %s з цією адресою. Акаунт із цим e-mail уже існує."
+msgstr ""
+
+#: src/Account/Emails.php:140
+msgid "Увійти"
+msgstr ""
+
+#. translators: %s: lost-password URL.
+#: src/Account/Emails.php:144
+#, php-format
+msgid "Забули пароль? Відновіть його тут: %s"
+msgstr ""
+
+#: src/Account/Emails.php:147
+msgid "Якщо це були не ви, нічого робити не потрібно."
+msgstr ""
+
+#: src/Account/Emails.php:198
+#: src/Account/Emails.php:199
+msgid "E-mail акаунта змінено"
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:201
+#, php-format
+msgid "E-mail вашого акаунта в магазині %s було змінено."
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:201
+msgid "Якщо це зробили не ви, відновіть доступ до акаунта за посиланням нижче й зверніться до нас."
+msgstr ""
+
+#: src/Account/Emails.php:202
+msgid "Відновити доступ"
+msgstr ""
+
+#: src/Account/Emails.php:207
+#: src/Account/Emails.php:208
+msgid "Пароль акаунта змінено"
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:210
+#, php-format
+msgid "Пароль вашого акаунта в магазині %s було змінено. Усі інші сеанси завершено."
+msgstr ""
+
+#. translators: %s: store name.
+#: src/Account/Emails.php:210
+msgid "Якщо це зробили не ви, відновіть пароль за посиланням нижче."
+msgstr ""
+
+#: src/Account/Emails.php:211
+msgid "Відновити пароль"
+msgstr ""
+
+#. translators: %d: minimum number of characters.
+#: src/Account/Passwords.php:250
+#, php-format
+msgid "Пароль має містити щонайменше %d символів."
+msgstr ""
+
+#: src/Account/Passwords.php:252
+msgid "Пароль задовгий: до 72 латинських символів (кирилиця займає вдвічі більше місця)."
+msgstr ""
+
+#: src/Account/Passwords.php:254
+msgid "Пароль не може збігатися з e-mail чи логіном."
+msgstr ""
+
+#: src/Account/Passwords.php:256
+msgid "Цей пароль надто поширений. Оберіть інший."
+msgstr ""
+
+#: src/Account/Passwords.php:306
+msgid "Відображуване ім’я не може збігатися з логіном."
+msgstr ""
+
+#: src/Account/Passwords.php:360
+#: src/Account/Passwords.php:369
+msgid "Забагато спроб змінити e-mail. Спробуйте пізніше."
+msgstr ""
+
+#: src/Account/Passwords.php:364
+msgid "Щоб змінити e-mail, введіть правильний поточний пароль."
+msgstr ""
+
+#: src/Account/Register.php:99
+msgid "Не заповнюйте це поле"
+msgstr ""
+
+#: src/Account/Register.php:118
+msgid "Акаунт створено. Увійдіть."
+msgstr ""
+
+#: src/Account/Wishlist.php:162
+#: src/Account/Wishlist.php:178
+msgid "Обране (Vextra)"
+msgstr ""
+
+#: src/Account/Wishlist.php:200
+msgid "Обране"
+msgstr ""
+
+#: src/Account/Wishlist.php:204
+#: src/Integrations/Partners/Admin/TextsTab.php:299
+#: src/Integrations/Partners/Admin/TextsTab.php:730
+#: src/Leads/Admin/CallbacksTable.php:54
+#: src/Leads/Admin/CallbacksTable.php:214
+msgid "Товар"
+msgstr ""
+
+#: src/Account/Wishlist.php:208
+msgid "Додано"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:67
+msgid "Аксесуари категорії"
+msgstr ""
+
+#. translators: %d: position
+#: src/Admin/CategoryCatalogFields.php:71
+#, php-format
+msgid "Аксесуар %d"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:73
+msgid "— не вибрано —"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:80
+msgid "До 8 категорій, що показуються блоком «Популярні аксесуари» на сторінці категорії. Порядок = порядок у списку. Порожні категорії не показуються. Російська версія бере значення з перекладу категорії."
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:84
+msgid "Фільтри за атрибутами"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:89
+msgid "До 5 атрибутів, що стають фільтрами цієї категорії та її підкатегорій. Нічого не вибрано = 3 найпоширеніші атрибути категорії."
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:117
+msgid "H1 категорії (необов’язково)"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:118
+msgid "Якщо порожньо, H1 = назва категорії. Не довше 120 символів."
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:124
+msgid "Короткий вступ над списком"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:125
+msgid "1–2 речення над списком товарів (лише 1-ша сторінка). Дозволені посилання, <strong>, <em>. Довгий SEO-текст — в «Опис» нижче: він друкується під списком."
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:164
+msgid "Аксесуари та фільтри"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:166
+msgid "Аксесуари: не задано"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:166
+msgid "Аксесуари: "
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:167
+msgid "Атрибути фільтрів: за замовчуванням"
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:167
+msgid "Атрибути фільтрів: "
+msgstr ""
+
+#: src/Admin/CategoryCatalogFields.php:168
+msgid "Значення беруться з категорії основної мови (редагуються лише там)."
+msgstr ""
+
 #. translators: %s: module id
-#: src/Admin/ConflictNotices.php:48
+#: src/Admin/ConflictNotices.php:51
 #, php-format
 msgid "Модуль «%s» вимкнено."
+msgstr ""
+
+#: src/Admin/Help.php:25
+msgid "Огляд і перше налаштування"
+msgstr ""
+
+#: src/Admin/Help.php:27
+msgid "Інтеграція з Protovar: з'єднання, каталог, націнка, замовлення, журнал. Сторінка «Огляд» показує стан одним поглядом."
+msgstr ""
+
+#: src/Admin/Help.php:28
+msgid "Перше налаштування — чотири кроки: ключі та фіди (у wp-config.php), мапінг категорій, діапазони націнки, перший імпорт. Кожен крок показує, що зробити далі."
+msgstr ""
+
+#: src/Admin/Help.php:29
+msgid "Ключі та адреси фідів ніколи не показуються в адмінці — лише «підключено»."
+msgstr ""
+
+#: src/Admin/Help.php:33
+#: src/Integrations/Partners/Admin/CategoriesTab.php:250
+#: src/Integrations/Partners/Admin/CategoriesTab.php:262
+msgid "Категорії партнера"
+msgstr ""
+
+#: src/Admin/Help.php:35
+msgid "Вкладка «Категорії» зіставляє категорії партнера з категоріями вашого магазину. Імпортуються лише категорії з позначкою «Імпорт»; не зіставлені ігноруються."
+msgstr ""
+
+#: src/Admin/Help.php:36
+msgid "Багато одразу: знайдіть слово у пошуку, поставте галочку «Вибрати всі показані», натисніть «Призначити категорію…» і оберіть категорію магазину. Потім «Зберегти зміни» — до цього нічого не записується."
+msgstr ""
+
+#: src/Admin/Help.php:37
+msgid "Збереження не запускає імпорт негайно, але наступна синхронізація (раз на 2 години) створить товари категорій з увімкненим імпортом. Нові зіставлення за замовчуванням без імпорту."
+msgstr ""
+
+#: src/Admin/Help.php:38
+msgid "Попередження «Партнер змінив номер категорії» означає: під старим номером тепер інша категорія. «Перенести мапінг» переносить зіставлення на новий номер; «Це та сама категорія» залишає його як є (оновлює збережену назву); «зняти зіставлення» прибирає його. Поки ви не вирішили, товари з такої категорії не імпортуються."
+msgstr ""
+
+#: src/Admin/Help.php:42
+#: src/Admin/Ui.php:290
+msgid "Синхронізація"
+msgstr ""
+
+#: src/Admin/Help.php:44
+msgid "Каталог оновлюється за розкладом (Action Scheduler). Блок «Синхронізація каталогу» показує останній і наступний запуск."
+msgstr ""
+
+#: src/Admin/Help.php:45
+msgid "Кнопка «Оновити зараз» ставить запуск у чергу — вона не виконується миттєво. У журналі підсумок: створено, оновлено, без змін, зникли з фіду."
+msgstr ""
+
+#: src/Admin/Help.php:49
+msgid "Статуси замовлень"
+msgstr ""
+
+#: src/Admin/Help.php:51
+msgid "Є два статуси: статус магазину (WooCommerce) і статус у Protovar: new → confirmed → shipped → received."
+msgstr ""
+
+#: src/Admin/Help.php:52
+msgid "refused, returned, cancelled — завершальні статуси. Статуси Protovar оновлюються опитуванням і вебхуками."
+msgstr ""
+
+#: src/Admin/Help.php:56
+msgid "«Потребує уваги»"
+msgstr ""
+
+#: src/Admin/Help.php:58
+msgid "Замовлення не передане партнеру автоматично: не пройшла перевірка перед передачею, змішане замовлення (є товари не від Protovar) або збій API."
+msgstr ""
+
+#: src/Admin/Help.php:59
+msgid "Відкрийте замовлення, перегляньте помилку, виправте дані й натисніть «Повторити» на вкладці «Замовлення» або в блоці замовлення."
+msgstr ""
+
+#: src/Admin/Help.php:63
+msgid "Як увімкнути live"
+msgstr ""
+
+#: src/Admin/Help.php:65
+msgid "Реальна передача замовлень вмикається свідомо і лише за всіх умов: константа VX_PROTOVAR_LIVE_ORDERS = true у wp-config.php; режим «live» на вкладці «Замовлення»; позначка підтвердження і слово LIVE; двофакторна автентифікація для адміністраторів."
+msgstr ""
+
+#: src/Admin/Help.php:66
+msgid "Спочатку працюйте в режимі dry_run: замовлення лише перевіряються в Protovar, реальних замовлень не створюється."
+msgstr ""
+
+#: src/Admin/Help.php:84
+msgid "Докладніше"
+msgstr ""
+
+#: src/Admin/Help.php:84
+msgid "Технічний опис модуля: docs/system/modules/protovar.md у репозиторії теми."
 msgstr ""
 
 #: src/Admin/Notices.php:45
@@ -43,160 +443,3774 @@ msgstr ""
 msgid "vextra-core: не знайдено vendor/autoload.php. Виконайте composer install у теці плагіна."
 msgstr ""
 
-#: src/Compat/Conflicts.php:119
+#: src/Admin/PdpInfoPage.php:38
+#: src/Admin/PdpInfoPage.php:39
+#: src/Admin/PdpInfoPage.php:130
+msgid "Інфо-рядки товару"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:113
+#: src/Integrations/Partners/Admin/ProtovarPage.php:657
+#: src/Integrations/Partners/Admin/ProtovarPage.php:690
+#: src/Integrations/Partners/Protovar/OrderActions.php:83
+#: src/Leads/Admin/CallbacksPage.php:64
+msgid "Недостатньо прав."
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:118
+msgid "Доставка"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:119
+msgid "Оплата"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:120
+msgid "Гарантія / повернення"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:123
+msgid "Короткий рядок про доставку під кнопкою «Купити». Порожній — рядок не показується."
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:124
+msgid "Короткий рядок про оплату під кнопкою «Купити». Порожній — рядок не показується."
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:125
+msgid "Короткий рядок про гарантію чи повернення під кнопкою «Купити». Порожній — рядок не показується."
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:131
+msgid "Короткі рядки під кнопкою «Купити». Поки мова не збережена, показується нейтральний текст за замовчуванням; збережена мова його більше не використовує, а порожній рядок ховається. Посилання з’являється лише на опубліковану й індексовану сторінку."
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:135
+msgid "Зміни збережено."
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:148
+msgid "Сторінка з деталями"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:155
+msgid "— без посилання —"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:179
+msgid "Безкоштовна доставка від, ₴"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:181
+msgid "0 = рядок не показується"
+msgstr ""
+
+#: src/Admin/PdpInfoPage.php:186
+msgid "Зберегти зміни"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:55
+#: src/Admin/SwatchFields.php:72
+msgid "Колір зразка (#rrggbb)"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:57
+msgid "Для атрибута «Колір»: кружок кольору на сторінці товару. Порожньо для російського терміна = береться колір українського."
+msgstr ""
+
+#: src/Admin/SwatchFields.php:58
+#: src/Admin/SwatchFields.php:75
+msgid "ID зображення зразка"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:74
+msgid "Порожньо для російського терміна = береться колір українського."
+msgstr ""
+
+#: src/Admin/SwatchFields.php:117
+msgid "Автоматично (за даними термінів)"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:118
+msgid "Кольорові кружки"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:119
+msgid "Зображення"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:120
+msgid "Кнопки"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:121
+msgid "Випадаючий список"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:124
+msgid "Вигляд на сторінці товару"
+msgstr ""
+
+#: src/Admin/SwatchFields.php:128
+msgid "Якщо даних для обраного вигляду бракує (немає кольору чи зображення в усіх термінів), показується випадаючий список."
+msgstr ""
+
+#: src/Admin/Ui.php:66
+msgid "Запуск заблоковано: 2FA"
+msgstr ""
+
+#: src/Admin/Ui.php:244
+msgid "Сторінки"
+msgstr ""
+
+#. translators: 1: first row, 2: last row, 3: total
+#: src/Admin/Ui.php:244
+#, php-format
+msgid "%1$s–%2$s з %3$s"
+msgstr ""
+
+#. translators: 1: first row, 2: last row, 3: total
+#: src/Admin/Ui.php:245
+msgid "Назад"
+msgstr ""
+
+#. translators: 1: first row, 2: last row, 3: total
+#: src/Admin/Ui.php:245
+msgid "Далі"
+msgstr ""
+
+#: src/Admin/Ui.php:255
+#: src/Admin/Ui.php:270
+msgid "налагодження"
+msgstr ""
+
+#: src/Admin/Ui.php:256
+#: src/Admin/Ui.php:271
+msgid "інформація"
+msgstr ""
+
+#: src/Admin/Ui.php:257
+#: src/Admin/Ui.php:272
+msgid "попередження"
+msgstr ""
+
+#: src/Admin/Ui.php:258
+#: src/Admin/Ui.php:273
+msgid "помилка"
+msgstr ""
+
+#: src/Admin/Ui.php:286
+msgid "API"
+msgstr ""
+
+#: src/Admin/Ui.php:287
+msgid "Фід"
+msgstr ""
+
+#: src/Admin/Ui.php:288
+#: src/Integrations/Partners/Admin/CategoriesTab.php:238
+msgid "Імпорт"
+msgstr ""
+
+#: src/Admin/Ui.php:289
+msgid "Ціни"
+msgstr ""
+
+#: src/Admin/Ui.php:291
+msgid "Замовлення"
+msgstr ""
+
+#: src/Admin/Ui.php:292
+msgid "Вебхук"
+msgstr ""
+
+#: src/Admin/Ui.php:293
+msgid "Система"
+msgstr ""
+
+#: src/Admin/Ui.php:305
+msgid "Вимкнено"
+msgstr ""
+
+#: src/Admin/Ui.php:306
+msgid "Тестовий режим"
+msgstr ""
+
+#: src/Admin/Ui.php:307
+#: src/Integrations/Partners/Admin/OrdersTab.php:198
+msgid "Live"
+msgstr ""
+
+#: src/Admin/Ui.php:319
+msgid "Нове"
+msgstr ""
+
+#: src/Admin/Ui.php:320
+msgid "Підтверджено"
+msgstr ""
+
+#: src/Admin/Ui.php:321
+#: src/Integrations/Partners/Protovar/OrderStatuses.php:45
+msgid "Відправлено"
+msgstr ""
+
+#: src/Admin/Ui.php:322
+msgid "Отримано"
+msgstr ""
+
+#: src/Admin/Ui.php:323
+msgid "Відмова"
+msgstr ""
+
+#: src/Admin/Ui.php:324
+msgid "Повернення"
+msgstr ""
+
+#: src/Admin/Ui.php:325
+msgid "Скасовано"
+msgstr ""
+
+#: src/Admin/Ui.php:328
+msgid "не передано"
+msgstr ""
+
+#: src/Checkout/BuyerName.php:43
+msgid "Вкажіть прізвище та ім'я"
+msgstr ""
+
+#: src/Checkout/Fields.php:41
+#: src/Leads/Admin/CallbacksTable.php:52
+msgid "Ім'я"
+msgstr ""
+
+#: src/Checkout/Fields.php:48
+msgid "Прізвище"
+msgstr ""
+
+#: src/Checkout/Fields.php:55
+#: src/Leads/Admin/CallbacksTable.php:53
+msgid "Телефон"
+msgstr ""
+
+#: src/Checkout/Fields.php:63
+msgid "Область"
+msgstr ""
+
+#: src/Checkout/Fields.php:72
+msgid "Місто або село"
+msgstr ""
+
+#: src/Checkout/Fields.php:81
+msgid "Вулиця та номер будинку"
+msgstr ""
+
+#: src/Checkout/Fields.php:91
+msgid "Квартира, офіс"
+msgstr ""
+
+#: src/Checkout/Gate.php:161
+msgid "Замовлення вже оформлюється. Зачекайте кілька секунд."
+msgstr ""
+
+#: src/Checkout/Gate.php:260
+msgid "Перевірте введені дані й спробуйте ще раз."
+msgstr ""
+
+#: src/Checkout/Phone.php:64
+msgid "Введіть номер телефону у форматі +38 0XX XXX XX XX"
+msgstr ""
+
+#: src/Checkout/Privacy.php:48
+msgid "Підтвердіть e-mail замовлення, щоб побачити його деталі."
+msgstr ""
+
+#: src/Checkout/Privacy.php:50
+msgid "Замовлення не знайдено. Перевірте посилання з листа або зверніться до нас."
+msgstr ""
+
+#: src/Checkout/Strings.php:55
+#: src/Checkout/Strings.php:173
+msgid "Ваш кошик порожній"
+msgstr ""
+
+#: src/Checkout/Strings.php:57
+msgid "публічною офертою"
+msgstr ""
+
+#: src/Checkout/Strings.php:59
+msgid "політикою конфіденційності"
+msgstr ""
+
+#: src/Checkout/Strings.php:61
+#: src/Checkout/Strings.php:171
+msgid "Перейти до оформлення"
+msgstr ""
+
+#: src/Checkout/Strings.php:63
+#: src/Checkout/Strings.php:172
+msgid "Підтвердити замовлення"
+msgstr ""
+
+#: src/Checkout/Strings.php:88
+msgid "Ваші персональні дані використовуватимуться для обробки замовлення та роботи сайту. Ознайомтеся з [privacy_policy]."
+msgstr ""
+
+#: src/Checkout/Strings.php:90
+msgid "Ваші персональні дані використовуватимуться для роботи сайту та керування доступом до облікового запису. Ознайомтеся з [privacy_policy]."
+msgstr ""
+
+#: src/Checkout/Strings.php:104
+msgid "Я прочитав(ла) і погоджуюся з [terms]"
+msgstr ""
+
+#: src/Checkout/Strings.php:154
+msgid "Разом без доставки"
+msgstr ""
+
+#: src/Checkout/Strings.php:155
+msgid "До сплати"
+msgstr ""
+
+#. translators: %s: saved amount.
+#. translators: %s: formatted amount saved on a sale price.
+#: src/Checkout/Strings.php:158
+#: src/Product/Bundle.php:221
+#, php-format
+msgid "Економія %s"
+msgstr ""
+
+#: src/Checkout/Strings.php:160
+msgid "Реєстрація не потрібна — оформте замовлення як гість."
+msgstr ""
+
+#: src/Checkout/Strings.php:162
+#: src/Delivery/NovaPoshta/CostGuard.php:42
+#: src/Delivery/NovaPoshta/ShippingMethod.php:46
+msgid "за тарифами перевізника"
+msgstr ""
+
+#. translators: 1: terms page link, 2: privacy page link.
+#: src/Checkout/Strings.php:165
+#, php-format
+msgid "Підтверджуючи замовлення, ви погоджуєтесь з %1$s та %2$s."
+msgstr ""
+
+#: src/Checkout/Strings.php:166
+msgid "Публічною офертою"
+msgstr ""
+
+#: src/Checkout/Strings.php:167
+msgid "Політикою конфіденційності"
+msgstr ""
+
+#: src/Checkout/Strings.php:169
+msgid "+ Додати квартиру, офіс"
+msgstr ""
+
+#: src/Checkout/TurnstileCheckout.php:194
+#: src/Reviews/Gate.php:194
+#: src/Security/TurnstileForms.php:223
+msgid "Підтвердіть, що ви не робот і спробуйте ще раз."
+msgstr ""
+
+#: src/Compat/Conflicts.php:141
 msgid "Rank Math «Auto Post Redirect» вимкнено: редиректи змінених слагів не створюються"
 msgstr ""
 
-#: src/Compat/Conflicts.php:124
+#: src/Compat/Conflicts.php:146
 msgid "Rank Math → Загальні налаштування → Редиректи → «Auto Post Redirect» має бути увімкнено (або `wp vextra seo apply-config`)."
 msgstr ""
 
-#: src/Compat/Conflicts.php:129
+#: src/Compat/Conflicts.php:151
 msgid "Редирект сторінок вкладень Rank Math вимкнено або веде не на головну сайту"
 msgstr ""
 
-#: src/Compat/Conflicts.php:134
+#: src/Compat/Conflicts.php:156
 msgid "Rank Math → Загальні налаштування → Посилання → «Redirect Attachments» увімкнено, адреса за замовчуванням = головна сайту (або `wp vextra seo apply-config`)."
 msgstr ""
 
-#: src/Compat/Conflicts.php:139
+#: src/Compat/Conflicts.php:161
+msgid "Rank Math: захищені паролем сторінки й товари не мають noindex"
+msgstr ""
+
+#: src/Compat/Conflicts.php:166
+msgid "Rank Math → Titles & Meta → Misc → «Noindex Password-protected Pages» має бути увімкнено (або `wp vextra seo apply-config`): такі товари не рекламуються у списках, а сторінка не має потрапляти в індекс."
+msgstr ""
+
+#: src/Compat/Conflicts.php:171
 msgid "Активний плагін транслітерації: модуль seo-urls (слаги й імена файлів) вимкнено"
 msgstr ""
 
-#: src/Compat/Conflicts.php:144
+#: src/Compat/Conflicts.php:176
 msgid "Транслітерацію веде vextra-core з таблицями UA/RU за мовою об’єкта. Деактивуйте плагін, модуль увімкнеться сам."
 msgstr ""
 
-#: src/Compat/Conflicts.php:149
+#: src/Compat/Conflicts.php:181
 msgid "Активний другий SEO-плагін: підтримуваний лише Rank Math"
 msgstr ""
 
-#: src/Compat/Conflicts.php:154
+#: src/Compat/Conflicts.php:186
 msgid "Деактивуйте плагін, що дублює Rank Math (title, schema, sitemap, редиректи)."
 msgstr ""
 
-#: src/Compat/Conflicts.php:159
+#: src/Compat/Conflicts.php:191
 msgid "Активний інший мультимовний плагін: модуль multilang вимкнено"
 msgstr ""
 
-#: src/Compat/Conflicts.php:164
+#: src/Compat/Conflicts.php:196
 msgid "Підтримуваний мультимовний плагін — Polylang. Деактивуйте конфліктний плагін, модуль увімкнеться сам."
 msgstr ""
 
-#: src/Compat/Conflicts.php:169
+#: src/Compat/Conflicts.php:201
 msgid "Активний плагін редиректів поруч із редиректами vextra-core"
 msgstr ""
 
-#: src/Compat/Conflicts.php:174
+#: src/Compat/Conflicts.php:206
 msgid "Редиректи слагів і термінів веде vextra-core (через Rank Math). Перевірте, що правила не дублюються."
 msgstr ""
 
-#: src/Compat/Conflicts.php:179
-msgid "Активний плагін списку бажань (власна функція планується)"
+#: src/Compat/Conflicts.php:211
+msgid "Активний плагін списку бажань або порівняння поруч із власними списками «Обране» / «Порівняння»"
 msgstr ""
 
-#: src/Compat/Conflicts.php:184
-msgid "Інформаційно: після появи власного списку бажань плагін доведеться вимкнути."
+#: src/Compat/Conflicts.php:217
+msgid "Власні списки «Обране» і «Порівняння» (тема + vextra-core) вже працюють. Вимкніть кнопки плагіна на сторінках товарів і каталогу або деактивуйте плагін: дві пари кнопок і два сховища плутають покупця."
 msgstr ""
 
-#: src/Compat/Conflicts.php:189
+#: src/Compat/Conflicts.php:222
 msgid "Активний плагін безпеки з лімітами запитів поруч із модулем guard"
 msgstr ""
 
-#: src/Compat/Conflicts.php:194
+#: src/Compat/Conflicts.php:227
 msgid "Вимкніть у плагіні безпеки ліміти запитів і правила robots.txt, щоб не подвоювати 429/403."
 msgstr ""
 
-#: src/Compat/Conflicts.php:199
+#: src/Compat/Conflicts.php:232
 msgid "Активний плагін захисту входу поряд із модулем security (ліміти спроб входу, XML-RPC, версії)"
 msgstr ""
 
-#: src/Compat/Conflicts.php:204
+#: src/Compat/Conflicts.php:237
 msgid "Задайте VX_SECURITY_LOGIN_IP_LIMIT і VX_SECURITY_LOGIN_USER_LIMIT = 0 у wp-config.php або вимкніть інший плагін, щоб не подвоювати блокування входу."
 msgstr ""
 
-#: src/Compat/Conflicts.php:209
+#: src/Compat/Conflicts.php:242
 msgid "Активний другий плагін двофакторної автентифікації поряд із «Two Factor»"
 msgstr ""
 
-#: src/Compat/Conflicts.php:214
+#: src/Compat/Conflicts.php:247
 msgid "Залиште один плагін 2FA (підтримуваний: «Two Factor»): два плагіни борються за хуки authenticate / wp_login."
 msgstr ""
 
-#: src/Compat/Conflicts.php:219
+#: src/Compat/Conflicts.php:252
 msgid "Активний плагін капчі / Turnstile поряд із вбудованою перевіркою vextra-core"
 msgstr ""
 
-#: src/Compat/Conflicts.php:224
+#: src/Compat/Conflicts.php:257
 msgid "Вимкніть капчу на формах входу в іншому плагіні або деактивуйте його: інакше на формі буде два віджети."
 msgstr ""
 
-#: src/Compat/Conflicts.php:229
+#: src/Compat/Conflicts.php:262
+msgid "Активний плагін оптимізації скриптів / кешу поряд із політикою ресурсів vextra"
+msgstr ""
+
+#: src/Compat/Conflicts.php:267
+msgid "Тема і vextra-core вже відкладають jQuery, знімають зайві скрипти / стилі WooCommerce та WordPress і пропускають непотрібні блоки. Другий оптимізатор може подвоїти або зламати це: вимкніть у ньому відкладання / видалення скриптів, або вимкніть наш пункт (константа VX_PERF_DISABLED, фільтр vextra/assets/policy)."
+msgstr ""
+
+#: src/Compat/Conflicts.php:272
+msgid "Активний плагін конвертації зображень (WebP / AVIF): модуль media вимкнено"
+msgstr ""
+
+#: src/Compat/Conflicts.php:277
+msgid "Формати зображень веде інший плагін, vextra-core не втручається (інакше подвійні файли й зламані srcset). Деактивуйте плагін, щоб формати вів vextra-core, або лишіть як є: сайт працює. Після зміни виконайте `wp vextra media regenerate`."
+msgstr ""
+
+#: src/Compat/Conflicts.php:282
+msgid "Активний плагін «Duplicate Image Optimizer»: перевірте, що його конвертація форматів вимкнена"
+msgstr ""
+
+#: src/Compat/Conflicts.php:287
+msgid "Плагін шукає дублікати зображень; даних про конвертацію форматів немає (сторінки в wordpress.org немає, поведінку не перевірено). Якщо в ньому є «convert to WebP / AVIF», вимкніть її: формати веде vextra-core (модуль media)."
+msgstr ""
+
+#: src/Compat/Conflicts.php:292
+msgid "Активний плагін фільтрів товарів поруч із фільтрами каталогу vextra-core"
+msgstr ""
+
+#: src/Compat/Conflicts.php:297
+msgid "Фільтри, лічильники, URL і правила індексації списку товарів веде vextra-core. Другий плагін фільтрів створює власні параметри URL (дублі в індексі) та запити: деактивуйте його."
+msgstr ""
+
+#: src/Compat/Conflicts.php:302
+msgid "Активний плагін зразків варіацій / галереї / липкої кнопки: модуль product вимкнено"
+msgstr ""
+
+#: src/Compat/Conflicts.php:307
+msgid "Галерею, зразки варіацій і блок покупки веде vextra-core + тема. Другий плагін дублює розмітку й скрипти: деактивуйте його, модуль увімкнеться сам; до того працює стандартна сторінка товару WooCommerce."
+msgstr ""
+
+#: src/Compat/Conflicts.php:312
+msgid "Активний плагін схожих / супутніх товарів: модуль recommend вимкнено"
+msgstr ""
+
+#: src/Compat/Conflicts.php:317
+msgid "Схожі товари, апсейли та крос-сейли веде vextra-core (один рушій рекомендацій). Деактивуйте плагін, модуль увімкнеться сам; до того працюють рідні схожі товари WooCommerce."
+msgstr ""
+
+#: src/Compat/Conflicts.php:322
+msgid "Активний плагін бічного кошика / заміни оформлення замовлення поряд із кошиком і оформленням vextra"
+msgstr ""
+
+#: src/Compat/Conflicts.php:327
+msgid "Кошик і оформлення — блоки WooCommerce, які стилізує тема, а vextra-core веде лічильник кошика, Turnstile, ліміти спроб і правила полів. Бічний кошик / Fluid Checkout / CartFlows / FunnelKit / «Direct Checkout» / Flux Checkout / one-page checkout підміняють ці сторінки й ламають ці правила: деактивуйте плагін."
+msgstr ""
+
+#: src/Compat/Conflicts.php:332
+msgid "Активний плагін банера cookie поряд із банером згоди теми (vextra/consent)"
+msgstr ""
+
+#: src/Compat/Conflicts.php:337
+msgid "Банер згоди, cookie vx_consent і API vextra/consent веде тема. Два банери конфліктують, а скрипти аналітики мають вантажитися лише після згоди з нашого API: вимкніть банер плагіна (або деактивуйте плагін)."
+msgstr ""
+
+#: src/Compat/Conflicts.php:342
+msgid "Активний плагін фавіконок: теги іконок і /favicon.ico теми вимкнено"
+msgstr ""
+
+#: src/Compat/Conflicts.php:347
+msgid "Іконки сайту (SVG, PNG, apple-touch, /favicon.ico) веде тема з файлів assets/brand. Деактивуйте плагін, щоб повернути їх; до того іконки віддає плагін. `wp vextra brand apply` усе одно імпортує медіа."
+msgstr ""
+
+#: src/Compat/Conflicts.php:352
+msgid "Активний плагін змісту сторінки поряд зі змістом теми (сторінки «Документ»)"
+msgstr ""
+
+#: src/Compat/Conflicts.php:357
+msgid "Зміст сторінок «Документ» будує тема (стабільні id заголовків, якорі з редактора мають пріоритет). Easy Table of Contents / LuckyWP / Table of Contents Plus додають другий зміст і свої id: вимкніть автоматичну вставку цих плагінів на сторінках або деактивуйте їх. Блок змісту Rank Math на таких сторінках не використовувати."
+msgstr ""
+
+#: src/Compat/Conflicts.php:362
+msgid "Реєстрація акаунта під час оформлення замовлення увімкнена (SEC-071)"
+msgstr ""
+
+#: src/Compat/Conflicts.php:367
+msgid "Створення акаунта на оформленні розкриває, чи є e-mail у базі (помилка «e-mail уже зареєстровано»). Виконайте `wp vextra cart apply-config` (WooCommerce → Налаштування → Облікові записи: вимкнути «Дозволити створення акаунта на сторінці оформлення» і на сторінці «Замовлення отримано»)."
+msgstr ""
+
+#: src/Compat/Conflicts.php:372
 msgid "Активний плагін відгуків / коментарів поряд із політикою відгуків vextra-core"
 msgstr ""
 
-#: src/Compat/Conflicts.php:234
+#: src/Compat/Conflicts.php:377
 msgid "Політика відгуків (лише покупці, модерація, ліміти) діє попри плагін, але його форма й REST-маршрути можуть її обходити: деактивуйте плагін."
 msgstr ""
 
-#: src/Compat/Conflicts.php:239
+#: src/Compat/Conflicts.php:382
 msgid "Налаштування коментарів / відгуків не збігаються з політикою vextra-core"
 msgstr ""
 
-#: src/Compat/Conflicts.php:244
+#: src/Compat/Conflicts.php:387
 msgid "Виконайте `wp vextra reviews reconcile` (значення в БД). Якщо розбіжність лишається, плагін фільтрує опцію через option_* / pre_option_*: вимкніть цей фільтр."
 msgstr ""
 
-#: src/Compat/Conflicts.php:249
+#: src/Compat/Conflicts.php:392
+msgid "Лічильник відгуків / рейтинг товару без жодного схваленого відгуку (Rank Math друкує AggregateRating)"
+msgstr ""
+
+#: src/Compat/Conflicts.php:397
+msgid "Виконайте `wp vextra reviews recount`. Імпорт постачальника не має писати _wc_review_count / _wc_average_rating / _wc_rating_count."
+msgstr ""
+
+#: src/Compat/Conflicts.php:402
 msgid "ЗАПУСК ЗАБЛОКОВАНО: персонал без двофакторної автентифікації"
 msgstr ""
 
-#: src/Compat/Conflicts.php:254
+#: src/Compat/Conflicts.php:407
 msgid "Активуйте плагін «Two Factor» і налаштуйте TOTP + резервні коди кожному користувачу з правами керування (профіль → Two-Factor Options). Обов’язково до запуску."
 msgstr ""
 
-#: src/Compat/Conflicts.php:259
+#: src/Compat/Conflicts.php:412
 msgid "У Rank Math не вимкнено архіви авторів: логін автора може потрапити в індекс"
 msgstr ""
 
-#: src/Compat/Conflicts.php:264
+#: src/Compat/Conflicts.php:417
 msgid "Rank Math → Заголовки та мета → Автори → «Вимкнути архіви авторів» увімкнути."
 msgstr ""
 
-#: src/Compat/Conflicts.php:269
+#: src/Compat/Conflicts.php:422
 msgid "У Rank Math заповнено редактор robots.txt: він замінює базовий текст, у якому guard об’єднує свої правила"
 msgstr ""
 
-#: src/Compat/Conflicts.php:274
+#: src/Compat/Conflicts.php:427
 msgid "Залиште в редакторі рядок «Sitemap:» або очистіть редактор (Rank Math → Загальні налаштування → Редактор robots.txt)."
 msgstr ""
 
-#: src/Compat/Conflicts.php:510
+#: src/Compat/Conflicts.php:432
+msgid "Polylang ставить cookie мови (pll_language): сторінки перестають бути однаковими для всіх і ламають кеш сторінок"
+msgstr ""
+
+#: src/Compat/Conflicts.php:437
+msgid "Додайте у wp-config.php: define( 'PLL_COOKIE', false );"
+msgstr ""
+
+#: src/Compat/Conflicts.php:442
+msgid "Активний плагін входу / реєстрації / профілю поруч із кабінетом vextra-core"
+msgstr ""
+
+#: src/Compat/Conflicts.php:448
+msgid "Реєстрацію з підтвердженням e-mail (без розкриття, чи є адреса в базі), вхід і сторінки кабінету веде vextra-core. Друга форма реєстрації чи соціальний вхід обходять ці правила: деактивуйте плагін або вимкніть його форми."
+msgstr ""
+
+#: src/Compat/Conflicts.php:453
+msgid "Відкрита реєстрація WordPress (users_can_register): друга, неперевірена форма реєстрації"
+msgstr ""
+
+#: src/Compat/Conflicts.php:458
+msgid "Налаштування → Загальні → «Будь-хто може зареєструватися» вимкнути (або `wp vextra cart apply-config`). Єдина реєстрація — форма кабінету з листом-підтвердженням."
+msgstr ""
+
+#: src/Compat/Conflicts.php:463
+msgid "Увімкнено підтвердження e-mail WooCommerce: другий шлях прив’язки гостьових замовлень поруч із перевіреним акаунтом vextra-core"
+msgstr ""
+
+#: src/Compat/Conflicts.php:468
+msgid "Гостьові замовлення прив’язує лише перевірене посилання vextra-core. Виконайте `wp vextra cart apply-config` (лист WooCommerce «Підтвердьте e-mail» вимкнено) і приберіть плагін / код, що знову чіпляє wc_update_new_customer_past_orders до woocommerce_customer_email_verified."
+msgstr ""
+
+#: src/Compat/Conflicts.php:473
+msgid "Налаштування облікових записів WooCommerce відрізняються від потрібних кабінету"
+msgstr ""
+
+#: src/Compat/Conflicts.php:478
+msgid "Виконайте `wp vextra cart apply-config` (реєстрація в кабінеті ON, логін і пароль генеруються, створення акаунта на оформленні та «Замовлення отримано» OFF, нагадування про вхід ON)."
+msgstr ""
+
+#: src/Compat/Conflicts.php:783
 msgid "плагін «Two Factor» не активний"
 msgstr ""
 
-#: src/Guard/Responder.php:56
-msgid "Забагато запитів. Спробуйте за кілька секунд."
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:88
+#: src/Delivery/NovaPoshta/StoreApi.php:232
+msgid "Оберіть місто та відділення або поштомат Нової Пошти"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:89
+#: src/Delivery/NovaPoshta/StoreApi.php:192
+msgid "Оберіть місто та відділення або поштомат Нової Пошти зі списку"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:90
+#: src/Delivery/NovaPoshta/StoreApi.php:196
+msgid "Невідоме місто Нової Пошти. Оберіть місто зі списку"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:91
+#: src/Delivery/NovaPoshta/StoreApi.php:200
+msgid "Відділення або поштомат недоступні. Оберіть інше зі списку"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:92
+#: src/Delivery/NovaPoshta/StoreApi.php:203
+msgid "Відділення не належить обраному місту. Оберіть відділення зі списку"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:95
+#: src/Leads/Admin/OrderBox.php:103
+msgid "Місто"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:96
+msgid "Почніть вводити назву міста"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:97
+#: src/Leads/Admin/OrderBox.php:108
+msgid "Відділення або поштомат"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:98
+msgid "Спочатку оберіть місто"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:99
+msgid "Номер або вулиця"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:100
+#: src/Delivery/NovaPoshta/OrderMeta.php:55
+msgid "Нова Пошта"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:101
+#: src/Delivery/NovaPoshta/OrderMeta.php:54
+msgid "Відділення"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:102
+#: src/Delivery/NovaPoshta/OrderMeta.php:54
+msgid "Поштомат"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:103
+#: src/Integrations/Partners/Admin/TextsTab.php:221
+#: src/Integrations/Partners/Admin/TextsTab.php:226
+#: src/Integrations/Partners/Admin/TextsTab.php:239
+#: src/Integrations/Partners/Admin/TextsTab.php:249
+#: src/Integrations/Partners/Admin/TextsTab.php:256
+#: src/Integrations/Partners/Admin/TextsTab.php:258
+#: src/Integrations/Partners/Admin/TextsTab.php:373
+#: src/Leads/Admin/CallbacksTable.php:85
+msgid "Усі"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:104
+msgid "Тип пункту видачі"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:105
+msgid "Очистити"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:106
+msgid "Пошук…"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:107
+#: src/Integrations/Partners/Admin/GroupsTab.php:85
+#: src/Integrations/Partners/Admin/TextsTab.php:286
+#: src/Integrations/Partners/Admin/TextsTab.php:621
+msgid "Нічого не знайдено"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:108
+msgid "Введіть щонайменше 2 символи"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:109
+msgid "Забагато запитів, спробуйте за хвилину"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:110
+msgid "Не вдалося завантажити список. Перевірте з’єднання"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:111
+#: src/Integrations/Partners/Protovar/OrderActions.php:316
+msgid "Повторити"
+msgstr ""
+
+#. translators: %d: number of results
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:113
+#, php-format
+msgid "Знайдено %d"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:114
+msgid "Оберіть місто зі списку"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:115
+msgid "Оберіть відділення або поштомат зі списку"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CheckoutBlock.php:116
+msgid "Обрано"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CostGuard.php:131
+msgid "Доставка: окрім Нової Пошти (0 ₴, «за тарифами перевізника») є інші зони чи способи доставки або NP має вартість"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/CostGuard.php:136
+msgid "Виконайте `wp vextra np apply-config` і видаліть інші зони та способи доставки (flat rate, free shipping, local pickup, плагіни доставки): магазин не бере плату за доставку, її сплачує одержувач перевізнику."
+msgstr ""
+
+#: src/Delivery/NovaPoshta/Gateways.php:42
+msgid "Оплата готівкою при отриманні."
+msgstr ""
+
+#: src/Delivery/NovaPoshta/Gateways.php:73
+msgid "Накладений платіж"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/Gateways.php:87
+msgid "Оплата при отриманні у відділенні Нової Пошти"
+msgstr ""
+
+#. translators: 1: city, 2: branch or postomat
+#: src/Delivery/NovaPoshta/OrderMeta.php:76
+#, php-format
+msgid "Нова Пошта: %1$s, %2$s"
+msgstr ""
+
+#: src/Delivery/NovaPoshta/ShippingMethod.php:31
+msgid "Доставка Новою поштою: відділення або поштомат. Вартість сплачує отримувач перевізнику; у замовленні доставка = 0."
+msgstr ""
+
+#: src/Delivery/NovaPoshta/ShippingMethod.php:38
+msgid "Нова Пошта — відділення / поштомат"
+msgstr ""
+
+#. translators: %d: minutes.
+#: src/Guard/CheckoutThrottle.php:110
+#, php-format
+msgid "Забагато спроб. Спробуйте за %d хв."
 msgstr ""
 
 #: src/Guard/Responder.php:57
+msgid "Забагато запитів. Спробуйте за кілька секунд."
+msgstr ""
+
+#: src/Guard/Responder.php:58
 msgid "Забагато запитів"
 msgstr ""
 
-#: src/Integrations/Turnstile/Turnstile.php:105
+#: src/Integrations/Partners/Admin/CategoriesTab.php:46
+#: src/Integrations/Partners/Admin/CategoriesTab.php:188
+msgid "Зіставлення категорій"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:47
+msgid "Категорій партнера ще немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:47
+msgid "Якщо фід ще не підключено — спершу перевірте вкладку «Огляд». Інакше завантажте категорії командою нижче: після цього тут з'явиться список для зіставлення."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:119
+msgid "Потрібна увага: партнер змінив категорії"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:217
+#: src/Integrations/Partners/Admin/TextsTab.php:614
+msgid "Фільтр категорій"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:223
+#: src/Integrations/Partners/Admin/GroupsTab.php:63
+msgid "Пошук"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:223
+msgid "Назва, ID або категорія магазину"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:225
+#: src/Integrations/Partners/Admin/TextsTab.php:354
+msgid "Дії з вибраними"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:226
+msgid "Призначити категорію…"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:227
+msgid "Імпорт: увімкнути"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:228
+msgid "Імпорт: вимкнути"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:229
+msgid "Зняти зіставлення"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:230
+msgid "Скасувати вибір"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:233
+msgid "Вибрати всі показані"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:235
+msgid "Категорія партнера"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:236
+#: src/Integrations/Partners/Admin/TextsTab.php:625
+msgid "Товарів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:237
+#: src/Integrations/Partners/Admin/CategoriesTab.php:252
+msgid "Категорія магазину"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:239
+#: src/Integrations/Partners/Admin/TextsTab.php:303
+msgid "Стан"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:252
+msgid "Пошук категорії магазину"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:252
+msgid "Назва категорії магазину"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:252
+msgid "Категорії магазину"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:262
+msgid "Позначте рядки галочками, щоб призначити їм одну категорію магазину або змінити імпорт одразу для багатьох."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:263
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+#: src/Integrations/Partners/Admin/OrdersTab.php:83
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1235
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1250
+msgid "Дії"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:263
+msgid "Зберегти зміни (0)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:263
+msgid "Скасувати зміни"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:263
+msgid "Змін немає."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:282
+msgid "Див. попередження угорі сторінки."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:282
+msgid "Категорію магазину видалено — оберіть іншу."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/CategoriesTab.php:283
+msgid "+ підкатегорії"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:55
+msgid "Оновити"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:55
+#: src/Integrations/Partners/Admin/ProtovarPage.php:863
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1057
+msgid "Триває запуск…"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:56
+msgid "Групування"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:56
+msgid "Список оновлюється після кожної синхронізації або кнопкою «Оновити» (у черзі, читає фід)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:59
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+#: src/Integrations/Partners/Admin/TextsTab.php:259
+msgid "Назва"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:60
+msgid "Шукати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:61
+#: src/Integrations/Partners/Admin/LogTable.php:45
+#: src/Integrations/Partners/Admin/TextsTab.php:273
+msgid "Скинути"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:85
+msgid "Сумнівних груп немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:85
+msgid "Групи з'являються після синхронізації, коли схожі пропозиції відрізняються не лише кольором чи розміром."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:87
+#: src/Integrations/Partners/Admin/GroupsTab.php:93
+msgid "Можливі групи"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:93
+msgid "«Об'єднати» створює один товар з варіаціями (старі адреси переспрямовуються 301). «Не групувати» — група більше не пропонується і не об'єднується автоматично."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:96
+msgid "Ігноровані групи"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:97
+msgid "Ігноровані"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1247
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1262
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1359
+#: src/Integrations/Partners/Admin/TextsTab.php:258
+#: src/Integrations/Partners/Admin/TextsTab.php:306
+#: src/Integrations/Partners/Admin/TextsTab.php:625
+msgid "Категорія"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+msgid "Пропозицій"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+msgid "Фото"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+msgid "Чому не об'єднано"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:54
+msgid "Дроп-ціна"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:113
+msgid "Наявність"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:128
+msgid "дублі"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:130
+msgid "Повернути"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:132
+msgid "Об'єднати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:132
+msgid "Об'єднати ці пропозиції в один товар з варіаціями? Старі адреси товарів буде переспрямовано (301)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/GroupsTab.php:133
+msgid "Не групувати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:42
+#: src/Integrations/Partners/Admin/LogTable.php:57
+#: src/Integrations/Partners/Admin/ProductTextBox.php:103
+#: src/Integrations/Partners/Admin/TextsTab.php:224
+#: src/Integrations/Partners/Admin/TextsTab.php:304
+#: src/Integrations/Partners/Admin/TextsTab.php:426
+msgid "Рівень"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:42
+msgid "Від найменш до найбільш важливого: налагодження, інформація, попередження, помилка. «Помилка» — збій, який треба розібрати."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:43
+#: src/Integrations/Partners/Admin/LogTable.php:57
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1080
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1248
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1335
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1364
+msgid "Тип"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:43
+msgid "Джерело події: API, фід, імпорт, ціни, синхронізація, замовлення, вебхук, система."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:44
+#: src/Integrations/Partners/Admin/TextsTab.php:273
+msgid "Фільтрувати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:47
+#: src/Integrations/Partners/Admin/TextsTab.php:274
+msgid "Фільтри"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:51
+msgid "Скинути фільтри"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:52
+msgid "Записів за цими фільтрами немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:52
+msgid "Записів ще немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:52
+msgid "Журнал зберігається 30 днів. Події з'являються після звернень до API, імпорту, синхронізації та передачі замовлень."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:53
+#: src/Integrations/Partners/Admin/LogTable.php:84
+msgid "Події"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:57
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1080
+msgid "Час"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:57
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1080
+msgid "Повідомлення"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:57
+msgid "мс"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:72
+msgid "Контекст"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:83
+msgid "Журнал подій"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:84
+msgid "Нові записи зверху. «Контекст» розгортає технічні деталі (секрети в журнал не потрапляють)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/LogTable.php:117
+msgid "усі"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:47
+#: src/Integrations/Partners/Admin/ProtovarPage.php:849
+#: src/Integrations/Partners/Protovar/OrderStatuses.php:44
+msgid "Потребує уваги"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:53
+msgid "Усі передані"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:58
+msgid "Фільтр замовлень"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:63
+msgid "Замовлень, що потребують уваги, немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:63
+msgid "Усі передані замовлення оброблено без помилок. Якщо замовлення не передалось автоматично, воно з'явиться тут із поясненням помилки."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:63
+msgid "Показати всі передані"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:64
+msgid "Переданих замовлень ще немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:64
+msgid "Тут з'являться замовлення з товарами Protovar після оформлення (оплата накладеним платежем). У режимі dry_run вони лише перевіряються в Protovar."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:65
+#: src/Integrations/Partners/Admin/OrdersTab.php:129
+#: src/Integrations/Partners/Admin/OrdersTab.php:130
+msgid "Передані замовлення"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:130
+msgid "Статус магазину — статус замовлення в WooCommerce; Protovar — статус у системі партнера."
+msgstr ""
+
+#. translators: %s: stored mode
+#: src/Integrations/Partners/Admin/OrdersTab.php:184
+#, php-format
+msgid "(збережено: %s)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:187
+msgid "заблоковано: константа не задана"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:189
+msgid "константа задана, підтвердження немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:191
+msgid "live дозволено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:193
+msgid "останнє:"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:194
+msgid "наступне:"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:194
+#: src/Integrations/Partners/Admin/ProtovarPage.php:861
+msgid "виконується"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:197
+#: src/Integrations/Partners/Protovar/OrderActions.php:290
+msgid "Режим"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:197
+msgid "off — нічого не передається; dry_run — перевірка в Protovar без реального замовлення; live — реальні замовлення."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:199
+msgid "Опитування статусів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:205
+#: src/Integrations/Partners/Admin/ProtovarPage.php:891
+msgid "Змінити режим"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:211
+msgid "Розумію: live створює реальні замовлення в Protovar"
+msgstr ""
+
+#. translators: %s: confirmation word
+#: src/Integrations/Partners/Admin/OrdersTab.php:213
+#, php-format
+msgid "Введіть %s:"
+msgstr ""
+
+#. translators: %s: confirmation word
+#: src/Integrations/Partners/Admin/OrdersTab.php:213
+msgid "Підтвердження"
+msgstr ""
+
+#. translators: %s: confirmation word
+#: src/Integrations/Partners/Admin/OrdersTab.php:213
+msgid "Додатковий захист: слово LIVE, позначка і константа VX_PROTOVAR_LIVE_ORDERS у wp-config.php."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:215
+msgid "Зберегти режим"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:217
+msgid "Режим передачі"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/OrdersTab.php:217
+msgid "Реальна передача вмикається лише свідомо — три незалежні перемикачі."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:55
+msgid "Націнка товару"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:60
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1249
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1340
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1365
+msgid "Значення"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:63
+msgid "ціна за правилами націнки"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:64
+msgid "мінімум: дроп + 1"
+msgstr ""
+
+#. translators: %s: minimum price
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:119
+#, php-format
+msgid "Націнка менша за 1 ₴: ціну піднято до мінімальної (дроп + 1, округлено до …9) — %s ₴."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:135
+msgid "Націнка товару: невідомий тип."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:141
+msgid "Націнка товару: значення має бути числом ≥ 0. Не збережено."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:144
+msgid "Націнка товару: відсоток не більший за 500. Не збережено."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductPricingFields.php:147
+msgid "Націнка товару: фіксована сума не більша за 100 000 ₴. Не збережено."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:55
+msgid "Текст з фіду"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:56
+msgid "Складений з характеристик"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:57
+msgid "Чернетка (ШІ)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:58
+msgid "Перевірено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:59
+msgid "Написано вручну"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:72
+msgid "Текст товару"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:98
+#: src/Integrations/Partners/Admin/TextsTab.php:221
+#: src/Integrations/Partners/Admin/TextsTab.php:375
+msgid "Стан тексту"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:104
+#: src/Integrations/Partners/Admin/TextsTab.php:231
+#: src/Integrations/Partners/Admin/TextsTab.php:403
+msgid "Без рівня"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:109
+msgid "Не оновлювати текст з фіду"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:115
+msgid "Перевірив"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:117
+#: src/Integrations/Partners/Admin/TextsTab.php:237
+#: src/Integrations/Partners/Admin/TextsTab.php:305
+#: src/Integrations/Partners/Admin/TextsTab.php:428
+msgid "Індексація"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:117
+msgid "дозволена"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:117
+msgid "закрита (noindex)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:121
+msgid "Захищено автоматично (не перевірено)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:129
+msgid "Індексація товару відкривається лише для перевіреного тексту або за порогами якості. «Перевірено» / «Написано вручну» фіксує вас як автора перевірки."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:142
+msgid "Авто (лише для короткого тексту)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:143
+msgid "Завжди показувати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:144
+msgid "Не показувати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:146
+msgid "Складений блок з характеристик"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:153
+msgid "Блок зараз показується на сторінці товару над описом."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:153
+msgid "Блок зараз не показується."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:154
+msgid "Складений текст:"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:154
+msgid "З наявних характеристик речення не складаються."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:173
+msgid "Текст фіду не збережено: схожість із фідом не перевірено."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:176
+msgid "текстом фіду"
+msgstr ""
+
+#. translators: 1: percent 2: closest match (feed or product name) 3: threshold percent
+#: src/Integrations/Partners/Admin/ProductTextBox.php:178
+#, php-format
+msgid "Текст збігається на %1$d%% з: %2$s (поріг %3$d%%)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:199
+msgid "Текст збігається з українським: RU-сторінка буде дублікатом UA."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php:203
+msgid "Текст коротший за 150 символів."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:156
+msgid "Відкрити огляд"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:245
+#: src/Integrations/Partners/Admin/ProtovarPage.php:249
+msgid "Некоректні дані."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:315
+msgid "Цю групу не можна об'єднати."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:354
+msgid "Невідома група."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:386
+msgid "Ліміт нових товарів на добу збережено."
+msgstr ""
+
+#. translators: %d: maximum daily cap
+#: src/Integrations/Partners/Admin/ProtovarPage.php:389
+#, php-format
+msgid "Значення більше за максимум: збережено %d."
+msgstr ""
+
+#. translators: %d: maximum daily cap
+#: src/Integrations/Partners/Admin/ProtovarPage.php:392
+#, php-format
+msgid "Ліміт не збережено: введіть ціле число від 0 до %d."
+msgstr ""
+
+#. translators: %d: rows
+#: src/Integrations/Partners/Admin/ProtovarPage.php:628
+#, php-format
+msgid "порожній текст: %d"
+msgstr ""
+
+#. translators: %d: rows
+#: src/Integrations/Partners/Admin/ProtovarPage.php:632
+#, php-format
+msgid "не товар Protovar або немає прав: %d"
+msgstr ""
+
+#. translators: 1: changed 2: skipped 3: reasons
+#: src/Integrations/Partners/Admin/ProtovarPage.php:635
+#, php-format
+msgid "Змінено: %1$d, пропущено: %2$d%3$s."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:637
+msgid "Нічого не вибрано."
+msgstr ""
+
+#. translators: %d: max rows
+#: src/Integrations/Partners/Admin/ProtovarPage.php:640
+#, php-format
+msgid "Вибрано забагато рядків (максимум %d за раз). Нічого не змінено."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:642
+msgid "Оберіть дію зі списку."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:644
+msgid "Файл не прийнято: "
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:646
+msgid "Файл перевірено. Нічого ще не записано: перегляньте результат нижче."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:648
+msgid "Імпорт виконано."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:650
+msgid "Імпорт скасовано, файл видалено."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:703
+msgid "Тексти"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:704
+msgid "Розділи Protovar"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:720
+#: src/Integrations/Partners/Admin/TextsTab.php:289
+#: src/Integrations/Partners/Admin/TextsTab.php:335
+msgid "Тексти товарів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:720
+msgid "Скільки текстів з фіду, чернеток і перевірених, які сторінки відкриті для індексації. Звідси експортуються й імпортуються тексти (CSV)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:780
+#: src/Integrations/Partners/Admin/ProtovarPage.php:796
+msgid "Не підключено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:782
+msgid "Помилка з'єднання"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:784
+msgid "Підключено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:787
+msgid "огляд"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:788
+msgid "Стан інтеграції з партнером Protovar: чи працює з'єднання, коли востаннє оновлювався каталог і чи є замовлення, що потребують вашої уваги. Налаштування — у вкладках вище."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:797
+msgid "Задайте ключ API і фіди в wp-config.php (VX_PROTOVAR_*)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:799
+#: src/Integrations/Partners/Admin/ProtovarPage.php:857
+msgid "Помилка"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:803
+msgid "Активний"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:804
+msgid "Партнер:"
+msgstr ""
+
+#. translators: %s: time
+#: src/Integrations/Partners/Admin/ProtovarPage.php:808
+#, php-format
+msgid "Призупинено до %s"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:810
+msgid "Очікує пробного виклику"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:812
+msgid "Працює"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:814
+#: src/Integrations/Partners/Admin/ProtovarPage.php:815
+msgid "Захист від збоїв API"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:815
+msgid "Circuit breaker: після 5 помилок поспіль виклики до Protovar тимчасово призупиняються, щоб не перевантажувати API. Після паузи робиться пробний виклик; «Скинути» знімає паузу вручну."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:824
+msgid "З'єднання"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:824
+msgid "Перевірка ключа API на стороні Protovar. Показує статус акаунта партнера."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:833
+msgid "доступно"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:843
+msgid "Дані з'являться після підключення."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:845
+msgid "Баланс"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:845
+msgid "Суми з акаунта партнера: доступно, очікує, депозит, зароблено. Валюта — як повертає API."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:849
+msgid "Усе гаразд"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:850
+msgid "Ці замовлення не передано партнеру — потрібна ваша дія."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:850
+msgid "Немає замовлень, що чекають на дію."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:851
+msgid "Відкрити замовлення"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:852
+msgid "Замовлення «Потребує уваги»"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:852
+msgid "Замовлення, які не вдалося передати партнеру автоматично: помилка перевірки, недостатньо даних, збій API. Нічого не відправлено — потрібна ваша дія."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:859
+msgid "Ще не було"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:861
+msgid "наступна:"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:865
+msgid "Синхронізація каталогу"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:865
+msgid "Коли востаннє оновлювалися ціни та наявність з фіду партнера і коли заплановано наступний запуск (Action Scheduler)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:868
+msgid "імпортовано (UA)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:872
+#: src/Integrations/Partners/Admin/TextsTab.php:66
+msgid "Товари"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:872
+msgid "Скільки товарів партнера імпортовано у ваш магазин (UA) і скільки їх у фіді."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:882
+#: src/Integrations/Partners/Admin/ProtovarPage.php:885
+msgid "Live заблоковано"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:883
+msgid "Не задано VX_PROTOVAR_LIVE_ORDERS у wp-config.php."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:886
+msgid "Немає підтвердження адміністратора."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:888
+msgid "Live увімкнено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:888
+msgid "Live дозволено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:893
+msgid "Режим замовлень"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:894
+msgid "off — нічого не передається; dry_run — лише перевірка в Protovar; live — реальні замовлення."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:946
+#: src/Integrations/Partners/Admin/ProtovarPage.php:952
+msgid "Перше налаштування"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:947
+msgid "Налаштування завершено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:948
+msgid "Чотири кроки до першого імпорту. Усі виконані — блок згорнуто."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:952
+msgid "Чотири кроки до першого імпорту. Поточний крок виділено."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:966
+msgid "Конфігурація"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:967
+msgid "Значення ключів і адрес фідів не показуються. Змінюються в wp-config.php."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:968
+msgid "Секрети зберігаються у wp-config.php (VX_PROTOVAR_*), не в базі даних."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:985
+msgid "Статистики фіду ще немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:985
+msgid "Запустіть команду нижче — після цього тут з'являться кількість товарів, наявність і категорії."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:987
+msgid "Фід партнера"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:987
+msgid "Оновити статистику:"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1057
+msgid "Імпортувати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1057
+msgid "Оновити зараз"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1072
+msgid "Каталог"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1072
+msgid "Синхронізація та імпорт"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1072
+msgid "Імпорт додає товари зіставлених категорій; «Оновити зараз» оновлює ціни й наявність. Обидві дії виконуються в черзі."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1074
+msgid "Групування (варіації)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1078
+msgid "Помилок немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1078
+msgid "Останні помилки імпорту та синхронізації з'являться тут."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1092
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1095
+msgid "Останні помилки"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1094
+msgid "Усі помилки в журналі"
+msgstr ""
+
+#. translators: %s: date and time of the last run
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1114
+msgid "У черзі"
+msgstr ""
+
+#. translators: %s: date and time of the last run
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1114
+#, php-format
+msgid "У черзі (станом на %s)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1117
+msgid "Створено сьогодні"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1117
+msgid "Нові пропозиції партнера (товар або варіація разом з RU-копією), створені сьогодні за часом сайту."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1118
+msgid "Нові пропозиції, що чекають на створення після останнього запуску імпорту або синхронізації."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1119
+msgid "Орієнтовно днів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1120
+msgid "Ліміт за запуск"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1120
+msgid "Скільки нових товарів створює один запуск. Змінюється лише в коді (фільтр)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1124
+msgid "Створення нових товарів призупинено (ліміт на добу 0). Ціни й наявність оновлюються як завжди."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1128
+msgid "Ліміт на добу"
+msgstr ""
+
+#. translators: %d: maximum daily cap
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1131
+#, php-format
+msgid "Від 0 до %d нових пропозицій на добу; 0 — призупинити створення нових товарів. Значення може змінити фільтр у коді."
+msgstr ""
+
+#. translators: %d: effective daily cap
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1133
+#, php-format
+msgid "Зараз діє %d (змінено фільтром)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1134
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1310
+msgid "Зберегти"
+msgstr ""
+
+#. translators: %d: new products per run
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1136
+#, php-format
+msgid "Нові товари партнера з'являються поступово: не більше ліміту на добу і %d за один запуск. Оновлення вже створених товарів не обмежуються."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1137
+msgid "Публікація нових товарів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1219
+msgid "Націнка"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1220
+msgid "Правила, за якими до дроп-ціни партнера додається ваша націнка: з вирівнюванням на межах діапазонів, мінімум дроп + 1 ₴, округлення вгору до …9."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1230
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1242
+msgid "Діапазони націнки"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1240
+msgid "+ Діапазон"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1242
+msgid "Діапазони йдуть без розривів: «Від» береться з попереднього «До»."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1246
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1258
+msgid "Націнка за категорією"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1256
+msgid "Окремих правил для категорій немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1256
+msgid "Правило категорії перекриває діапазони для всіх товарів цієї категорії та її підкатегорій."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1257
+msgid "+ Категорія"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1258
+msgid "Пріоритет: правило товару → правило категорії → діапазони."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1261
+msgid "Дроп-ціна, ₴"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1262
+msgid "Категорія (необов'язково)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1262
+msgid "Підставте категорію, щоб побачити ціну з урахуванням її правила."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1273
+msgid "Перегляд ціни"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1273
+msgid "Розрахунок робить той самий рушій, що й для товарів, за поточними (ще не збереженими) значеннями форми."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1297
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1306
+msgid "Контрольні ціни"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1297
+msgid "Дроп, ₴"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1297
+msgid "Ціна, ₴"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1297
+msgid "Націнка, ₴"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1306
+msgid "Контрольні точки показують, що ціна не «стрибає» на межах діапазонів (вирівнювання)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1309
+msgid "Дії з правилами"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1313
+msgid "Зберегти / скинути правила також запускає перерахунок."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1335
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1364
+msgid "₴ (фіксовано)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1337
+msgid "Від"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1338
+msgid "До"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1341
+msgid "Видалити діапазон"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/ProtovarPage.php:1366
+msgid "Видалити правило категорії"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:67
+#: src/Integrations/Partners/Admin/TextsTab.php:648
+msgid "Категорії без тексту"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:68
+msgid "Імпорт / експорт CSV"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:76
+msgid "Розділи вкладки «Тексти»"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:240
+#: src/Integrations/Partners/Admin/TextsTab.php:428
+msgid "Відкрита"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:241
+msgid "Закрита (noindex)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:247
+#: src/Integrations/Partners/Admin/TextsTab.php:427
+msgid "Короткий текст"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:250
+msgid "Так (< 150 символів)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:251
+msgid "Ні"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:256
+#: src/Integrations/Partners/Admin/TextsTab.php:300
+#: src/Leads/Admin/CallbacksTable.php:56
+msgid "Мова"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:262
+msgid "На сторінці"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:271
+msgid "Очікує перекладу RU"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:282
+msgid "Експорт CSV (за фільтром)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:286
+msgid "Товарів Protovar ще немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:287
+msgid "Після імпорту товарів тут з'явиться список їхніх текстів."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:287
+msgid "Змініть фільтри або натисніть «Скинути»."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:298
+msgid "Вибрати всі на сторінці"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:301
+msgid "Символів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:302
+msgid "Слів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:315
+msgid "RU очікує"
+msgstr ""
+
+#. translators: %s: product name
+#: src/Integrations/Partners/Admin/TextsTab.php:317
+#, php-format
+msgid "Вибрати: %s"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:320
+msgid "короткий"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:324
+msgid "так"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:324
+msgid "ні"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:334
+msgid "Тексти товарів Protovar"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:335
+msgid "Позначте рядки і оберіть дію. «Позначити перевіреним» відкриває сторінку для індексації, якщо вона проходить пороги якості."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:347
+msgid "Дія з вибраними…"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:348
+msgid "Позначити перевіреним"
+msgstr ""
+
+#. translators: %s: tier code
+#: src/Integrations/Partners/Admin/TextsTab.php:351
+#, php-format
+msgid "Рівень: %s"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:353
+msgid "Рівень: без рівня"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:354
+msgid "Дія з вибраними"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:355
+msgid "Застосувати"
+msgstr ""
+
+#. translators: %d: max rows
+#: src/Integrations/Partners/Admin/TextsTab.php:356
+#, php-format
+msgid "Не більше %d рядків за раз."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:379
+msgid "Разом"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:426
+msgid "Фільтр за рівнем"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:427
+msgid "Короткі (< 150)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:427
+msgid "Достатньої довжини"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:427
+msgid "Фільтр за довжиною"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:428
+msgid "Закрита"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:428
+msgid "Фільтр за індексацією"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:430
+msgid "RU-товари, що очікують перекладу"
+msgstr ""
+
+#. translators: %s: number of products
+#: src/Integrations/Partners/Admin/TextsTab.php:433
+#, php-format
+msgid "Огляд текстів (%s товарів)"
+msgstr ""
+
+#. translators: %s: number of products
+#: src/Integrations/Partners/Admin/TextsTab.php:434
+msgid "Стани текстів за мовами"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:435
+msgid "Усі числа рахуються з бази одним запитом на групу; кожне — посилання на відповідний фільтр."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:570
+msgid "UA без тексту"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:570
+msgid "Категорії, у яких порожні і вступний текст, і опис."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:571
+msgid "RU без тексту"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:571
+msgid "Українські категорії, у чиєї RU-пари немає ні вступного тексту, ні опису (або пари немає)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:573
+msgid "Категорії без власного тексту"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:594
+msgid "Немає тексту (UA)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:595
+msgid "UA є, RU-пара без тексту"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:596
+msgid "Немає RU-пари"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:613
+msgid "Показати й порожні категорії"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:613
+msgid "Лише категорії з товарами"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:621
+#: src/Integrations/Partners/Admin/TextsTab.php:648
+msgid "Категорії"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:621
+msgid "У цьому фільтрі всі категорії мають текст."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:624
+msgid "є"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:624
+msgid "немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:625
+msgid "Вступ UA"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:625
+msgid "Опис UA"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:626
+msgid "RU-пара"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:632
+msgid "Відкрити"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:632
+msgid "вступ"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:632
+msgid "опис"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:634
+msgid "пари немає"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:648
+msgid "Текст категорії редагується на її власній сторінці (посилання в першій колонці)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:692
+msgid "Експортуйте тексти (кнопка «Експорт CSV» на вкладці «Товари» — вона бере поточний фільтр)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:693
+msgid "Відредагуйте колонку current_text (або text). Колонку id не змінюйте."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:694
+msgid "Завантажте файл: спершу буде попередній перегляд, нічого не записується."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:696
+msgid "Файл CSV"
+msgstr ""
+
+#. translators: 1: max rows 2: max MB
+#: src/Integrations/Partners/Admin/TextsTab.php:697
+#, php-format
+msgid "До %1$d рядків і %2$d МБ. Роздільник «;», «,» або табуляція визначається автоматично. Більші файли — командою WP-CLI."
+msgstr ""
+
+#. translators: 1: max rows 2: max MB
+#: src/Integrations/Partners/Admin/TextsTab.php:698
+msgid "Завантажити і перевірити"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:700
+msgid "Імпорт текстів з CSV"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:700
+msgid "Імпортований текст отримує стан «Чернетка (ШІ)» або «Написано вручну», блокування оновлення з фіду і ніколи не відкриває індексацію сам: схвалення — окремою дією «Позначити перевіреним»."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:724
+#: src/Leads/Admin/CallbacksTable.php:83
+msgid "Нові"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:724
+msgid "Перший власний текст замість тексту з фіду."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:725
+msgid "Змінені"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:725
+msgid "Заміна вже власного тексту."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:726
+#: src/Integrations/Partners/Protovar/TextsCsv.php:106
+msgid "Без змін"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:726
+msgid "Текст збігається з поточним — пропускається."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:727
+msgid "Відхилено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:727
+msgid "Рядки з помилкою — причина в таблиці нижче."
+msgstr ""
+
+#. translators: 1: rows 2: warnings
+#: src/Integrations/Partners/Admin/TextsTab.php:728
+#, php-format
+msgid "Рядків у файлі: %1$d. З попередженнями: %2$d (не блокують запис)."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:730
+msgid "Рядок"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:730
+msgid "Результат"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:730
+msgid "Схожість"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:730
+msgid "Попередження"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:735
+msgid "без змін"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:737
+msgid "новий"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:737
+msgid "змінено"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:742
+msgid "н/д"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:747
+msgid "текст фіду"
+msgstr ""
+
+#. translators: %s: closest product
+#: src/Integrations/Partners/Admin/TextsTab.php:748
+#, php-format
+msgid "найближчий: %s"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:764
+msgid "Стан імпортованих текстів"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:765
+msgid "Чернетка (ШІ) — за замовчуванням"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:766
+msgid "Написано вручну (схвалення все одно окремою дією)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:767
+msgid "Дозволити перезапис схвалених текстів (перевірених / ручних з автором)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:768
+msgid "Записати тексти? Дію не можна скасувати зі сторінки (зробіть резервну копію БД)."
+msgstr ""
+
+#. translators: %d: rows
+#: src/Integrations/Partners/Admin/TextsTab.php:768
+#, php-format
+msgid "Записати (%d)"
+msgstr ""
+
+#. translators: %d: rows
+#: src/Integrations/Partners/Admin/TextsTab.php:769
+#: src/Integrations/Partners/Protovar/OrderActions.php:319
+msgid "Скасувати"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:770
+msgid "Показати без дозволу перезапису схвалених"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:770
+msgid "Показати з дозволом перезапису схвалених"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:771
+msgid "Попередній перегляд (нічого не записано)"
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:771
+msgid "Рядки файлу"
+msgstr ""
+
+#. translators: 1: applied 2: skipped
+#: src/Integrations/Partners/Admin/TextsTab.php:780
+#, php-format
+msgid "Записано: %1$d. Пропущено: %2$d."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:782
+msgid "Час виконання вичерпано: частину рядків записано. Завантажте файл ще раз — записані рядки будуть позначені «без змін»."
+msgstr ""
+
+#: src/Integrations/Partners/Admin/TextsTab.php:791
+msgid "Результат імпорту"
+msgstr ""
+
+#. translators: %d: item count (1, 21, 31 ...).
+#: src/Integrations/Partners/Protovar/ComposedSummary.php:293
+#, php-format
+msgid "%d предмет"
+msgstr ""
+
+#. translators: %d: item count (2-4, 22-24 ...).
+#: src/Integrations/Partners/Protovar/ComposedSummary.php:295
+#, php-format
+msgid "%d предмети"
+msgstr ""
+
+#. translators: %d: item count (0, 5-20, 25-30 ...).
+#: src/Integrations/Partners/Protovar/ComposedSummary.php:297
+#, php-format
+msgid "%d предметів"
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:25
+#, php-format
+msgid "Тип — %1$s, об’єм — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:27
+#, php-format
+msgid "Вид товару: «%1$s». Місткість — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:29
+#, php-format
+msgid "Об’єм становить %2$s, тип — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:31
+#, php-format
+msgid "Якщо коротко: %1$s, %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:33
+#, php-format
+msgid "У характеристиках вказано тип — %1$s — та об’єм %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:35
+#, php-format
+msgid "Об’єм %2$s: %1$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:37
+#, php-format
+msgid "Модель на %2$s — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:41
+#, php-format
+msgid "Тип — %1$s, матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:43
+#, php-format
+msgid "Вид товару: «%1$s». Виготовлено з матеріалу: %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:45
+#, php-format
+msgid "Матеріал — %2$s; тип товару — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:47
+#, php-format
+msgid "Якщо коротко: %1$s, матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:49
+#, php-format
+msgid "У характеристиках вказано тип — %1$s — та матеріал: %2$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:53
+#, php-format
+msgid "Тип — %1$s, бренд — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:55
+#, php-format
+msgid "Бренд — %2$s; вид товару: «%1$s»."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:57
+#, php-format
+msgid "Торгова марка — %2$s, тип — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:59
+#, php-format
+msgid "Якщо коротко: %1$s від бренду %2$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:61
+#, php-format
+msgid "У характеристиках вказано тип — %1$s — і бренд %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:65
+#, php-format
+msgid "Тип — %1$s, розмір — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:67
+#, php-format
+msgid "Вид товару: «%1$s». Габарити — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:69
+#, php-format
+msgid "Розмір — %2$s; тип — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:71
+#, php-format
+msgid "Коротко: тип — %1$s, розмір %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:73
+#, php-format
+msgid "У характеристиках вказано тип — %1$s — та розмір %2$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:77
+#, php-format
+msgid "Матеріал — %1$s, об’єм — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:79
+#, php-format
+msgid "Виготовлено з матеріалу: %1$s. Об’єм — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:81
+#, php-format
+msgid "Об’єм %2$s, матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:83
+#, php-format
+msgid "Вказано матеріал — %1$s — і місткість %2$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:85
+#, php-format
+msgid "Основні параметри: матеріал — %1$s; об’єм — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:89
+#, php-format
+msgid "Матеріал — %1$s, колір — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:91
+#, php-format
+msgid "Колір — %2$s; виготовлено з матеріалу: %1$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:93
+#, php-format
+msgid "Основні параметри: матеріал — %1$s; колір — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:95
+#, php-format
+msgid "Матеріал: %1$s; колір: %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:97
+#, php-format
+msgid "Колірне рішення — %2$s, матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: volume 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:101
+#, php-format
+msgid "Об’єм — %1$s, колір — %2$s."
+msgstr ""
+
+#. translators: 1: volume 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:103
+#, php-format
+msgid "Колір — %2$s; об’єм — %1$s."
+msgstr ""
+
+#. translators: 1: volume 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:105
+#, php-format
+msgid "Місткість — %1$s, колірне рішення — %2$s."
+msgstr ""
+
+#. translators: 1: volume 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:107
+#, php-format
+msgid "Вказано об’єм %1$s і колір: %2$s."
+msgstr ""
+
+#. translators: 1: volume 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:109
+#, php-format
+msgid "Основні параметри: об’єм — %1$s; колір — %2$s."
+msgstr ""
+
+#. translators: 1: size 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:113
+#, php-format
+msgid "Розмір — %1$s, матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: size 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:115
+#, php-format
+msgid "Габарити — %1$s; виготовлено з матеріалу: %2$s."
+msgstr ""
+
+#. translators: 1: size 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:117
+#, php-format
+msgid "Матеріал — %2$s, розмір — %1$s."
+msgstr ""
+
+#. translators: 1: size 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:119
+#, php-format
+msgid "Вказано розмір %1$s і матеріал: %2$s."
+msgstr ""
+
+#. translators: 1: size 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:121
+#, php-format
+msgid "Основні параметри: розмір — %1$s; матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:125
+#, php-format
+msgid "Колір — %1$s."
+msgstr ""
+
+#. translators: 1: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:127
+#, php-format
+msgid "Колірне рішення: %1$s."
+msgstr ""
+
+#. translators: 1: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:129
+#, php-format
+msgid "У характеристиках вказано колір: %1$s."
+msgstr ""
+
+#. translators: 1: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:131
+#, php-format
+msgid "Колір товару — %1$s."
+msgstr ""
+
+#. translators: 1: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:133
+#, php-format
+msgid "Колір виробу — %1$s."
+msgstr ""
+
+#. translators: 1: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:137
+#, php-format
+msgid "Об’єм — %1$s."
+msgstr ""
+
+#. translators: 1: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:139
+#, php-format
+msgid "Місткість: %1$s."
+msgstr ""
+
+#. translators: 1: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:141
+#, php-format
+msgid "У характеристиках вказано об’єм: %1$s."
+msgstr ""
+
+#. translators: 1: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:143
+#, php-format
+msgid "Об’єм виробу становить %1$s."
+msgstr ""
+
+#. translators: 1: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:145
+#, php-format
+msgid "Заявлена місткість — %1$s."
+msgstr ""
+
+#. translators: 1: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:149
+#, php-format
+msgid "Матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:151
+#, php-format
+msgid "Виготовлено з матеріалу: %1$s."
+msgstr ""
+
+#. translators: 1: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:153
+#, php-format
+msgid "У характеристиках вказано матеріал: %1$s."
+msgstr ""
+
+#. translators: 1: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:155
+#, php-format
+msgid "Матеріал виробу: %1$s."
+msgstr ""
+
+#. translators: 1: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:157
+#, php-format
+msgid "Із чого зроблено: %1$s."
+msgstr ""
+
+#. translators: 1: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:161
+#, php-format
+msgid "Розмір — %1$s."
+msgstr ""
+
+#. translators: 1: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:163
+#, php-format
+msgid "Габарити: %1$s."
+msgstr ""
+
+#. translators: 1: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:165
+#, php-format
+msgid "У характеристиках вказано розмір: %1$s."
+msgstr ""
+
+#. translators: 1: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:167
+#, php-format
+msgid "Розміри виробу — %1$s."
+msgstr ""
+
+#. translators: 1: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:169
+#, php-format
+msgid "Заявлені габарити — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:173
+#, php-format
+msgid "У комплекті — %1$s; призначення — %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:175
+#, php-format
+msgid "Комплектація: %1$s. Призначення: %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:177
+#, php-format
+msgid "Призначення — %2$s; у комплекті %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:179
+#, php-format
+msgid "Кількість у комплекті — %1$s, сфера використання: %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:181
+#, php-format
+msgid "Продається набором: %1$s. Використання — %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:185
+#, php-format
+msgid "У комплекті — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:187
+#, php-format
+msgid "Комплектація: %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:189
+#, php-format
+msgid "Продається набором: %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:191
+#, php-format
+msgid "Кількість у комплекті: %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:193
+#, php-format
+msgid "В упаковці — %1$s."
+msgstr ""
+
+#. translators: 1: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:197
+#, php-format
+msgid "Призначення — %1$s."
+msgstr ""
+
+#. translators: 1: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:199
+#, php-format
+msgid "Сфера використання: %1$s."
+msgstr ""
+
+#. translators: 1: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:201
+#, php-format
+msgid "У характеристиках вказано призначення: %1$s."
+msgstr ""
+
+#. translators: 1: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:203
+#, php-format
+msgid "Використання — %1$s."
+msgstr ""
+
+#. translators: 1: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:205
+#, php-format
+msgid "За призначенням: %1$s."
+msgstr ""
+
+#. translators: 1: purpose (after the word for)
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:209
+#, php-format
+msgid "Підходить для: %1$s."
+msgstr ""
+
+#. translators: 1: purpose (after the word for)
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:211
+#, php-format
+msgid "Підійде для: %1$s."
+msgstr ""
+
+#. translators: 1: purpose (after the word for)
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:213
+#, php-format
+msgid "Використовується для: %1$s."
+msgstr ""
+
+#. translators: 1: purpose (after the word for)
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:215
+#, php-format
+msgid "Для чого підходить: %1$s."
+msgstr ""
+
+#. translators: 1: purpose (after the word for)
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:217
+#, php-format
+msgid "Де застосовувати: %1$s."
+msgstr ""
+
+#. translators: 1: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:221
+#, php-format
+msgid "Бренд — %1$s."
+msgstr ""
+
+#. translators: 1: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:223
+#, php-format
+msgid "Торгова марка: %1$s."
+msgstr ""
+
+#. translators: 1: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:225
+#, php-format
+msgid "У характеристиках вказано бренд: %1$s."
+msgstr ""
+
+#. translators: 1: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:227
+#, php-format
+msgid "Товар представлено під брендом «%1$s»."
+msgstr ""
+
+#. translators: 1: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:229
+#, php-format
+msgid "Марка — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:235
+#, php-format
+msgid "Для дому: %1$s об’ємом %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:237
+#, php-format
+msgid "Для дому та саду: тип — %1$s, місткість — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:239
+#, php-format
+msgid "Каталог «Дім і сад»: %1$s, об’єм — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:241
+#, php-format
+msgid "Товар для дому. Тип — %1$s; об’єм — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:243
+#, php-format
+msgid "Дім і сад: %1$s, %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:245
+#, php-format
+msgid "Для домашнього вжитку: %1$s на %2$s."
+msgstr ""
+
+#. translators: 1: type 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:247
+#, php-format
+msgid "Побутове: %1$s, %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:251
+#, php-format
+msgid "Для дому: %1$s, матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:253
+#, php-format
+msgid "Дім і сад — %1$s; матеріал: %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:255
+#, php-format
+msgid "Товар для дому. Тип — %1$s; матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:257
+#, php-format
+msgid "Для дому та саду: %1$s. Матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:259
+#, php-format
+msgid "Домашній вжиток: %1$s; виготовлено з матеріалу: %2$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:263
+#, php-format
+msgid "Для дому: матеріал — %1$s, об’єм — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:265
+#, php-format
+msgid "Дім і сад: виготовлено з матеріалу — %1$s; місткість %2$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:267
+#, php-format
+msgid "Місткість — %2$s; матеріал — %1$s. Для дому та саду."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:269
+#, php-format
+msgid "Товар для дому. Об’єм — %2$s, матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: material 2: volume
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:271
+#, php-format
+msgid "Побутові параметри: об’єм — %2$s; матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:275
+#, php-format
+msgid "Для дому: у комплекті — %1$s; призначення — %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:277
+#, php-format
+msgid "Дім і сад. Комплектація: %1$s; призначення — %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:279
+#, php-format
+msgid "Набір для дому: %1$s. Призначення — %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:281
+#, php-format
+msgid "Призначення — %2$s. Кількість у комплекті: %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:283
+#, php-format
+msgid "Побутове використання: %2$s; у комплекті %1$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:289
+#, php-format
+msgid "Електроніка: тип — %1$s, бренд — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:291
+#, php-format
+msgid "Бренд — %2$s; вид пристрою: «%1$s»."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:293
+#, php-format
+msgid "У розділі «Електроніка» — %1$s від бренду %2$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:295
+#, php-format
+msgid "Модель бренду %2$s; тип — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: brand
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:297
+#, php-format
+msgid "Пристрої: %1$s, торгова марка — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:301
+#, php-format
+msgid "Електроніка: тип — %1$s, матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:303
+#, php-format
+msgid "Тип — %1$s; у виготовленні вказано матеріал: %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:305
+#, php-format
+msgid "У розділі «Електроніка» — %1$s; матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:307
+#, php-format
+msgid "Пристрій типу «%1$s», матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:309
+#, php-format
+msgid "Матеріал — %2$s; тип пристрою — %1$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:313
+#, php-format
+msgid "Електроніка: матеріал — %1$s, колір — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:315
+#, php-format
+msgid "Колір пристрою — %2$s; матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:317
+#, php-format
+msgid "У каталозі «Електроніка» — матеріал %1$s, колір %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:319
+#, php-format
+msgid "Зовнішній вигляд: колір — %2$s, матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:321
+#, php-format
+msgid "Вказано матеріал — %1$s — і колір %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:325
+#, php-format
+msgid "Електроніка в комплекті — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:327
+#, php-format
+msgid "У наборі: %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:329
+#, php-format
+msgid "Постачається в кількості: %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:331
+#, php-format
+msgid "Склад комплекту — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:333
+#, php-format
+msgid "У коробці — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:339
+#, php-format
+msgid "Для спорту та відпочинку: %1$s, матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:341
+#, php-format
+msgid "У розділі «Спорт і відпочинок» — %1$s; матеріал: %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:343
+#, php-format
+msgid "Активний відпочинок. Тип — %1$s; матеріал — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:345
+#, php-format
+msgid "Матеріал — %2$s; тип товару для відпочинку — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: material
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:347
+#, php-format
+msgid "Спорт і відпочинок: %1$s, виготовлено з матеріалу — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:351
+#, php-format
+msgid "Для спорту та відпочинку: %1$s, розмір — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:353
+#, php-format
+msgid "У розділі «Спорт і відпочинок» — %1$s; габарити: %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:355
+#, php-format
+msgid "Активний відпочинок. Тип — %1$s; розмір — %2$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:357
+#, php-format
+msgid "Розмір — %2$s; тип товару для відпочинку — %1$s."
+msgstr ""
+
+#. translators: 1: type 2: size
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:359
+#, php-format
+msgid "Спорт і відпочинок: %1$s, розміри — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:363
+#, php-format
+msgid "Для відпочинку: матеріал — %1$s, колір — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:365
+#, php-format
+msgid "Колір — %2$s; матеріал — %1$s. Спорт і відпочинок."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:367
+#, php-format
+msgid "Спорт і відпочинок: виготовлено з матеріалу — %1$s; колір — %2$s."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:369
+#, php-format
+msgid "Матеріал — %1$s, колір — %2$s. Для активного відпочинку."
+msgstr ""
+
+#. translators: 1: material 2: colour
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:371
+#, php-format
+msgid "Для активного відпочинку: колір — %2$s, матеріал — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:375
+#, php-format
+msgid "Для спорту та відпочинку: у комплекті — %1$s; призначення — %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:377
+#, php-format
+msgid "Спорт і відпочинок. Комплектація: %1$s; призначення — %2$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:379
+#, php-format
+msgid "Призначення — %2$s. У комплекті — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:381
+#, php-format
+msgid "Для активного відпочинку: %2$s; кількість у комплекті — %1$s."
+msgstr ""
+
+#. translators: 1: set count phrase 2: purpose
+#: src/Integrations/Partners/Protovar/data/composed-templates.php:383
+#, php-format
+msgid "У наборі %1$s; сфера використання — %2$s."
+msgstr ""
+
+#. translators: {order_number} placeholder stays as is
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:53
+msgid "Замовлення №{order_number} відправлено"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:57
+msgid "Ваше замовлення відправлено"
+msgstr ""
+
+#. translators: %s: order number
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:138
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:156
+#, php-format
+msgid "Замовлення №%s передано Новій Пошті."
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:142
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:157
+msgid "Номер ТТН:"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:143
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:158
+msgid "Відстежити посилку на сайті Нової Пошти"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:144
+#: src/Integrations/Partners/Protovar/Emails/ShippedEmail.php:159
+msgid "Оплата при отриманні у відділенні (накладений платіж). Доставку оплачує отримувач за тарифами перевізника."
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:89
+msgid "Замовлення не знайдено."
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:268
+msgid "Немає товарів Protovar."
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:291
+msgid "Статус у Protovar"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:292
+msgid "№ у Protovar"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:293
+msgid "ТТН"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:319
+msgid "Скасувати замовлення в Protovar?"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:322
+msgid "Замовлення не створене в Protovar (dry_run / не відправлене) — скасовувати нічого."
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:322
+msgid "Скасувати в Protovar"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderActions.php:325
+msgid "ТТН створено — скасування неможливе."
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/OrderStatuses.php:46
+msgid "Відмова / повернення"
+msgstr ""
+
+#. translators: %s: number of orders
+#: src/Integrations/Partners/Protovar/OrderStatuses.php:58
+#, php-format
+msgid "Потребує уваги <span class=\"count\">(%s)</span>"
+msgid_plural "Потребує уваги <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: number of orders
+#: src/Integrations/Partners/Protovar/OrderStatuses.php:60
+#, php-format
+msgid "Відправлено <span class=\"count\">(%s)</span>"
+msgid_plural "Відправлено <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: number of orders
+#: src/Integrations/Partners/Protovar/OrderStatuses.php:62
+#, php-format
+msgid "Відмова / повернення <span class=\"count\">(%s)</span>"
+msgid_plural "Відмова / повернення <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: order status label
+#: src/Integrations/Partners/Protovar/OrderStatuses.php:139
+#: src/Leads/QuickStatus.php:104
+#, php-format
+msgid "Змінити статус на «%s»"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:93
+msgid "Невірна кількість колонок у рядку"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:94
+msgid "id не є цілим числом"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:95
+msgid "Повторний id у файлі"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:96
+msgid "Запису з таким id немає"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:97
+msgid "id не є товаром (сторінка, варіація чи інший тип)"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:98
+msgid "Товар не з Protovar"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:99
+msgid "Товар у кошику"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:100
+msgid "Недоступний статус товару"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:101
+msgid "Немає прав редагувати товар"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:102
+msgid "Мова рядка не збігається з мовою товару"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:103
+msgid "Порожній текст"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:104
+msgid "Текст довший за 20 000 символів"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:105
+msgid "Схвалений текст: потрібен дозвіл на перезапис"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:107
+msgid "Текст змінено після експорту"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:108
+msgid "Текст коротший за 150 символів: сторінка лишиться закритою від індексації"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:109
+msgid "RU-текст збігається з українським"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:110
+msgid "Схожий на інший текст"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:111
+msgid "Потрібен файл .csv або .txt"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:112
+msgid "Файл більший за дозволений розмір"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:113
+msgid "Файл не схожий на текстовий CSV"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:114
+msgid "У заголовку немає колонок id і text (current_text)"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:115
+msgid "У файлі більше рядків, ніж дозволено"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:116
+msgid "Файл не завантажено"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:117
+msgid "Немає приватної теки для файлу"
+msgstr ""
+
+#: src/Integrations/Partners/Protovar/TextsCsv.php:118
+msgid "Файл не знайдено або термін дії минув: завантажте його ще раз"
+msgstr ""
+
+#: src/Integrations/Turnstile/Turnstile.php:115
 msgid "Увімкніть JavaScript, щоб пройти перевірку «я не робот»."
 msgstr ""
 
+#: src/Leads/Admin/CallbacksPage.php:30
+msgid "Позначено як виконане."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksPage.php:31
+msgid "Повернуто в нові."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksPage.php:32
+msgid "Видалено."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksPage.php:33
+msgid "Нічого не змінено: рядок не підходить для цієї дії."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksPage.php:34
+msgid "Оберіть хоча б одну заявку."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksPage.php:154
+#: src/Leads/Admin/Menu.php:65
+msgid "Дзвінки"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksPage.php:154
+msgid "Запити «Передзвоніть мені» з сайту. Зателефонуйте покупцю та натисніть «Виконано» — лічильник біля меню «Заявки» зменшиться."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksPage.php:161
+msgid "Пошук за ім'ям або телефоном"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:51
+msgid "Дата"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:55
+msgid "Звідки"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:57
+msgid "Статус"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:67
+#: src/Leads/Admin/CallbacksTable.php:172
+#: src/Leads/Admin/CallbacksTable.php:235
+msgid "Виконано"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:69
+#: src/Leads/Admin/CallbacksTable.php:169
+msgid "Повернути в нові"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:70
+msgid "Видалити (лише виконані)"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:84
+msgid "Виконані"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:127
+msgid "За цим пошуком заявок немає."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:129
+msgid "Виконаних заявок ще немає."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:131
+msgid "Нових запитів на дзвінок немає. Коли покупець натисне «Передзвоніть мені», заявка з'явиться тут."
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:170
+msgid "Видалити"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:213
+msgid "Шапка"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:215
+msgid "Підвал"
+msgstr ""
+
+#: src/Leads/Admin/CallbacksTable.php:235
+msgid "Новий"
+msgstr ""
+
+#: src/Leads/Admin/Menu.php:64
+msgid "Заявки"
+msgstr ""
+
+#: src/Leads/Admin/Menu.php:66
+msgid "Швидкі замовлення"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:58
+msgid "Доставка: Нова Пошта"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:100
+msgid "Довідник НП порожній. Запустіть синхронізацію довідника (WP-CLI: wp vextra np sync), потім оновіть сторінку."
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:104
+msgid "Почніть вводити: Київ, Львів…"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:105
+msgid "Міста"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:109
+msgid "Пошук відділення за номером або адресою"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:109
+msgid "Пошук за номером або адресою"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:111
+msgid "Спершу оберіть місто"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:114
+msgid "Оберіть значення зі списку й натисніть «Оновити» біля замовлення. Ім'я, прізвище та телефон покупця вказуються у полях «Платіжна адреса» вище."
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:129
+msgid "Готовність до Protovar"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:129
+msgid "(за збереженим замовленням, оновлюється після збереження)"
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:131
+msgid "Готово до передачі в Protovar. Змініть статус на «В обробці»."
+msgstr ""
+
+#: src/Leads/Admin/OrderBox.php:131
+msgid "Дані для Protovar заповнені."
+msgstr ""
+
+#. translators: %s: reason
+#: src/Leads/Admin/OrderBox.php:173
+#, php-format
+msgid "Доставку Нової Пошти не збережено: %s"
+msgstr ""
+
+#. translators: 1: city, 2: warehouse
+#: src/Leads/Admin/OrderBox.php:180
+#, php-format
+msgid "Доставку Нової Пошти внесено вручну: %1$s, %2$s."
+msgstr ""
+
+#: src/Leads/QuickStatus.php:36
+msgid "Швидке замовлення"
+msgstr ""
+
+#. translators: %s: number of orders
+#: src/Leads/QuickStatus.php:56
+#, php-format
+msgid "Швидке замовлення <span class=\"count\">(%s)</span>"
+msgid_plural "Швидкі замовлення <span class=\"count\">(%s)</span>"
+msgstr[0] ""
+msgstr[1] ""
+
 #. translators: %s: PHP version
-#: src/Lifecycle.php:25
+#: src/Lifecycle.php:27
 #, php-format
 msgid "vextra-core потребує PHP %s або новішої версії."
 msgstr ""
 
 #. translators: %s: WordPress version
-#: src/Lifecycle.php:29
+#: src/Lifecycle.php:31
 #, php-format
 msgid "vextra-core потребує WordPress %s або новішої версії."
+msgstr ""
+
+#. translators: 1: submitted price, 2: minimum price
+#: src/Pricing/PriceGuard.php:140
+#, php-format
+msgid "Ціна %1$s ₴ нижча за мінімально допустиму %2$s ₴ (дроп-ціна + 1). Значення не збережено."
+msgstr ""
+
+#: src/Product/StockMessages.php:32
+msgid "На складі недостатньо цього товару. Зменште кількість і спробуйте ще раз."
+msgstr ""
+
+#: src/Recommend/Fields.php:149
+msgid "Партнер / ID пропозиції (Vextra)"
+msgstr ""
+
+#: src/Recommend/Fields.php:150
+msgid "Постачальник (Vextra)"
+msgstr ""
+
+#: src/Recommend/Fields.php:151
+msgid "Дроп-ціна, ₴ (Vextra)"
+msgstr ""
+
+#: src/Recommend/Fields.php:158
+#: src/Recommend/Fields.php:193
+msgid "Заповнюється імпортом постачальника. Лише для читання."
+msgstr ""
+
+#: src/Recommend/Fields.php:170
+msgid "Партнер (Vextra)"
+msgstr ""
+
+#: src/Recommend/Fields.php:171
+msgid "Слаг партнера: a-z, 0-9, - і _. Порожньо = партнер магазину за замовчуванням."
+msgstr ""
+
+#: src/Recommend/Fields.php:181
+msgid "Комісія, % (Vextra)"
+msgstr ""
+
+#: src/Recommend/Fields.php:182
+msgid "Від 0 до 100. Порожньо = не задано."
+msgstr ""
+
+#: src/Recommend/Fields.php:192
+msgid "Залишки синхронізовано (Vextra)"
 msgstr ""
 
 #: src/Reviews/Form.php:74
@@ -224,11 +4238,6 @@ msgstr ""
 msgid "Форма застаріла. Оновіть сторінку й спробуйте ще раз."
 msgstr ""
 
-#: src/Reviews/Gate.php:194
-#: src/Security/TurnstileForms.php:206
-msgid "Підтвердіть, що ви не робот і спробуйте ще раз."
-msgstr ""
-
 #: src/Reviews/Gate.php:239
 msgid "Відгук не прийнято"
 msgstr ""
@@ -243,10 +4252,6 @@ msgstr ""
 
 #: src/Reviews/Policy.php:89
 msgid "Щоб залишити відгук, увійдіть в особистий кабінет."
-msgstr ""
-
-#: src/Reviews/Policy.php:165
-msgid "Покупець"
 msgstr ""
 
 #. translators: 1: minimum, 2: maximum number of characters.
@@ -279,96 +4284,22 @@ msgstr ""
 msgid "Vextra: власний агент"
 msgstr ""
 
-#: src/Security/TwoFactorPolicy.php:102
+#: src/Security/RestUserWrites.php:66
+msgid "Ця дія недоступна."
+msgstr ""
+
+#: src/Security/TwoFactorPolicy.php:105
 msgid "Двофакторну автентифікацію персоналу не увімкнено: активуйте плагін «Two Factor» (Плагіни)."
 msgstr ""
 
-#: src/Security/TwoFactorPolicy.php:108
+#: src/Security/TwoFactorPolicy.php:111
 msgid "Ваш обліковий запис керування магазином ще не захищений двофакторною автентифікацією. Налаштуйте додаток-автентифікатор (TOTP) та резервні коди у своєму профілі."
 msgstr ""
 
-#: src/Security/TwoFactorPolicy.php:109
+#: src/Security/TwoFactorPolicy.php:112
 msgid "Налаштувати зараз"
 msgstr ""
 
-#: src/Security/TwoFactorPolicy.php:117
+#: src/Security/TwoFactorPolicy.php:120
 msgid "Приховати до наступного входу"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Публікація нових товарів"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Створено сьогодні"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Нові пропозиції партнера (товар або варіація разом з RU-копією), створені сьогодні за часом сайту."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "У черзі"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-#, php-format
-msgid "У черзі (станом на %s)"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Нові пропозиції, що чекають на створення після останнього запуску імпорту або синхронізації."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Орієнтовно днів"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Ліміт за запуск"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Скільки нових товарів створює один запуск. Змінюється лише в коді (фільтр)."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Створення нових товарів призупинено (ліміт на добу 0). Ціни й наявність оновлюються як завжди."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Ліміт на добу"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-#, php-format
-msgid "Від 0 до %d нових пропозицій на добу; 0 — призупинити створення нових товарів. Значення може змінити фільтр у коді."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-#, php-format
-msgid "Зараз діє %d (змінено фільтром)."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Зберегти"
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-#, php-format
-msgid "Нові товари партнера з'являються поступово: не більше ліміту на добу і %d за один запуск. Оновлення вже створених товарів не обмежуються."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-msgid "Ліміт нових товарів на добу збережено."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-#, php-format
-msgid "Значення більше за максимум: збережено %d."
-msgstr ""
-
-#: src/Integrations/Partners/Admin/ProtovarPage.php
-#, php-format
-msgid "Ліміт не збережено: введіть ціле число від 0 до %d."
 msgstr ""
