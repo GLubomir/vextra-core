@@ -256,15 +256,15 @@ final class Merger {
 	 * Step 4: `_vx_merged_into` + 301s. Returns [redirects written or confirmed, skipped].
 	 *
 	 * @param array<int,array<string,mixed>> $records   Records.
-	 * @param int                            $parent    UA parent.
+	 * @param int                            $parent_id UA parent.
 	 * @param int                            $ru_parent RU parent (0 = none: RU drafts redirect to the UA parent).
 	 * @return array{0:int,1:int}
 	 */
-	public function finish( array $records, int $parent, int $ru_parent ): array {
+	public function finish( array $records, int $parent_id, int $ru_parent ): array {
 		$done = 0;
 		$skip = 0;
 		foreach ( $records as $rec ) {
-			$target = $rec['ua'] || $ru_parent <= 0 ? $parent : $ru_parent;
+			$target = $rec['ua'] || $ru_parent <= 0 ? $parent_id : $ru_parent;
 			update_post_meta( (int) $rec['id'], ProductBuilder::META_MERGED, $target );
 			if ( '' === (string) $rec['url'] ) {
 				continue; // Was not public: nothing to redirect.

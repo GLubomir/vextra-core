@@ -799,7 +799,7 @@ final class ProductBuilder {
 			$alt     = Images::alt( $name, $n );
 			$current = (string) get_post_meta( $aid, '_wp_attachment_image_alt', true );
 			$source  = $this->pll->translate_post( $aid, $this->pll->default_language() );
-			$copied  = $source > 0 && $source !== $aid && $current === (string) get_post_meta( $source, '_wp_attachment_image_alt', true );
+			$copied  = $source > 0 && $source !== $aid && (string) get_post_meta( $source, '_wp_attachment_image_alt', true ) === $current;
 			// Only a fresh copy (alt still the UA one) is localised: a RU media translation shared with another product keeps its alt.
 			if ( $current !== $alt && ( '' === $current || $copied ) ) {
 				update_post_meta( $aid, '_wp_attachment_image_alt', $alt );

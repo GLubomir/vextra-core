@@ -413,6 +413,9 @@ foreach ( $feed->offers() as $o ) {
 	}
 }
 $cats       = (array) $feed->categories();
+// Lights category resolved by NAME (the partner renumbers ids: 188 -> 187 on 2026-12-09); falls back to 188.
+$lights = array_search( 'Ліхтарі й аксесуари', $cats, true );
+$lights = false === $lights ? '188' : (string) $lights;
 $allow_feed = false;
 $ok( count( $base ) === count( array_filter( $index, static fn( $r ) => 'trash' !== $r[1] ) ) || count( $base ) > 0, 'base feed read (' . count( $base ) . ' imported offers found)' );
 
@@ -470,7 +473,7 @@ $modified = static function () use ( $wpdb, $index ): array {
 // ---- AC7: base fixture run = 0 changes.
 $fixture_dir = $tmp_dir . '/f0';
 $c_sel       = [];
-foreach ( [ 151, 152, 188 ] as $cid ) {
+foreach ( [ 151, 152, (int) $lights ] as $cid ) {
 	$c_sel[ $cid ] = $cats[ $cid ] ?? ( 'Категорія ' . $cid );
 }
 $write( $fixture_dir, $base, $c_sel );
@@ -545,10 +548,10 @@ $restore[] = static function () use ( $pid, $o_f ): void {
 // ---- t072 offers (new products; pictures reuse already-imported files = no download).
 $pics_ok  = $base[ $o_b ]->pictures;
 $t072     = [];
-$t072[]   = new OfferDto( 't072001', 't072 ЛІХТАР КЕМПІНГОВИЙ ДРОП тест https://evil.example/x', 't072 Фонарь ДРОП тест', 189.0, true, '188', $pics_ok, 'T072-1', 't072brand', "Опис <script>alert('x')</script> Protovar дроп-ціна. Дзвоніть +380671234567 або пишіть shop@evil.example, сайт www.evil.example. Оптичний оптимальний 18650 3000 mAh.", [ [ 'Колір', 'Черный, Белый' ], [ 'Гарантія', '12 міс' ], [ 'Постачальник', 'X' ], [ 'Матеріал корпуса', 'Пластик https://evil.example' ] ] );
-$t072[]   = new OfferDto( 't072002', 't072 Без ціни', 't072 Без цены', 0.0, true, '188', $pics_ok, 'T072-2', '', 'Опис', [] );
+$t072[]   = new OfferDto( 't072001', 't072 ЛІХТАР КЕМПІНГОВИЙ ДРОП тест https://evil.example/x', 't072 Фонарь ДРОП тест', 189.0, true, $lights, $pics_ok, 'T072-1', 't072brand', "Опис <script>alert('x')</script> Protovar дроп-ціна. Дзвоніть +380671234567 або пишіть shop@evil.example, сайт www.evil.example. Оптичний оптимальний 18650 3000 mAh.", [ [ 'Колір', 'Черный, Белый' ], [ 'Гарантія', '12 міс' ], [ 'Постачальник', 'X' ], [ 'Матеріал корпуса', 'Пластик https://evil.example' ] ] );
+$t072[]   = new OfferDto( 't072002', 't072 Без ціни', 't072 Без цены', 0.0, true, $lights, $pics_ok, 'T072-2', '', 'Опис', [] );
 $bad_pics = [ 'https://t072.invalid/a.php', 'https://t072.invalid/b.svg', 'http://t072.invalid/c.webp', 'https://t072.invalid/big.webp', 'https://t072.invalid/redir.webp' ];
-$t072[]   = new OfferDto( 't072003', 't072 Без фото', 't072 Без фото RU', 300.0, true, '188', $bad_pics, 'T072-3', '', 'Опис без фото', [] );
+$t072[]   = new OfferDto( 't072003', 't072 Без фото', 't072 Без фото RU', 300.0, true, $lights, $bad_pics, 'T072-3', '', 'Опис без фото', [] );
 $t072[]   = new OfferDto( 't072004', 't072 Колізія назви', 't072 Коллизия', 250.0, true, '152', $pics_ok, 'T072-4', '', 'Опис', [] );
 $t072[]   = new OfferDto( 't072005', 't072 Колізія назви', 't072 Коллизия', 250.0, true, '152', $pics_ok, 'T072-5', '', 'Опис', [] );
 $t072[]   = new OfferDto( 't072006', 't072 Не зіставлена', 't072 Не сопоставлена', 250.0, true, '151', $pics_ok, 'T072-6', '', 'Опис', [] );

@@ -405,6 +405,21 @@ final class VariableBuilder {
 	 * @param bool                 $resync  Run ProductSync for the parent fields first.
 	 */
 	public function mirror_ru( \WC_Product_Variable $ua, bool $resync ): void {
+		ProductSync::lookup_any_language(); // Direct lookup-table writes (option «direct updates») see the RU terms too.
+		try {
+			$this->mirror_ru_inner( $ua, $resync );
+		} finally {
+			ProductSync::lookup_language_done();
+		}
+	}
+
+	/**
+	 * Body of mirror_ru().
+	 *
+	 * @param \WC_Product_Variable $ua     UA parent.
+	 * @param bool                 $resync Run ProductSync first.
+	 */
+	private function mirror_ru_inner( \WC_Product_Variable $ua, bool $resync ): void {
 		$ru_id = $this->pll->translate_post( $ua->get_id(), 'ru' );
 		if ( $ru_id <= 0 || $ru_id === $ua->get_id() ) {
 			return;

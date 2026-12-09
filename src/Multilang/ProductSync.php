@@ -88,6 +88,41 @@ final class ProductSync {
 		add_action( 'woocommerce_update_product', [ $this, 'on_save' ], 20, 2 );
 		add_action( 'pll_save_post', [ $this, 'on_translation_saved' ], 20, 3 );
 		add_filter( 'wc_product_has_unique_sku', [ $this, 'allow_twin_sku' ], 10, 3 );
+		// TASK-077: Woo regenerates the attribute lookup rows of a variable product with get_terms( id=>slug ) WITHOUT a language; Polylang
+		// then returns only the current (default) language terms and every RU variation slug is missing (warning, no lookup row).
+		add_action( 'woocommerce_run_product_attribute_lookup_update_callback', [ self::class, 'lookup_any_language' ], 1 );
+		add_action( 'woocommerce_run_product_attribute_lookup_update_callback', [ self::class, 'lookup_language_done' ], 999 );
+	}
+
+	/**
+	 * Attribute terms of every language while a lookup-table update runs (direct writes are wrapped the same way by the caller).
+	 */
+	public static function lookup_any_language(): void {
+		add_filter( 'get_terms_args', [ self::class, 'terms_any_language' ], 99, 2 );
+	}
+
+	public static function lookup_language_done(): void {
+		remove_filter( 'get_terms_args', [ self::class, 'terms_any_language' ], 99 );
+	}
+
+	/**
+	 * `get_terms` of `pa_*` taxonomies without an explicit language -> all languages (Polylang `lang` = '').
+	 *
+	 * @param mixed $args       Args.
+	 * @param mixed $taxonomies Taxonomies.
+	 * @return mixed
+	 */
+	public static function terms_any_language( $args, $taxonomies ) {
+		if ( ! is_array( $args ) || array_key_exists( 'lang', $args ) ) {
+			return $args;
+		}
+		foreach ( (array) $taxonomies as $tax ) {
+			if ( ! is_string( $tax ) || ! str_starts_with( $tax, 'pa_' ) ) {
+				return $args;
+			}
+		}
+		$args['lang'] = '';
+		return $args;
 	}
 
 	/**

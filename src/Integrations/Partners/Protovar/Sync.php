@@ -688,7 +688,7 @@ final class Sync {
 	private function write_run( string $file, array $rows, array $missing, array $units, array $gone, bool $complete ): bool {
 		$umask = umask( 0077 );
 		try {
-			$ok = false !== file_put_contents(
+			$ok = false !== file_put_contents( // phpcs:ignore WordPress.WP.AlternativeFunctions
 				$file,
 				(string) wp_json_encode(
 					[
