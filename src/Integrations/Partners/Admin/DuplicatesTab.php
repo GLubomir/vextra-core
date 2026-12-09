@@ -17,19 +17,35 @@ namespace Vextra\Core\Integrations\Partners\Admin;
 
 use Vextra\Core\Admin\Ui;
 use Vextra\Core\Integrations\Partners\EventLog;
+use Vextra\Core\Integrations\Partners\Protovar\DupApplier;
 use Vextra\Core\Integrations\Partners\Protovar\DupFinder;
 use Vextra\Core\Integrations\Partners\Protovar\DupReview;
+use Vextra\Core\Integrations\Partners\Protovar\Sync;
 
 final class DuplicatesTab {
 
-	public const PER_PAGE = 20;
-	private const CAP     = 'manage_woocommerce';
-	private const VIEWS   = [ 'open', 'applied', 'notdup', 'attention' ];
+	public const PER_PAGE  = 20;
+	public const BULK_MAX  = 50;
+	public const BULK_TIME = 25;
+	private const CAP      = 'manage_woocommerce';
+	private const VIEWS    = [ 'open', 'applied', 'notdup', 'attention' ];
+	private const ERRORS   = [
+		'vx_pv_no_redirections' => 'dup_noredir',
+		'vx_pv_dup_ru'          => 'dup_ru',
+		'vx_pv_dup_loop'        => 'dup_loop',
+		'vx_pv_dup_slug'        => 'dup_slug',
+		'vx_pv_dup_swap_gate'   => 'dup_swap_gate',
+		'vx_pv_dup_big'         => 'dup_big',
+	];
 
 	public function register(): void {
 		add_action( 'admin_post_vextra_pv_dup_refresh', [ $this, 'handle_refresh' ] );
 		add_action( 'admin_post_vextra_pv_dup_notdup', [ $this, 'handle_notdup' ] );
 		add_action( 'admin_post_vextra_pv_dup_notdup_undo', [ $this, 'handle_notdup_undo' ] );
+		add_action( 'admin_post_vextra_pv_dup_apply', [ $this, 'handle_apply' ] );
+		add_action( 'admin_post_vextra_pv_dup_bulk', [ $this, 'handle_bulk' ] );
+		add_action( 'admin_post_vextra_pv_dup_undo', [ $this, 'handle_undo' ] );
+		add_action( 'admin_post_vextra_pv_dup_swap', [ $this, 'handle_swap' ] );
 	}
 
 	/**
@@ -38,13 +54,34 @@ final class DuplicatesTab {
 	 * @param string $code Code.
 	 */
 	public static function notice( string $code ): string {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- display counters only.
+		$n = isset( $_GET['n'] ) ? absint( $_GET['n'] ) : 0;
+		$m = isset( $_GET['m'] ) ? absint( $_GET['m'] ) : 0;
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$map = [
-			'dup_queued'   => [ 'success', __( 'Оновлення списку дублікатів поставлено в чергу.', 'vextra-core' ) ],
-			'dup_already'  => [ 'warning', __( 'Оновлення списку дублікатів уже в черзі.', 'vextra-core' ) ],
-			'dup_noqueue'  => [ 'error', __( 'Action Scheduler недоступний.', 'vextra-core' ) ],
-			'dup_notdup'   => [ 'success', __( 'Набір позначено «Не дублікати»: ці пари більше не пропонуватимуться.', 'vextra-core' ) ],
-			'dup_restored' => [ 'success', __( 'Пару повернуто: вона знову може потрапити до списку після оновлення.', 'vextra-core' ) ],
-			'dup_stale'    => [ 'warning', __( 'Дані набору застаріли: натисніть «Оновити» і спробуйте ще раз.', 'vextra-core' ) ],
+			'dup_queued'    => [ 'success', __( 'Оновлення списку дублікатів поставлено в чергу.', 'vextra-core' ) ],
+			'dup_already'   => [ 'warning', __( 'Оновлення списку дублікатів уже в черзі.', 'vextra-core' ) ],
+			'dup_noqueue'   => [ 'error', __( 'Action Scheduler недоступний.', 'vextra-core' ) ],
+			'dup_notdup'    => [ 'success', __( 'Набір позначено «Не дублікати»: ці пари більше не пропонуватимуться.', 'vextra-core' ) ],
+			'dup_restored'  => [ 'success', __( 'Пару повернуто: вона знову може потрапити до списку після оновлення.', 'vextra-core' ) ],
+			'dup_stale'     => [ 'warning', __( 'Дані набору застаріли: натисніть «Оновити» і спробуйте ще раз.', 'vextra-core' ) ],
+			/* translators: 1: products, 2: redirects */
+			'dup_applied'   => [ 'success', sprintf( __( 'Застосовано: %1$d товар(ів) стали чернетками, записано 301: %2$d.', 'vextra-core' ), $n, $m ) ],
+			/* translators: 1: sets applied, 2: sets failed */
+			'dup_bulk'      => [ $m > 0 ? 'warning' : 'success', sprintf( __( 'Точні збіги: застосовано наборів %1$d, не застосовано %2$d (подробиці в Журналі). Решта — наступним натисканням.', 'vextra-core' ), $n, $m ) ],
+			'dup_undone'    => [ 'success', __( 'Дубль повернуто: перенаправлення видалено, товар опубліковано (або залишено чернеткою з причиною, якщо не проходить перевірку).', 'vextra-core' ) ],
+			'dup_swapped'   => [ 'success', __( 'Переможця змінено: усі дублі набору тепер ведуть напряму на новий товар.', 'vextra-core' ) ],
+			'dup_failed'    => [ 'error', __( 'Дію не виконано, нічого не змінено: подробиці в Журналі.', 'vextra-core' ) ],
+			'dup_noredir'   => [ 'error', __( 'Модуль «Перенаправлення» Rank Math вимкнено: дублі не застосовано, нічого не змінено.', 'vextra-core' ) ],
+			'dup_ru'        => [ 'error', __( 'RU-версія дубля опублікована, а RU-версія переможця — ні: RU не перенаправляється на UA. Оберіть іншого переможця або опублікуйте його RU-версію.', 'vextra-core' ) ],
+			'dup_loop'      => [ 'error', __( 'Адреса переможця сама має перенаправлення: це створило б ланцюжок. Нічого не змінено.', 'vextra-core' ) ],
+			'dup_slug'      => [ 'error', __( 'Початкову адресу дубля вже зайнято іншим записом: повернення скасовано (без «-2»).', 'vextra-core' ) ],
+			'dup_swap_gate' => [ 'error', __( 'Новий переможець не пройде публікацію (SKU / ціна / фото): зміну скасовано.', 'vextra-core' ) ],
+			'dup_big'       => [ 'error', __( 'Набір завеликий: потребує перегляду вручну.', 'vextra-core' ) ],
+			'dup_gate_ack'  => [ 'warning', __( 'Обраний переможець має noindex, а інший товар набору індексується: поставте позначку підтвердження, щоб застосувати.', 'vextra-core' ) ],
+			'dup_confirm'   => [ 'warning', __( 'Сайт відкритий для індексації: введіть слово підтвердження, щоб змінити перенаправлення.', 'vextra-core' ) ],
+			'dup_busy'      => [ 'warning', __( 'Зараз триває синхронізація — спробуйте пізніше.', 'vextra-core' ) ],
+			'dup_dump'      => [ 'error', __( 'Резервну копію БД не створено: масове застосування скасовано.', 'vextra-core' ) ],
 		];
 		return isset( $map[ $code ] ) ? Ui::notice( $map[ $code ][0], $map[ $code ][1] ) : '';
 	}
@@ -199,13 +236,37 @@ final class DuplicatesTab {
 	}
 
 	/**
-	 * Bulk bar (exact tier, apply recommendations) — '' in this build step.
+	 * Sets eligible for the bulk «apply recommendations»: tier exact, not too big, suggested winner without the index-gate warning.
+	 *
+	 * @param array<string,mixed> $data Stored list.
+	 * @return array<string,array<string,mixed>>
+	 */
+	public static function bulk_sets( array $data ): array {
+		return array_filter(
+			(array) $data['sets'],
+			static fn( $s ): bool => is_array( $s ) && 'exact' === ( $s['tier'] ?? '' ) && empty( $s['big'] ) && empty( $s['gate_warn'] )
+		);
+	}
+
+	/**
+	 * Bulk bar (exact tier only, confirm with the number of products that leave the catalog).
 	 *
 	 * @param array<string,mixed> $data Stored list.
 	 */
 	private function bulk_bar( array $data ): string {
-		unset( $data );
-		return '';
+		$sets = self::bulk_sets( $data );
+		if ( array() === $sets ) {
+			return '';
+		}
+		$take   = array_slice( $sets, 0, self::BULK_MAX, true );
+		$losers = 0;
+		foreach ( $take as $s ) {
+			$losers += count( (array) $s['members'] ) - 1;
+		}
+		$label   = sprintf( /* translators: %d: sets */ __( 'Застосувати рекомендації для точних збігів (%d)', 'vextra-core' ), count( $sets ) );
+		$confirm = sprintf( /* translators: 1: products, 2: sets */ __( 'З каталогу буде прибрано %1$d товар(ів) (UA + їхні RU-версії) з %2$d наборів: чернетки + 301 на рекомендованого переможця. Продовжити?', 'vextra-core' ), $losers, count( $take ) );
+		$hint    = count( $sets ) > self::BULK_MAX ? '<span class="vx-hint">' . esc_html( sprintf( /* translators: %d: max */ __( 'За один раз — до %d наборів; решта — наступним натисканням.', 'vextra-core' ), self::BULK_MAX ) ) . '</span>' : '';
+		return '<div class="vx-actionbar vx-dup-bulk">' . $this->form( 'vextra_pv_dup_bulk', [ 'expect' => (string) count( $sets ) ], $label, 'vx-btn vx-btn--primary', $confirm ) . $hint . '<span class="vx-hint">' . esc_html__( 'Лише точні збіги, де рекомендований переможець проходить індекс-гейт. Ймовірні збіги — по одному.', 'vextra-core' ) . '</span></div>';
 	}
 
 	/**
@@ -267,9 +328,17 @@ final class DuplicatesTab {
 	 * @param array<string,mixed> $s   Set.
 	 */
 	private function actions( string $key, array $s ): string {
-		unset( $s );
-		return '<form id="vx-dup-' . esc_attr( $key ) . '" class="vx-inline-form" hidden></form>'
-			. $this->form( 'vextra_pv_dup_notdup', [ 'key' => $key ], __( 'Не дублікати', 'vextra-core' ), 'vx-btn vx-btn--ghost vx-btn--sm' );
+		$apply = '';
+		if ( empty( $s['big'] ) ) {
+			$confirm = 'likely' === $s['tier']
+				? sprintf( /* translators: %s: differing params */ __( 'Ймовірний збіг (відрізняється: %s). Інші товари стануть чернетками з 301 на обраного переможця. Продовжити?', 'vextra-core' ), implode( ', ', array_map( 'strval', (array) $s['diff'] ) ) )
+				: __( 'Інші товари набору стануть чернетками з 301 на обраного переможця (UA -> UA, RU -> RU). Продовжити?', 'vextra-core' );
+			$ack     = '<label class="vx-hint vx-dup-ack"><input type="checkbox" name="gate_ack" value="1"> ' . esc_html__( 'Підтверджую вибір переможця з noindex', 'vextra-core' ) . '</label>';
+			$apply   = '<form id="vx-dup-' . esc_attr( $key ) . '" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="vx-inline-form"><input type="hidden" name="action" value="vextra_pv_dup_apply"><input type="hidden" name="key" value="' . esc_attr( $key ) . '">'
+				. wp_nonce_field( 'vextra_pv_dup_apply', '_wpnonce', true, false )
+				. '<button type="submit" class="vx-btn vx-btn--primary vx-btn--sm" data-vx-confirm="' . esc_attr( $confirm ) . '">' . esc_html__( 'Це дублікати', 'vextra-core' ) . '</button> ' . $ack . '</form>';
+		}
+		return $apply . $this->form( 'vextra_pv_dup_notdup', [ 'key' => $key ], __( 'Не дублікати', 'vextra-core' ), 'vx-btn vx-btn--ghost vx-btn--sm' );
 	}
 
 	/**
@@ -321,8 +390,33 @@ final class DuplicatesTab {
 	 * @param bool $confirm Typed confirmation required (site is public).
 	 */
 	private function applied_actions( int $loser, bool $confirm ): string {
-		unset( $loser, $confirm );
-		return '';
+		$word = $confirm ? '<label class="vx-dup-confirm"><span class="vx-hint">' . esc_html( sprintf( /* translators: %s: confirm word */ __( 'Введіть «%s»', 'vextra-core' ), self::word() ) ) . '</span><input class="vx-input" type="text" name="confirm" autocomplete="off" required></label>' : '';
+		$flip = $confirm ? __( 'Сайт відкритий для індексації: зміна перенаправлень обробляється пошуковиками тижнями. ', 'vextra-core' ) : '';
+		$undo = $this->form( 'vextra_pv_dup_undo', [ 'loser' => (string) $loser ], __( 'Повернути', 'vextra-core' ), 'vx-btn vx-btn--secondary vx-btn--sm', $flip . __( 'Повернути цей товар у каталог і видалити його 301?', 'vextra-core' ), $word );
+		$swap = $this->form( 'vextra_pv_dup_swap', [ 'loser' => (string) $loser ], __( 'Змінити переможця', 'vextra-core' ), 'vx-btn vx-btn--ghost vx-btn--sm', $flip . __( 'Зробити цей товар переможцем? Поточний переможець і інші дублі отримають 301 на нього.', 'vextra-core' ), $word );
+		return $undo . $swap;
+	}
+
+	/**
+	 * Typed confirmation word (UA source; the RU translation is accepted too).
+	 */
+	private static function word(): string {
+		return __( 'ПІДТВЕРДЖУЮ', 'vextra-core' );
+	}
+
+	/**
+	 * Typed confirmation present when the site is public (blog_public = 1); else back with a notice.
+	 *
+	 * @param string $view View to return to.
+	 */
+	private function typed_confirm( string $view ): void {
+		if ( '1' !== (string) get_option( 'blog_public' ) ) {
+			return;
+		}
+		$got = isset( $_POST['confirm'] ) && is_string( $_POST['confirm'] ) ? mb_strtoupper( trim( sanitize_text_field( wp_unslash( $_POST['confirm'] ) ) ), 'UTF-8' ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		if ( ! in_array( $got, [ 'ПІДТВЕРДЖУЮ', mb_strtoupper( self::word(), 'UTF-8' ) ], true ) ) {
+			$this->back( 'dup_confirm', $view );
+		}
 	}
 
 	/**
@@ -379,6 +473,127 @@ final class DuplicatesTab {
 		if ( array() !== $cats ) {
 			_prime_term_caches( array_values( array_unique( $cats ) ), false );
 		}
+	}
+
+	/**
+	 * «Це дублікати»: stored set + posted winner (must be a member); losers = the other members of the stored set.
+	 */
+	public function handle_apply(): void {
+		$this->guard( 'vextra_pv_dup_apply' );
+		$key    = $this->posted_key();
+		$set    = DupReview::stored()['sets'][ $key ];
+		$winner = isset( $_POST['winner'] ) && is_string( $_POST['winner'] ) ? absint( $_POST['winner'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		if ( $winner <= 1 || ! isset( $set['members'][ $winner ] ) ) {
+			wp_die( esc_html__( 'Переможець не належить до набору.', 'vextra-core' ), '', [ 'response' => 403 ] );
+		}
+		if ( DupFinder::gate_warning( (array) $set['members'], $winner ) && empty( $_POST['gate_ack'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+			$this->back( 'dup_gate_ack' );
+		}
+		if ( Sync::locked() ) {
+			$this->back( 'dup_busy' );
+		}
+		$res = ( new DupApplier() )->apply_set( $key, $winner, $this->login() );
+		if ( is_wp_error( $res ) ) {
+			$this->back( $this->error_code( $res ) );
+		}
+		$this->back( 'dup_applied', 'open', [ count( $res['losers'] ), (int) $res['redirects'] ] );
+	}
+
+	/**
+	 * Bulk «apply recommendations» for exact sets: up to BULK_MAX sets, BULK_TIME seconds; the rest waits for the next click.
+	 */
+	public function handle_bulk(): void {
+		$this->guard( 'vextra_pv_dup_bulk' );
+		$expect = isset( $_POST['expect'] ) && is_string( $_POST['expect'] ) ? absint( $_POST['expect'] ) : -1; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		$sets   = self::bulk_sets( DupReview::stored() );
+		if ( count( $sets ) !== $expect || array() === $sets ) {
+			$this->back( 'dup_stale' );
+		}
+		if ( Sync::locked() ) {
+			$this->back( 'dup_busy' );
+		}
+		$app = new DupApplier();
+		if ( ! $app->redirections_ok() ) {
+			$this->back( 'dup_noredir' );
+		}
+		$dump = Sync::dump( DupApplier::DUMP_LABEL );
+		if ( is_wp_error( $dump ) ) {
+			EventLog::add( 'error', 'import', 'Дублікати: масове застосування скасовано — резервну копію БД не створено (' . $dump->get_error_message() . ').' );
+			$this->back( 'dup_dump' );
+		}
+		$t0   = microtime( true );
+		$ok   = 0;
+		$fail = 0;
+		foreach ( array_slice( $sets, 0, self::BULK_MAX, true ) as $key => $s ) {
+			if ( microtime( true ) - $t0 > self::BULK_TIME ) {
+				break;
+			}
+			$res = $app->apply_set( (string) $key, (int) $s['suggested'], $this->login() );
+			if ( is_wp_error( $res ) ) {
+				++$fail;
+				EventLog::add( 'warning', 'import', sprintf( 'Дублікати: набір %s не застосовано — %s', substr( (string) $key, 0, 8 ), $res->get_error_message() ) );
+			} else {
+				++$ok;
+			}
+		}
+		EventLog::add( 'info', 'import', sprintf( 'Дублікати: масове застосування точних збігів (%s): наборів %d, помилок %d, резервна копія %s.', $this->login(), $ok, $fail, wp_basename( (string) $dump ) ) );
+		$this->back( 'dup_bulk', 'open', [ $ok, $fail ] );
+	}
+
+	/**
+	 * «Повернути»: posted id must be an applied UA loser.
+	 */
+	public function handle_undo(): void {
+		$this->guard( 'vextra_pv_dup_undo' );
+		$loser = $this->posted_loser();
+		$this->typed_confirm( 'applied' );
+		$res = ( new DupApplier() )->undo( $loser, $this->login() );
+		$this->back( is_wp_error( $res ) ? $this->error_code( $res ) : 'dup_undone', 'applied' );
+	}
+
+	/**
+	 * «Змінити переможця»: posted id must be an applied UA loser; the old winner is read from its meta.
+	 */
+	public function handle_swap(): void {
+		$this->guard( 'vextra_pv_dup_swap' );
+		$new = $this->posted_loser();
+		$this->typed_confirm( 'applied' );
+		if ( Sync::locked() ) {
+			$this->back( 'dup_busy', 'applied' );
+		}
+		$old = (int) get_post_meta( $new, DupReview::META_OF, true );
+		$res = ( new DupApplier() )->swap( $old, $new, $this->login() );
+		$this->back( is_wp_error( $res ) ? $this->error_code( $res ) : 'dup_swapped', 'applied' );
+	}
+
+	/**
+	 * Posted loser id: must be listed in DupReview::applied() (UA, Protovar, state duplicate), else 403.
+	 */
+	private function posted_loser(): int {
+		$id = isset( $_POST['loser'] ) && is_string( $_POST['loser'] ) ? absint( $_POST['loser'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in guard().
+		if ( $id > 1 ) {
+			foreach ( DupReview::applied() as $list ) {
+				foreach ( $list as $l ) {
+					if ( (int) $l['id'] === $id ) {
+						return $id;
+					}
+				}
+			}
+		}
+		wp_die( esc_html__( 'Невідомий дубль.', 'vextra-core' ), '', [ 'response' => 403 ] );
+	}
+
+	/**
+	 * Notice code of an error.
+	 *
+	 * @param \WP_Error $e Error.
+	 */
+	private function error_code( \WP_Error $e ): string {
+		$code = (string) $e->get_error_code();
+		if ( isset( self::ERRORS[ $code ] ) ) {
+			return self::ERRORS[ $code ];
+		}
+		return str_contains( $code, 'stale' ) || str_contains( $code, 'unknown' ) ? 'dup_stale' : 'dup_failed';
 	}
 
 	public function handle_refresh(): void {
@@ -441,19 +656,20 @@ final class DuplicatesTab {
 	 *
 	 * @param string $notice Code.
 	 * @param string $view   View.
+	 * @param int[]  $nums   Counters for the notice (n, m).
 	 */
-	private function back( string $notice, string $view = 'open' ): never {
-		wp_safe_redirect(
-			add_query_arg(
-				[
-					'page'      => ProtovarPage::SLUG,
-					'tab'       => 'duplicates',
-					'view'      => in_array( $view, self::VIEWS, true ) ? $view : 'open',
-					'vx_notice' => $notice,
-				],
-				admin_url( 'admin.php' )
-			)
-		);
+	private function back( string $notice, string $view = 'open', array $nums = [] ): never {
+		$q = [
+			'page'      => ProtovarPage::SLUG,
+			'tab'       => 'duplicates',
+			'view'      => in_array( $view, self::VIEWS, true ) ? $view : 'open',
+			'vx_notice' => $notice,
+		];
+		if ( array() !== $nums ) {
+			$q['n'] = absint( $nums[0] ?? 0 );
+			$q['m'] = absint( $nums[1] ?? 0 );
+		}
+		wp_safe_redirect( add_query_arg( $q, admin_url( 'admin.php' ) ) );
 		exit;
 	}
 

@@ -143,13 +143,14 @@ final class Importer {
 	 * @return array<string,int>
 	 */
 	public function process_group( array $offers, int $term_id, Rules $rules, string $key, int $parent_id, string $decision, bool $complete ): array {
-		$count = [];
-		$add   = static function ( string $k, int $n = 1 ) use ( &$count ): void {
+		$count  = [];
+		$add    = static function ( string $k, int $n = 1 ) use ( &$count ): void {
 			$count[ $k ] = ( $count[ $k ] ?? 0 ) + $n;
 		};
-		$by    = [];
+		$by     = [];
+		$losers = DupReview::loser_offers();
 		foreach ( $offers as $o ) {
-			if ( $o->price <= 0 ) {
+			if ( $o->price <= 0 || isset( $losers[ $o->id ] ) ) { // TASK-085: a duplicate loser stays a simple draft (price / stock only).
 				$add( $this->process( $o, $term_id, $rules )['result'] );
 				continue;
 			}

@@ -59,6 +59,8 @@ final class Sync {
 		( new GroupReview() )->register(); // TASK-077: «Можливі групи» refresh job.
 		( new VariableBuilder() )->register(); // TASK-077: RU twin variation follows a UA variation save.
 		( new Merger() )->register(); // TASK-077: merged redirects follow a parent slug change.
+		( new DupReview() )->register(); // TASK-085: «Дублікати» refresh job.
+		( new DupApplier() )->register(); // TASK-085: loser 301s follow a winner / parent slug change.
 		// After `init` (taxonomies registered) and only in admin / cron / CLI: no Action Scheduler query on front-end requests.
 		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			add_action( 'init', [ self::class, 'ensure_scheduled' ], 30 );
@@ -348,6 +350,7 @@ final class Sync {
 				'started' => time(),
 				'dl'      => 0,
 				'queued'  => (int) $pace['stats']['queued_offers'],
+				'whole'   => $c['partial'] ? 0 : 1, // TASK-085: a complete run refreshes «Дублікати» at the end.
 			],
 			false
 		);
@@ -532,6 +535,9 @@ final class Sync {
 		$this->save_stats( $mode, $state + [ 'status' => '' === $error ? 'ok' : 'error' ], $error, (float) ( $state['started'] ?? time() ) );
 		delete_option( self::RUN );
 		$this->unlock();
+		if ( '' === $error && ! empty( $state['whole'] ) ) {
+			DupReview::enqueue(); // TASK-085: recompute the duplicate sets + failover alerts (Action Scheduler, deduped).
+		}
 		$queued = (int) ( $state['queued'] ?? 0 );
 		$msg    = sprintf(
 			'%s: створено %d (чернеток %d), оновлено %d, без змін %d, без ціни %d, зникли %d, помилок %d, фото завантажено %d; групи: нових товарів з варіаціями %d, варіацій %d, об\'єднано товарів %d, помилок груп %d; нових сьогодні %d/%d, у черзі %d.',

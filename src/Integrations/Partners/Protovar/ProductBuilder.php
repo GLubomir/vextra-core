@@ -492,7 +492,7 @@ final class ProductBuilder {
 	public function group_meta( \WC_Product $p, ?array $g ): void {
 		$want = null === $g ? [ '', '', '' ] : [ (string) $g[0], (string) $g[1], mb_substr( (string) $g[2], 0, 300 ) ];
 		$have = [ (string) $p->get_meta( self::META_GROUP_KEY, true ), (string) $p->get_meta( self::META_GROUP_ST, true ), (string) $p->get_meta( self::META_GROUP_WHY, true ) ];
-		if ( $want === $have || in_array( $have[1], [ 'parent', 'merged' ], true ) ) {
+		if ( $want === $have || in_array( $have[1], [ 'parent', 'merged', DupReview::STATE ], true ) ) {
 			return;
 		}
 		foreach ( [ self::META_GROUP_KEY, self::META_GROUP_ST, self::META_GROUP_WHY ] as $i => $k ) {
@@ -603,6 +603,10 @@ final class ProductBuilder {
 	 * @return string publish|draft
 	 */
 	public function gate( \WC_Product $p, array $reasons, string $offer_id ): string {
+		if ( DupReview::STATE === (string) $p->get_meta( self::META_GROUP_ST, true ) ) {
+			$p->set_status( 'draft' ); // TASK-085: a duplicate loser is never published by the import / sync (only the owner's undo).
+			return 'draft';
+		}
 		if ( '' === (string) $p->get_sku( 'edit' ) ) {
 			$reasons[] = 'немає SKU';
 		}

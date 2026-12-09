@@ -209,13 +209,17 @@ final class TextQuery {
 			}
 		}
 		if ( in_array( 'tl', $need, true ) ) {
-			$tts = array_values( $this->lang_tt() );
+			$tts  = array_values( $this->lang_tt() );
 			$sql .= array() !== $tts
 				? " LEFT JOIN {$wpdb->term_relationships} tl ON tl.object_id = p.ID AND tl.term_taxonomy_id IN (" . implode( ',', array_map( 'intval', $tts ) ) . ')'
 				: " LEFT JOIN {$wpdb->term_relationships} tl ON 1 = 0";
 		}
 
-		$sql .= " WHERE p.post_type = 'product' AND p.post_status IN ('publish','draft','pending','private')";
+		// TASK-085: duplicate losers (draft + 301) are not text work: excluded from the worklist, CSV export and counters.
+		$sql   .= " LEFT JOIN {$wpdb->postmeta} mg ON mg.post_id = p.ID AND mg.meta_key = %s";
+		$args[] = ProductBuilder::META_GROUP_ST;
+		$sql   .= " WHERE p.post_type = 'product' AND p.post_status IN ('publish','draft','pending','private') AND ( mg.meta_value IS NULL OR mg.meta_value <> %s )";
+		$args[] = DupReview::STATE;
 		if ( '' !== $f['state'] ) {
 			$sql   .= " AND {$x['state']} = %s";
 			$args[] = $f['state'];
@@ -266,7 +270,7 @@ final class TextQuery {
 			$cur = array_pop( $todo );
 			foreach ( $tree as $id => $t ) {
 				if ( $t['parent'] === $cur && ! in_array( $id, $ids, true ) ) {
-					$ids[] = $id;
+					$ids[]  = $id;
 					$todo[] = $id;
 				}
 			}
@@ -400,7 +404,7 @@ final class TextQuery {
 		[ $sql, $args ] = $this->from_where( $base, [ 'ms', 'tl' ] );
 		$rows           = (array) $wpdb->get_results( self::prep( "SELECT {$x['state']} AS k, tl.term_taxonomy_id AS l, COUNT(*) AS c" . $sql . ' GROUP BY k, l', $args ), ARRAY_A ); // phpcs:ignore WordPress.DB
 		foreach ( $rows as $r ) {
-			$lang                                 = '' === (string) $r['l'] || null === $r['l'] ? '' : ( $ttl[ (int) $r['l'] ] ?? '' );
+			$lang                                      = '' === (string) $r['l'] || null === $r['l'] ? '' : ( $ttl[ (int) $r['l'] ] ?? '' );
 			$out['state'][ (string) $r['k'] ][ $lang ] = ( $out['state'][ (string) $r['k'] ][ $lang ] ?? 0 ) + (int) $r['c'];
 		}
 		[ $sql, $args ] = $this->from_where( $base, [ 'mt' ] );
@@ -453,8 +457,8 @@ final class TextQuery {
 		if ( array() === $ids ) {
 			return [];
 		}
-		$sql = "SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} mp ON mp.post_id = p.ID AND mp.meta_key = %s AND mp.meta_value = %s WHERE p.post_type = 'product' AND p.post_status IN ('publish','draft','pending','private') AND p.ID IN (" . implode( ',', $ids ) . ')';
-		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( $sql, ProductBuilder::META_PARTNER, ProductBuilder::PARTNER ) ) ); // phpcs:ignore WordPress.DB
+		$sql = "SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} mp ON mp.post_id = p.ID AND mp.meta_key = %s AND mp.meta_value = %s LEFT JOIN {$wpdb->postmeta} mg ON mg.post_id = p.ID AND mg.meta_key = %s WHERE p.post_type = 'product' AND p.post_status IN ('publish','draft','pending','private') AND ( mg.meta_value IS NULL OR mg.meta_value <> %s ) AND p.ID IN (" . implode( ',', $ids ) . ')';
+		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( $sql, ProductBuilder::META_PARTNER, ProductBuilder::PARTNER, ProductBuilder::META_GROUP_ST, DupReview::STATE ) ) ); // phpcs:ignore WordPress.DB
 	}
 
 	/**
@@ -537,7 +541,7 @@ final class TextQuery {
 	/**
 	 * Depth of a category in the tree (root = 0).
 	 *
-	 * @param int                                                                           $id   Term id.
+	 * @param int                                                                   $id   Term id.
 	 * @param array<int,array{name:string,parent:int,count:int,description:string}> $tree Tree.
 	 */
 	private static function depth( int $id, array $tree ): int {

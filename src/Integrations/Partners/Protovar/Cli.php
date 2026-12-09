@@ -54,7 +54,7 @@ final class Cli {
 		\WP_CLI::add_command( 'vextra protovar group-retarget', [ $this, 'group_retarget' ], [ 'shortdesc' => 'Re-point the 301s of merged products to the current URL of a parent (after its slug was edited). Arg: parent id.' ] );
 		\WP_CLI::add_command( 'vextra protovar reslug', [ $this, 'reslug' ], [ 'shortdesc' => 'One-off (TASK-079): give published Protovar products (UA + RU, simple + variable parents) the SlugBuilder slug + one 301 old -> new URL (Rank Math). Slugs edited by hand are skipped + listed. --dry-run prints the table and writes nothing; a real run takes a protovar-slug DB dump first and refuses when Rank Math Redirections is off.' ] );
 		\WP_CLI::add_command( 'vextra protovar queue', [ $this, 'queue' ], [ 'shortdesc' => 'Read-only report of the new-offer queue (TASK-082): daily cap, created today, remaining, this-run take, queued offers / units per category, estimated days, first N units in queue order. Reads the feed once; writes nothing (no lock, no dump, no options). Flags: --list=<N> (default 20), --format=table|json.' ] );
-		\WP_CLI::add_command( 'vextra protovar dups', [ $this, 'dups' ], [ 'shortdesc' => 'Duplicate offers (TASK-085): `dups list [--refresh] [--scope=groups|all] [--tier=exact|likely] [--limit=N] [--format=table|json]` (DB only, never the feed; scope all = report only), `dups notdup <idA> <idB> [--remove]` (UA product ids).' ] );
+		\WP_CLI::add_command( 'vextra protovar dups', [ $this, 'dups' ], [ 'shortdesc' => 'Duplicate offers (TASK-085): `dups list [--refresh] [--scope=groups|all] [--tier=exact|likely] [--limit=N] [--format=table|json]` (DB only, never the feed; scope all = report only), `dups notdup <idA> <idB> [--remove]` (UA product ids), `dups apply [--set=<key>] [--winner=<id>] [--tier=exact] [--limit=N] [--dry-run] [--yes]` (without --yes = dry run; real run = protovar-dups DB dump first, refused when Rank Math Redirections is off), `dups undo <loser id> [--dry-run]`, `dups swap <winner id> <new winner id> [--dry-run]`.' ] );
 		\WP_CLI::add_command( 'vextra protovar text-state', [ $this, 'text_state' ], [ 'shortdesc' => 'One-off / re-run (TASK-081): text state of every Protovar product (UA + RU, simple + variable): empty `_vx_desc_source` = feed, empty `_vx_text_feed_hash` = fingerprint of the current text (assumption: legacy texts are unedited feed texts), `_vx_thin` from the saved text, `_vx_idx` (PDP index gate); sitemap invalidated once. Re-run after changing the gate thresholds. --dry-run writes nothing; a real run takes a protovar-text DB dump first. Idempotent.' ] );
 	}
 
@@ -732,8 +732,105 @@ final class Cli {
 				$n = DupReview::set_notdup( [ DupFinder::pair( $a, $b ) ], empty( $assoc['remove'] ) );
 				\WP_CLI::success( sprintf( '%s: %d pair(s) changed. Run `dups list --refresh` to rebuild the sets.', empty( $assoc['remove'] ) ? 'Not duplicates' : 'Removed from not-duplicates', $n ) );
 				return;
+			case 'apply':
+				$this->dups_apply( $assoc );
+				return;
+			case 'undo':
+				$res = ( new DupApplier() )->undo( absint( $args[1] ?? 0 ), 'wp-cli', ! empty( $assoc['dry-run'] ) );
+				if ( is_wp_error( $res ) ) {
+					\WP_CLI::error( $res->get_error_message() );
+				}
+				foreach ( (array) $res['items'] as $it ) {
+					\WP_CLI::log( sprintf( '#%d: slug -> %s, remove 301 from /%s/', (int) $it['id'], (string) $it['slug'], (string) $it['from'] ) );
+				}
+				\WP_CLI::success( ! empty( $res['dry'] ) ? 'Dry run: nothing written.' : sprintf( 'Undone: status %s, redirects removed %d.', (string) $res['status'], (int) $res['removed'] ) );
+				return;
+			case 'swap':
+				$res = ( new DupApplier() )->swap( absint( $args[1] ?? 0 ), absint( $args[2] ?? 0 ), 'wp-cli', ! empty( $assoc['dry-run'] ) );
+				if ( is_wp_error( $res ) ) {
+					\WP_CLI::error( $res->get_error_message() );
+				}
+				\WP_CLI::success( ! empty( $res['dry'] ) ? sprintf( 'Dry run: #%d would become the winner, #%d + %d other loser(s) 301 to it. Nothing written.', (int) $res['new'], (int) $res['old'], count( (array) $res['others'] ) ) : sprintf( 'Swapped: winner #%d, other losers re-pointed %d.', (int) $res['new'], (int) $res['moved'] ) );
+				return;
 		}
-		\WP_CLI::error( 'Unknown subcommand. Use: list, notdup.' );
+		\WP_CLI::error( 'Unknown subcommand. Use: list, notdup, apply, undo, swap.' );
+	}
+
+	/**
+	 * `dups apply`: one stored set (`--set`, optional `--winner`) or the suggestions of every stored set of a tier (`--tier`, default exact;
+	 * gate-warning and too-big sets skipped). Without `--yes` = dry run.
+	 *
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	private function dups_apply( array $assoc ): void {
+		$dry  = empty( $assoc['yes'] ) || ! empty( $assoc['dry-run'] );
+		$app  = new DupApplier();
+		$sets = DupReview::stored()['sets'];
+		$todo = [];
+		if ( isset( $assoc['set'] ) ) {
+			$key = (string) $assoc['set'];
+			if ( ! isset( $sets[ $key ] ) ) {
+				foreach ( array_keys( $sets ) as $k ) {
+					if ( strlen( $key ) >= 8 && str_starts_with( (string) $k, $key ) ) {
+						$key = (string) $k; // Short key (8+ chars) as printed by `dups list`.
+						break;
+					}
+				}
+			}
+			if ( ! isset( $sets[ $key ] ) ) {
+				\WP_CLI::error( 'Unknown set key (run `dups list --refresh`).' );
+			}
+			$todo[ $key ] = isset( $assoc['winner'] ) ? absint( $assoc['winner'] ) : (int) $sets[ $key ]['suggested'];
+		} else {
+			$tier  = in_array( (string) ( $assoc['tier'] ?? 'exact' ), DupFinder::TIERS, true ) ? (string) ( $assoc['tier'] ?? 'exact' ) : 'exact';
+			$limit = isset( $assoc['limit'] ) ? max( 1, (int) $assoc['limit'] ) : 50;
+			foreach ( $sets as $k => $s ) {
+				if ( $tier === $s['tier'] && empty( $s['big'] ) && empty( $s['gate_warn'] ) && count( $todo ) < $limit ) {
+					$todo[ (string) $k ] = (int) $s['suggested'];
+				}
+			}
+		}
+		if ( array() === $todo ) {
+			\WP_CLI::success( 'Nothing to apply.' );
+			return;
+		}
+		if ( ! $dry ) {
+			if ( ! $app->redirections_ok() ) {
+				\WP_CLI::error( 'Rank Math Redirections is off: refused, nothing changed.' );
+			}
+			$dump = Sync::dump( DupApplier::DUMP_LABEL );
+			if ( is_wp_error( $dump ) ) {
+				\WP_CLI::error( 'DB dump failed: ' . $dump->get_error_message() );
+			}
+			\WP_CLI::log( 'DB dump: ' . wp_basename( (string) $dump ) );
+		}
+		$rows = [];
+		$ok   = 0;
+		$bad  = 0;
+		foreach ( $todo as $key => $winner ) {
+			$res = $app->apply_set( (string) $key, (int) $winner, 'wp-cli', $dry );
+			if ( is_wp_error( $res ) ) {
+				++$bad;
+				\WP_CLI::warning( sprintf( 'Set %s: %s', substr( (string) $key, 0, 8 ), $res->get_error_message() ) );
+				continue;
+			}
+			++$ok;
+			foreach ( (array) $res['items'] as $it ) {
+				$rows[] = [
+					'set'    => substr( (string) $key, 0, 8 ),
+					'loser'  => (int) $it['ua'],
+					'ru'     => (int) $it['ru'],
+					'action' => 'publish -> draft, slug -dup-' . (int) $it['ua'],
+					'ua_301' => '/' . $it['ua_from'] . '/ -> /' . $it['ua_to'] . '/',
+					'ru_301' => '' !== (string) $it['ru_from'] ? '/' . $it['ru_from'] . '/ -> /' . $it['ru_to'] . '/' : '-',
+					'winner' => (int) $winner,
+				];
+			}
+		}
+		if ( array() !== $rows ) {
+			\WP_CLI\Utils\format_items( 'table', $rows, [ 'set', 'winner', 'loser', 'ru', 'action', 'ua_301', 'ru_301' ] );
+		}
+		\WP_CLI::success( sprintf( '%s sets %d, refused %d.', $dry ? 'Dry run (add --yes to apply): nothing written;' : 'Applied:', $ok, $bad ) );
 	}
 
 	/**

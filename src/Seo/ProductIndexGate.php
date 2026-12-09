@@ -25,6 +25,7 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Seo;
 
+use Vextra\Core\Integrations\Partners\Protovar\DupReview;
 use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
 use Vextra\Core\Integrations\Partners\Protovar\TextState;
 use Vextra\Core\Integrations\Polylang\Polylang;
@@ -162,6 +163,9 @@ final class ProductIndexGate {
 		$p = $product ?? wc_get_product( $post_id );
 		if ( ! $p instanceof \WC_Product ) {
 			return false;
+		}
+		if ( DupReview::STATE === (string) $p->get_meta( ProductBuilder::META_GROUP_ST, true ) ) {
+			return false; // TASK-085: duplicate loser (draft + 301) — never indexable (UA and RU twin carry the state).
 		}
 		$pll     = self::$pll;
 		$default = null !== $pll ? $pll->default_language() : '';
