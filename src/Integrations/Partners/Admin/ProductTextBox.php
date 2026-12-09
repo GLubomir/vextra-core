@@ -17,6 +17,7 @@ declare(strict_types=1);
 namespace Vextra\Core\Integrations\Partners\Admin;
 
 use Vextra\Core\Admin\Ui;
+use Vextra\Core\Integrations\Partners\Protovar\ComposedSummary;
 use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
 use Vextra\Core\Integrations\Partners\Protovar\TextOverlap;
 use Vextra\Core\Integrations\Partners\Protovar\TextState;
@@ -107,6 +108,7 @@ final class ProductTextBox {
 		echo '</select></div>';
 		echo '<label class="vx-check" for="vx_text_lock"><input type="checkbox" id="vx_text_lock" name="vx_text_lock" value="1"' . checked( $locked, true, false ) . '> <span>' . esc_html__( 'Не оновлювати текст з фіду', 'vextra-core' ) . '</span></label>';
 
+		$this->composed_field( $p );
 		$rows = [];
 		if ( $reviewer > 0 ) {
 			$user   = get_userdata( $reviewer );
@@ -128,6 +130,29 @@ final class ProductTextBox {
 		echo '</div>';
 	}
 
+	/**
+	 * Composed block switch (TASK-084): auto / always / never + what the block would print now. Render only.
+	 *
+	 * @param \WC_Product $p Product.
+	 */
+	private function composed_field( \WC_Product $p ): void {
+		$mode = (string) $p->get_meta( ComposedSummary::META, true );
+		$mode = in_array( $mode, ComposedSummary::MODES, true ) ? $mode : '';
+		$opts = [
+			''    => __( 'Авто (лише для короткого тексту)', 'vextra-core' ),
+			'on'  => __( 'Завжди показувати', 'vextra-core' ),
+			'off' => __( 'Не показувати', 'vextra-core' ),
+		];
+		echo '<div class="vx-field"><label class="vx-label" for="vx_composed">' . esc_html__( 'Складений блок з характеристик', 'vextra-core' ) . '</label><select id="vx_composed" name="vx_composed" class="vx-input">';
+		foreach ( $opts as $k => $label ) {
+			echo '<option value="' . esc_attr( (string) $k ) . '"' . selected( $mode, (string) $k, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select></div>';
+		$shown = ComposedSummary::visible( $p );
+		$text  = ComposedSummary::compose( $p );
+		echo '<p class="vx-hint">' . esc_html( $shown ? __( 'Блок зараз показується на сторінці товару над описом.', 'vextra-core' ) : __( 'Блок зараз не показується.', 'vextra-core' ) ) . ' ';
+		echo esc_html( [] !== $text ? __( 'Складений текст:', 'vextra-core' ) . ' ' . implode( ' ', $text ) : __( 'З наявних характеристик речення не складаються.', 'vextra-core' ) ) . '</p>';
+	}
 	/**
 	 * "Too similar" notices (TASK-083): own texts (state other than `feed`) against the stored feed text and our other texts of the same
 	 * category + language. Skipped for state `feed` (the text IS the feed text).
@@ -208,12 +233,19 @@ final class ProductTextBox {
 		if ( ! in_array( $state, TextState::SOURCES, true ) || ( '' !== $tier && ! in_array( $tier, TextState::TIERS, true ) ) ) {
 			return; // Whitelist: nothing changes.
 		}
-		$lock = ! empty( $_POST['vx_text_lock'] );
+		$lock     = ! empty( $_POST['vx_text_lock'] );
+		$composed = null; // null = field not posted, nothing changes.
+		if ( isset( $_POST['vx_composed'] ) ) {
+			$composed = sanitize_key( wp_unslash( (string) $_POST['vx_composed'] ) );
+			if ( '' !== $composed && ! in_array( $composed, ComposedSummary::MODES, true ) ) {
+				return; // Whitelist: nothing changes.
+			}
+		}
 		$text = (string) $post->post_content;
 
 		ProductIndexGate::batch(
 			$post_id,
-			function () use ( $p, $cur, $state, $tier, $lock, $text, $post_id ): void {
+			function () use ( $p, $cur, $state, $tier, $lock, $text, $post_id, $composed ): void {
 				if ( '' === $tier ) {
 					$p->delete_meta_data( TextState::META_TIER );
 				} else {
@@ -231,6 +263,13 @@ final class ProductTextBox {
 					$hash = (string) $p->get_meta( TextState::META_FEED_HASH, true );
 					if ( '' !== $hash && TextState::fingerprint( $text ) !== $hash ) {
 						TextState::protect( $p ); // Edited text: kept, not an approval.
+					}
+				}
+				if ( null !== $composed ) { // Display switch only (TASK-084): never touches the text, the state or the index gate input.
+					if ( '' === $composed ) {
+						$p->delete_meta_data( ComposedSummary::META );
+					} else {
+						$p->update_meta_data( ComposedSummary::META, $composed );
 					}
 				}
 				TextState::write_thin( $p, $text );
