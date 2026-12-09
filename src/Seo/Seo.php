@@ -72,6 +72,7 @@ final class Seo implements ModuleInterface {
 
 		$launch = LaunchPages::shared( $pll );
 		( new Robots( $rank, $counts, $launch, $brands ) )->register();
+		( new ProductIndexGate( $pll, $rank ) )->register(); // TASK-081: Protovar PDP index gate (robots, sitemap, hreflang via the predicate).
 		$rank->exclude_posts_from_sitemap( [ $launch, 'sitemap_excluded' ] );
 		( new Sitemap( $rank, $counts, $pll, $brands ) )->register();
 

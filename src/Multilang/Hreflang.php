@@ -26,6 +26,7 @@ use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Integrations\RankMath\RankMath;
 use Vextra\Core\Seo\BrandIndexing;
 use Vextra\Core\Seo\LaunchPages;
+use Vextra\Core\Seo\ProductIndexGate;
 use Vextra\Core\Seo\TermCounts;
 
 final class Hreflang {
@@ -214,6 +215,9 @@ final class Hreflang {
 			if ( is_singular( 'product' ) && UntranslatedRu::is_untranslated( $id ) ) {
 				return true; // RU twin noindex while untranslated: no alternate pair on either member.
 			}
+			if ( is_singular( 'product' ) && ProductIndexGate::is_wired() && ! ProductIndexGate::group_indexable( $id ) ) {
+				return true; // TASK-081: a member failing the product index gate drops the pair (hreflang only between indexable members).
+			}
 			return ! LaunchPages::shared( $this->polylang )->is_indexable( $id, $this->rank_math );
 		}
 		if ( is_tax( TermCounts::TAXONOMY ) ) {
@@ -252,7 +256,7 @@ final class Hreflang {
 		$sale = SalePage::map();
 		foreach ( $this->polylang->translations( (int) get_queried_object_id() ) as $lang => $id ) {
 			// A sale page without products on sale is noindex: its language drops out of the set.
-			if ( 'publish' === get_post_status( $id ) && LaunchPages::shared( $this->polylang )->is_indexable( (int) $id, $this->rank_math ) && ! ( in_array( $id, $sale, true ) && 0 === SaleProducts::count( (string) $lang ) ) ) {
+			if ( 'publish' === get_post_status( $id ) && ( ! is_singular( 'product' ) || ! ProductIndexGate::is_wired() || ProductIndexGate::is_indexable( (int) $id ) ) && LaunchPages::shared( $this->polylang )->is_indexable( (int) $id, $this->rank_math ) && ! ( in_array( $id, $sale, true ) && 0 === SaleProducts::count( (string) $lang ) ) ) {
 				$out[] = (string) $lang;
 			}
 		}

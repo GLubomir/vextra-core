@@ -29,7 +29,7 @@ final class Assets {
 	}
 
 	/**
-	 * Screen kind: protovar | pdp | leads | order | '' (not ours).
+	 * Screen kind: protovar | pdp | leads | order | product (edit screen, CSS only) | '' (not ours).
 	 */
 	public static function kind(): string {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
@@ -45,6 +45,9 @@ final class Assets {
 		}
 		if ( self::SCREEN_LEADS === $id ) {
 			return 'leads';
+		}
+		if ( 'product' === $id ) {
+			return 'product'; // TASK-081: stylesheet for the text meta box on the product edit screen (no body class).
 		}
 		return in_array( $id, self::ORDER_SCREENS, true ) ? 'order' : '';
 	}
@@ -124,7 +127,7 @@ final class Assets {
 	 */
 	public function body_class( $classes ) {
 		$kind = self::kind();
-		if ( '' === $kind || 'order' === $kind || ! is_string( $classes ) ) { // Order screens: no body class (the meta box scopes itself with .vx-protovar-box).
+		if ( '' === $kind || 'order' === $kind || 'product' === $kind || ! is_string( $classes ) ) { // Order screens: no body class (the meta box scopes itself with .vx-protovar-box).
 			return $classes;
 		}
 		return $classes . ' vx-admin vx-admin--page';

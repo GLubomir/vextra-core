@@ -17,6 +17,7 @@ namespace Vextra\Core\Integrations\Partners;
 use Vextra\Core\Contracts\ModuleInterface;
 use Vextra\Core\Integrations\Partners\Admin\PricingAjax;
 use Vextra\Core\Integrations\Partners\Admin\ProductPricingFields;
+use Vextra\Core\Integrations\Partners\Admin\ProductTextBox;
 use Vextra\Core\Integrations\Partners\Admin\ProtovarPage;
 use Vextra\Core\Integrations\Partners\Protovar\Cli as ProtovarCli;
 use Vextra\Core\Integrations\Partners\Protovar\Emails\AttentionEmail;
@@ -79,6 +80,8 @@ final class Module implements ModuleInterface {
 			( new ProtovarPage( $protovar ) )->register();
 			( new PricingAjax() )->register();
 			( new ProductPricingFields() )->register();
+			$pll_text = Plugin::instance()->integration( 'polylang' );
+			( new ProductTextBox( $pll_text instanceof Polylang && $pll_text->is_ready() ? $pll_text : null ) )->register(); // TASK-081.
 			if ( class_exists( 'WooCommerce' ) ) {
 				( new OrderActions( $protovar->client() ) )->register();
 			}
