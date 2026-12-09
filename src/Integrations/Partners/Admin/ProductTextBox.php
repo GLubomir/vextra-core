@@ -193,7 +193,8 @@ final class ProductTextBox {
 				} else {
 					$p->delete_meta_data( TextState::META_LOCK_TEXT );
 				}
-				if ( $state !== $cur ) {
+				$confirm = $state === $cur && in_array( $state, [ 'reviewed', 'manual' ], true ) && (int) $p->get_meta( TextState::META_REVIEWER, true ) <= 0; // Confirm an auto-protected / reviewer-less state (QA S3).
+				if ( $state !== $cur || $confirm ) {
 					$p->update_meta_data( ProductBuilder::META_SOURCE, $state );
 					if ( in_array( $state, [ 'reviewed', 'manual' ], true ) ) {
 						$p->update_meta_data( TextState::META_REVIEWER, (string) get_current_user_id() );

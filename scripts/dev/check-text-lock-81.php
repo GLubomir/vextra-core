@@ -242,7 +242,9 @@ $ok( '1' === $meta( $a_ua, '_vx_thin' ), 'AC1 _vx_thin stays from the saved manu
 $set_content( $a_ua, $long( 200 ) . ' ручна правка' );
 $box_save( $a_ua, [ 'vx_text_state' => 'manual', 'vx_text_tier' => '' ] );
 $ok( '' === $meta( $a_ua, '_vx_thin' ), 'AC5 admin edit to 200 chars -> not thin' );
-$ok( 'manual' === $meta( $a_ua, '_vx_desc_source' ) && '' === $meta( $a_ua, '_vx_text_reviewer' ), 'S2 manual with unchanged select keeps no reviewer' );
+$ok( 'manual' === $meta( $a_ua, '_vx_desc_source' ), 'S2 manual stays manual after an edit' );
+$box_save( $a_ua, [ 'vx_text_state' => 'manual', 'vx_text_tier' => '' ] );
+$ok( (int) $meta( $a_ua, '_vx_text_reviewer' ) > 0 && '' !== $meta( $a_ua, '_vx_text_reviewed_at' ) && '1' === $meta( $a_ua, '_vx_idx' ), 'QA-S3 choosing manual again confirms the auto-protected text: reviewer/at set, idx recomputed (state wins)' );
 
 // ---------------------------------------------------------------- S2: AC2 — edit by a non-admin path, write-time guard.
 $log_t = Schema::log_table();
