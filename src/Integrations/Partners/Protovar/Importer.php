@@ -184,6 +184,7 @@ final class Importer {
 					$simples[ (string) $oid ] = $index[ (string) $oid ][0];
 				}
 			}
+			$vb->known_offers( array_keys( $simples ) ); // TASK-082: merged simple products are not new offers (no day stamp).
 			$run = function () use ( $vb, $parent_id, &$by, &$a, $term_id, $rules, $complete, $allow, &$res ) {
 				$fresh = wc_get_product( $parent_id );
 				$res   = $vb->update( $fresh instanceof \WC_Product_Variable ? $fresh : new \WC_Product_Variable(), $by, $a, $term_id, $rules, $complete, $allow );
@@ -237,6 +238,7 @@ final class Importer {
 				$simples[ (string) $oid ] = $index[ (string) $oid ][0];
 			}
 		}
+		$vb->known_offers( array_keys( $simples ) ); // TASK-082: merged simple products are not new offers (no day stamp).
 		$built = null;
 		$build = function () use ( $vb, $by, $a, $key, $term_id, $rules, &$built ) {
 			$built = $vb->build( $by, $a, $key, $term_id, $rules );

@@ -1,7 +1,8 @@
 <?php
 /**
  * Admin "Vextra > Protovar" (ADR-009 section 10): tabs Огляд, Націнка, Журнал, Категорії (mapping, TASK-072), Товари (counters + import /
- * sync buttons, TASK-072) + placeholder Замовлення. UA only.
+ * sync buttons, TASK-072; card «Публікація нових товарів» with the daily cap form, TASK-082) + Замовлення. UA source strings, RU through
+ * `vextra-core-ru_RU` where wrapped in __().
  *
  * Writes go through admin-post.php: capability first (403), then a distinct nonce per action (403), input sanitised, redirect with a
  * notice CODE (never reflected text). Output escaped late. Secrets are never printed: only "підключено ✓" / "не задано".
@@ -24,6 +25,7 @@ use Vextra\Core\Integrations\Partners\Protovar\Counters;
 use Vextra\Core\Integrations\Partners\Protovar\GroupReview;
 use Vextra\Core\Integrations\Partners\Protovar\Grouper;
 use Vextra\Core\Integrations\Partners\Protovar\Mode;
+use Vextra\Core\Integrations\Partners\Protovar\NewQueue;
 use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Redactor;
 use Vextra\Core\Integrations\Partners\Protovar\Reprice;
@@ -112,6 +114,7 @@ final class ProtovarPage {
 		add_action( 'admin_post_vextra_pv_group_ignore', [ $this, 'handle_group_ignore' ] );
 		add_action( 'admin_post_vextra_pv_group_restore', [ $this, 'handle_group_restore' ] );
 		add_action( 'admin_post_vextra_pv_groups_refresh', [ $this, 'handle_groups_refresh' ] );
+		add_action( 'admin_post_vextra_pv_save_cap', [ $this, 'handle_save_cap' ] );
 	}
 
 	public function menu(): void {
@@ -342,6 +345,44 @@ final class ProtovarPage {
 		return $key;
 	}
 
+	/**
+	 * «Ліміт на добу» (TASK-082): capability + nonce first; integer 0..5000 (above 5000 clamped, negative / non-integer refused, nothing
+	 * stored); redirect with a notice code. Autoloaded option (read by every run and the Товари tab).
+	 */
+	public function handle_save_cap(): void {
+		$this->guard( 'vextra_pv_save_cap' );
+		$raw = isset( $_POST['cap'] ) && is_string( $_POST['cap'] ) ? sanitize_text_field( wp_unslash( $_POST['cap'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce in guard().
+		$res = NewQueue::parse_cap( $raw );
+		if ( null === $res ) {
+			$this->back( 'products', 'cap_invalid' );
+		}
+		$old = NewQueue::stored_cap();
+		update_option( NewQueue::OPTION_CAP, $res[0], true );
+		if ( $old !== $res[0] ) {
+			EventLog::add( 'info', 'import', sprintf( 'Ліміт нових товарів на добу змінено: %d -> %d (%s).', $old, $res[0], $this->login() ) );
+		}
+		$this->back( 'products', $res[1] ? 'cap_clamped' : 'cap_saved' );
+	}
+
+	/**
+	 * Notice texts of the cap form (translated; the older NOTICES table is UA only).
+	 *
+	 * @param string $code Notice code.
+	 */
+	private function cap_notice( string $code ): string {
+		switch ( $code ) {
+			case 'cap_saved':
+				return Ui::notice( 'success', __( 'Ліміт нових товарів на добу збережено.', 'vextra-core' ) );
+			case 'cap_clamped':
+				/* translators: %d: maximum daily cap */
+				return Ui::notice( 'warning', sprintf( __( 'Значення більше за максимум: збережено %d.', 'vextra-core' ), NewQueue::MAX_CAP ) );
+			case 'cap_invalid':
+				/* translators: %d: maximum daily cap */
+				return Ui::notice( 'error', sprintf( __( 'Ліміт не збережено: введіть ціле число від 0 до %d.', 'vextra-core' ), NewQueue::MAX_CAP ) );
+		}
+		return '';
+	}
+
 	public function handle_import(): void {
 		$this->guard( 'vextra_pv_import' );
 		$res = Sync::enqueue_import();
@@ -422,7 +463,7 @@ final class ProtovarPage {
 		// phpcs:enable
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers / form_html() / row builders return HTML escaped at build time.
 
-		$flash = isset( self::NOTICES[ $nc ] ) ? Ui::notice( self::NOTICES[ $nc ][0], self::NOTICES[ $nc ][1] ) : '';
+		$flash = isset( self::NOTICES[ $nc ] ) ? Ui::notice( self::NOTICES[ $nc ][0], self::NOTICES[ $nc ][1] ) : $this->cap_notice( $nc );
 
 		echo '<div class="wrap"><div class="vx-wrap">';
 		echo Ui::tabs( self::TABS, $tab, fn( string $key ): string => $this->tab_url( $key ), __( 'Розділи Protovar', 'vextra-core' ) );
@@ -791,6 +832,7 @@ final class ProtovarPage {
 			]
 		);
 		echo '<div class="vx-grid vx-grid--2">' . Ui::card( __( 'Каталог', 'vextra-core' ), $catalog ) . Ui::card( __( 'Синхронізація та імпорт', 'vextra-core' ), $run, __( 'Імпорт додає товари зіставлених категорій; «Оновити зараз» оновлює ціни й наявність. Обидві дії виконуються в черзі.', 'vextra-core' ) ) . '</div>';
+		echo $this->pace_card( $n ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helpers.
 		echo Ui::card( __( 'Групування (варіації)', 'vextra-core' ), $group ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helpers.
 
 		$errs = EventLog::query( [ 'level' => 'error' ], 1, 10 );
@@ -814,6 +856,47 @@ final class ProtovarPage {
 		$eb .= '<p><a class="vx-link" href="' . esc_url( add_query_arg( 'level', 'error', $this->tab_url( 'log' ) ) ) . '">' . esc_html__( 'Усі помилки в журналі', 'vextra-core' ) . '</a></p>';
 		echo Ui::card( __( 'Останні помилки', 'vextra-core' ), $eb );
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Card «Публікація нових товарів» (TASK-082): SQL day count vs cap, queue snapshot of the last real run (the admin never reads the
+	 * feed), estimated days, read-only chunk, cap form. Queries: one COUNT + the snapshot option (the cap option is autoloaded).
+	 *
+	 * @param callable $n Number formatter (escaped).
+	 */
+	private function pace_card( callable $n ): string {
+		$cap    = NewQueue::cap();
+		$stored = NewQueue::stored_cap();
+		$chunk  = NewQueue::chunk();
+		$made   = NewQueue::created_today();
+		$snap   = NewQueue::snapshot();
+		$queued = null === $snap ? 0 : $snap['queued_offers'];
+		$days   = NewQueue::days( $queued, $cap );
+		/* translators: %s: date and time of the last run */
+		$qlabel = null === $snap ? __( 'У черзі', 'vextra-core' ) : sprintf( __( 'У черзі (станом на %s)', 'vextra-core' ), wp_date( 'd.m.Y H:i', $snap['at'] ) );
+		$dl     = Ui::dl(
+			[
+				[ __( 'Створено сьогодні', 'vextra-core' ), $n( $made ) . ' / ' . $n( $cap ), __( 'Нові пропозиції партнера (товар або варіація разом з RU-копією), створені сьогодні за часом сайту.', 'vextra-core' ) ],
+				[ $qlabel, null === $snap ? '—' : $n( $queued ), __( 'Нові пропозиції, що чекають на створення після останнього запуску імпорту або синхронізації.', 'vextra-core' ) ],
+				[ __( 'Орієнтовно днів', 'vextra-core' ), null === $days ? '—' : $n( $days ) ],
+				[ __( 'Ліміт за запуск', 'vextra-core' ), $n( $chunk ), __( 'Скільки нових товарів створює один запуск. Змінюється лише в коді (фільтр).', 'vextra-core' ) ],
+			]
+		);
+		if ( 0 === $cap ) {
+			$dl = Ui::notice( 'warning', __( 'Створення нових товарів призупинено (ліміт на добу 0). Ціни й наявність оновлюються як завжди.', 'vextra-core' ) ) . $dl;
+		}
+		$form = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="vx-form vx-form--col">'
+			. '<input type="hidden" name="action" value="vextra_pv_save_cap">' . wp_nonce_field( 'vextra_pv_save_cap', '_wpnonce', true, false )
+			. '<div class="vx-field"><label class="vx-label" for="vx-pv-cap">' . esc_html__( 'Ліміт на добу', 'vextra-core' ) . '</label>'
+			. '<input class="vx-input vx-input--sm" type="number" id="vx-pv-cap" name="cap" min="0" max="' . esc_attr( (string) NewQueue::MAX_CAP ) . '" step="1" inputmode="numeric" required value="' . esc_attr( (string) $stored ) . '" aria-describedby="vx-pv-cap-hint"></div>'
+			/* translators: %d: maximum daily cap */
+			. '<p class="vx-hint" id="vx-pv-cap-hint">' . esc_html( sprintf( __( 'Від 0 до %d нових пропозицій на добу; 0 — призупинити створення нових товарів. Значення може змінити фільтр у коді.', 'vextra-core' ), NewQueue::MAX_CAP ) ) . '</p>'
+			/* translators: %d: effective daily cap */
+			. ( $cap !== $stored ? Ui::field_hint( sprintf( __( 'Зараз діє %d (змінено фільтром).', 'vextra-core' ), $cap ) ) : '' )
+			. '<div><button type="submit" class="vx-btn vx-btn--primary">' . esc_html__( 'Зберегти', 'vextra-core' ) . '</button></div></form>';
+		/* translators: %d: new products per run */
+		$tip = sprintf( __( 'Нові товари партнера з\'являються поступово: не більше ліміту на добу і %d за один запуск. Оновлення вже створених товарів не обмежуються.', 'vextra-core' ), $chunk );
+		return Ui::card( __( 'Публікація нових товарів', 'vextra-core' ), '<div class="vx-cols">' . $dl . $form . '</div>', $tip );
 	}
 
 	/**

@@ -1,7 +1,8 @@
 <?php
 /**
  * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072), `orders forward <id>|poll|mode` (TASK-074),
- * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077), `reslug [--dry-run]` (TASK-079), `text-state [--dry-run]` (TASK-081). CLI only. Output passes the Redactor and
+ * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077), `reslug [--dry-run]` (TASK-079), `text-state [--dry-run]` (TASK-081), `queue [--list=<N>] [--format=table|json]` + `--ignore-cap` /
+ * `--chunk=<n>` on `import` / `sync` (TASK-082). CLI only. Output passes the Redactor and
  * never contains the key, feed URLs or fragments of them.
  *
  * @package Vextra\Core
@@ -23,6 +24,12 @@ final class Cli {
 
 	public const STATS_OPTION = 'vextra_pv_last_feed_stats';
 
+	private const KINDS = [
+		's' => 'simple',
+		'g' => 'group',
+		'v' => 'variation',
+	];
+
 	/**
 	 * Adapter.
 	 *
@@ -38,14 +45,15 @@ final class Cli {
 		\WP_CLI::add_command( 'vextra protovar status', [ $this, 'status' ], [ 'shortdesc' => 'Protovar connection: constants, /me, /balance, circuit breaker. Never prints secrets.' ] );
 		\WP_CLI::add_command( 'vextra protovar feed-stats', [ $this, 'feed_stats' ], [ 'shortdesc' => 'Stream both feeds and print statistics (no products or terms are written). Flags: --top=<N> (default 20), --format=table|json.' ] );
 		\WP_CLI::add_command( 'vextra protovar map', [ $this, 'map' ], [ 'shortdesc' => 'Category mapping. `map 152:28 188:29` or `--set=152:28,188:29` (import ON; `--no-import` = mapping only, `152:0` removes); `--move=<old>:<new>` moves a mapping after the partner renumbered a category; `--confirm=<id>` keeps it on the same id (re-stamps the name); no args = list with status.' ] );
-		\WP_CLI::add_command( 'vextra protovar import', [ $this, 'import' ], [ 'shortdesc' => 'Import mapped categories (UA + RU twins), DB dump first. Flags: --dry-run, --limit=<N>, --category=<partner id>.' ] );
-		\WP_CLI::add_command( 'vextra protovar sync', [ $this, 'sync' ], [ 'shortdesc' => 'Run the feed sync now, inline (no dump). --enqueue = queue it in Action Scheduler instead.' ] );
+		\WP_CLI::add_command( 'vextra protovar import', [ $this, 'import' ], [ 'shortdesc' => 'Import mapped categories (UA + RU twins), DB dump first. New offers are paced: at most min(chunk, daily cap - created today) per run (TASK-082). Flags: --dry-run, --limit=<N>, --category=<partner id>, --ignore-cap (skip the daily cap for this run; the chunk stays), --chunk=<n> (1..500, new offers in this run).' ] );
+		\WP_CLI::add_command( 'vextra protovar sync', [ $this, 'sync' ], [ 'shortdesc' => 'Run the feed sync now, inline (no dump). New offers are paced like `import` (TASK-082); updates are never limited. Flags: --enqueue (queue it in Action Scheduler instead), --dry-run, --ignore-cap (skip the daily cap for this run; the chunk stays), --chunk=<n> (1..500).' ] );
 		\WP_CLI::add_command( 'vextra protovar orders', [ $this, 'orders' ], [ 'shortdesc' => 'Order forwarding (TASK-074): `orders forward <order id>` runs the forward job inline (dry_run unless the live gate is open), `orders poll` runs one status poll, `orders mode` prints the effective mode.' ] );
 		\WP_CLI::add_command( 'vextra protovar reprice', [ $this, 'reprice' ], [ 'shortdesc' => 'Re-price every imported product with the saved rules (DB dump first). --enqueue = Action Scheduler.' ] );
 		\WP_CLI::add_command( 'vextra protovar groups', [ $this, 'groups' ], [ 'shortdesc' => 'Offer groups (TASK-077): stored «Можливі групи» list; --refresh = recompute from the feed (stored unless --dry-run); --all = whole feed (report only); --list=<N> rows to print (default 30).' ] );
 		\WP_CLI::add_command( 'vextra protovar group-merge', [ $this, 'group_merge' ], [ 'shortdesc' => 'Merge clean groups of already imported products into variable parents (301 via Rank Math). --dry-run prints groups / merges / redirects; real run takes a protovar-group DB dump first. --existing = only imported offers.' ] );
 		\WP_CLI::add_command( 'vextra protovar group-retarget', [ $this, 'group_retarget' ], [ 'shortdesc' => 'Re-point the 301s of merged products to the current URL of a parent (after its slug was edited). Arg: parent id.' ] );
 		\WP_CLI::add_command( 'vextra protovar reslug', [ $this, 'reslug' ], [ 'shortdesc' => 'One-off (TASK-079): give published Protovar products (UA + RU, simple + variable parents) the SlugBuilder slug + one 301 old -> new URL (Rank Math). Slugs edited by hand are skipped + listed. --dry-run prints the table and writes nothing; a real run takes a protovar-slug DB dump first and refuses when Rank Math Redirections is off.' ] );
+		\WP_CLI::add_command( 'vextra protovar queue', [ $this, 'queue' ], [ 'shortdesc' => 'Read-only report of the new-offer queue (TASK-082): daily cap, created today, remaining, this-run take, queued offers / units per category, estimated days, first N units in queue order. Reads the feed once; writes nothing (no lock, no dump, no options). Flags: --list=<N> (default 20), --format=table|json.' ] );
 		\WP_CLI::add_command( 'vextra protovar text-state', [ $this, 'text_state' ], [ 'shortdesc' => 'One-off / re-run (TASK-081): text state of every Protovar product (UA + RU, simple + variable): empty `_vx_desc_source` = feed, empty `_vx_text_feed_hash` = fingerprint of the current text (assumption: legacy texts are unedited feed texts), `_vx_thin` from the saved text, `_vx_idx` (PDP index gate); sitemap invalidated once. Re-run after changing the gate thresholds. --dry-run writes nothing; a real run takes a protovar-text DB dump first. Idempotent.' ] );
 	}
 
@@ -143,7 +151,106 @@ final class Cli {
 		if ( isset( $assoc['category'] ) ) {
 			$opts['category'] = (string) absint( $assoc['category'] );
 		}
-		$this->run( 'import', $opts );
+		$this->run( 'import', $opts + $this->pace_flags( $assoc ) );
+	}
+
+	/**
+	 * TASK-082 flags shared by `import` / `sync`: --ignore-cap (warning printed, Журнал warning by Sync), --chunk=<n>.
+	 *
+	 * @param array<string,mixed> $assoc Flags.
+	 * @return array<string,mixed>
+	 */
+	private function pace_flags( array $assoc ): array {
+		$out = [];
+		if ( ! empty( $assoc['ignore-cap'] ) ) {
+			$out['ignore_cap'] = true;
+			if ( empty( $assoc['dry-run'] ) ) {
+				\WP_CLI::warning( 'Daily cap of new products ignored for this run (--ignore-cap); the per-run chunk still applies. Logged in Журнал.' );
+			}
+		}
+		if ( isset( $assoc['chunk'] ) ) {
+			$n = (int) $assoc['chunk'];
+			if ( $n < 1 || $n > NewQueue::MAX_CHUNK ) {
+				\WP_CLI::error( '--chunk must be 1..' . NewQueue::MAX_CHUNK . '.' );
+			}
+			$out['chunk'] = $n;
+		}
+		return $out;
+	}
+
+	/**
+	 * `wp vextra protovar queue [--list=<N>] [--format=table|json]` (read-only).
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function queue( array $args, array $assoc ): void {
+		unset( $args );
+		$list = isset( $assoc['list'] ) ? max( 0, min( 500, (int) $assoc['list'] ) ) : 20;
+		$fmt  = isset( $assoc['format'] ) && 'json' === $assoc['format'] ? 'json' : 'table';
+		$res  = ( new Sync() )->queue_report();
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( (string) Redactor::clean( $res->get_error_message() ) );
+		}
+		$s     = (array) $res['stats'];
+		$names = CategoryMapper::names();
+		$cats  = [];
+		foreach ( (array) $s['all_category'] as $cat => $n ) {
+			$cats[] = [
+				'category' => (string) $cat,
+				'name'     => (string) ( $names[ (int) $cat ] ?? '' ),
+				'queued'   => (int) $n,
+				'after'    => (int) ( $s['by_category'][ $cat ] ?? 0 ),
+			];
+		}
+		$units = [];
+		foreach ( array_slice( (array) $res['queue'], 0, $list ) as $i => $q ) {
+			$ids     = (array) $q['ids'];
+			$units[] = [
+				'n'        => $i + 1,
+				'category' => (string) $q['cat'],
+				'kind'     => self::KINDS[ (string) $q['kind'] ] ?? (string) $q['kind'],
+				'offers'   => implode( ',', array_slice( $ids, 0, 6 ) ) . ( count( $ids ) > 6 ? ',…' : '' ),
+				'cost'     => (int) $q['cost'],
+				'gate'     => ! empty( $q['gate'] ) ? 'yes' : 'no',
+				'text_len' => (int) $q['len'],
+				'this_run' => ! empty( $q['take'] ) ? 'yes' : 'no',
+			];
+		}
+		$days = NewQueue::days( (int) $s['total_offers'], (int) $s['cap'] );
+		$sum  = [
+			'feed_offers'      => (int) $res['feed'],
+			'daily_cap'        => (int) $s['cap'],
+			'created_today'    => (int) $s['created_today'],
+			'remaining_today'  => (int) $s['remaining'],
+			'chunk'            => (int) $s['chunk'],
+			'this_run'         => (int) $s['take_offers'],
+			'queued_offers'    => (int) $s['total_offers'],
+			'queued_units'     => (int) $s['total_units'],
+			'queued_after_run' => (int) $s['queued_offers'],
+			'estimated_days'   => null === $days ? '-' : $days,
+		];
+		if ( 'json' === $fmt ) {
+			$sum['by_category'] = $cats;
+			$sum['units']       = $units;
+			\WP_CLI::line( (string) Redactor::clean( (string) wp_json_encode( $sum, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) ) );
+			return;
+		}
+		$rows = [];
+		foreach ( $sum as $k => $v ) {
+			$rows[] = [
+				'metric' => $k,
+				'value'  => (string) $v,
+			];
+		}
+		\WP_CLI\Utils\format_items( 'table', $rows, [ 'metric', 'value' ] );
+		if ( array() !== $cats ) {
+			\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $cats ), [ 'category', 'name', 'queued', 'after' ] );
+		}
+		if ( array() !== $units ) {
+			\WP_CLI\Utils\format_items( 'table', $units, [ 'n', 'category', 'kind', 'offers', 'cost', 'gate', 'text_len', 'this_run' ] );
+		}
+		\WP_CLI::success( 'Read-only: nothing written.' );
 	}
 
 	/**
@@ -158,7 +265,13 @@ final class Cli {
 			\WP_CLI::log( Sync::enqueue_now() );
 			return;
 		}
-		$this->run( 'sync', [ 'inline' => true ] );
+		$this->run(
+			'sync',
+			[
+				'inline' => true,
+				'dry'    => ! empty( $assoc['dry-run'] ),
+			] + $this->pace_flags( $assoc )
+		);
 	}
 
 	/**
@@ -211,6 +324,8 @@ final class Cli {
 			foreach ( (array) $res['drafts'] as $line ) {
 				\WP_CLI::log( 'draft: ' . (string) Redactor::clean( (string) $line ) );
 			}
+			$p = (array) ( $res['pace'] ?? [] );
+			\WP_CLI::log( sprintf( 'New offers (TASK-082): would create this run %d (units %d), queued after %d (units %d); daily cap %d, created today %d, chunk %d%s.', (int) ( $p['take_offers'] ?? 0 ), (int) ( $p['take_units'] ?? 0 ), (int) ( $p['queued_offers'] ?? 0 ), (int) ( $p['queued_units'] ?? 0 ), (int) ( $p['cap'] ?? 0 ), (int) ( $p['created_today'] ?? 0 ), (int) ( $p['chunk'] ?? 0 ), ! empty( $p['ignore_cap'] ) ? ', daily cap ignored' : '' ) );
 			\WP_CLI::success( 'Dry run: nothing written.' );
 			return;
 		}

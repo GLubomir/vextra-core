@@ -55,6 +55,14 @@ final class VariableBuilder {
 	 */
 	private Polylang $pll;
 
+	/**
+	 * Offer ids that already are imported simple products (merged into this group now): their new variation is not a NEW offer, so it
+	 * gets no `_vx_pv_created_day` stamp (TASK-082 day counter).
+	 *
+	 * @var array<string,bool>
+	 */
+	private array $known = [];
+
 	public function __construct( ?ProductBuilder $builder = null, ?Polylang $pll = null ) {
 		if ( null === $pll ) {
 			$p   = Plugin::instance()->integration( 'polylang' );
@@ -62,6 +70,15 @@ final class VariableBuilder {
 		}
 		$this->pll = $pll;
 		$this->b   = $builder ?? new ProductBuilder( $pll, new Images( $pll ) );
+	}
+
+	/**
+	 * Offers of the next build() / update() that already are imported simple products (TASK-082; Importer passes them through).
+	 *
+	 * @param string[] $offer_ids Offer ids.
+	 */
+	public function known_offers( array $offer_ids ): void {
+		$this->known = array_fill_keys( array_map( 'strval', $offer_ids ), true );
 	}
 
 	/**
@@ -525,6 +542,9 @@ final class VariableBuilder {
 					}
 				}
 				$v->set_attributes( $attrs );
+				if ( array() === array_intersect_key( $this->known, array_flip( array_map( 'strval', (array) $u['ids'] ) ) ) ) {
+					$v->update_meta_data( ProductBuilder::META_CREATED_DAY, NewQueue::today() ); // A new offer, not a merged simple product.
+				}
 				$vslug = $slug . ( array() !== $label ? '-' . ( new Transliterator() )->transliterate( implode( ' ', $label ), 'uk', 30 ) : '' );
 				$img   = $this->b->images()->attach( [ (string) ( $u['pic'] ?? '' ) ], $pid, $vslug, $stem . ( array() !== $label ? ', ' . implode( ', ', $label ) : '' ), $w->id );
 				$v->set_image_id( $img[0] ?? 0 );
