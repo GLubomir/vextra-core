@@ -551,6 +551,7 @@ $all = get_posts( [ 'post_type' => 'product', 'post_status' => 'any', 'numberpos
 $all = array_values( array_filter( array_map( 'intval', $all ), static fn( int $i ): bool => ! in_array( $i, $made, true ) ) );
 $bad_re = '/%|\s{2}|,\s*,|\s[,;.:]|[\x{2014}:;,-]\s*\.|[\x{2014}:;,-]\s*$|(^|\s)0 (мл|л)\b|undefined|Array|\$s/u';
 $real   = [ 'uk' => [], 'ru' => [] ];
+$blocks = [ 'uk' => [], 'ru' => [] ];
 $groups = [];
 $dist   = [];
 foreach ( $all as $id ) {
@@ -566,6 +567,9 @@ foreach ( $all as $id ) {
 		$dist[ $lang ][ $s ] = ( $dist[ $lang ][ $s ] ?? 0 ) + 1;
 	}
 	if ( [] !== $out ) {
+		$blocks[ $lang ][] = $out;
+	}
+	if ( [] !== $out ) {
 		$real[ 'ru' === $lang ? 'ru' : 'uk' ][ $id ] = implode( ' ', $out );
 	}
 }
@@ -577,13 +581,84 @@ foreach ( $dist as $lang => $m ) {
 	$top = (int) reset( $m );
 	$ok( $tot < 4 || $top / $tot <= 0.25, "SEO-2 $lang: most frequent sentence share " . round( 100 * $top / max( 1, $tot ) ) . '% of ' . $tot . ' sentences (<= 25%)' );
 }
+// Round 2 wording rules: opener share <= 25 % per language (real products + fixtures), one «У/В характеристиках» and no repeated opener per block,
+// no listed awkward frames, purpose rendering.
+$real_blocks = $blocks; // The 25 % assertion runs on the REAL products (fixed ids); fixture ids change per run, so the share with fixtures is only reported.
+foreach ( array_merge( [ $fa_ua, $m_kv, $vp ], $six_ids, array_values( $grp_ids ) ) as $fid ) {
+	$fp = wc_get_product( $fid );
+	$fo = ComposedSummary::compose( $fp );
+	if ( [] !== $fo ) {
+		$blocks['uk'][] = $fo;
+	}
+}
+$fo = $in_locale( 'ru_RU', static fn(): array => ComposedSummary::compose( wc_get_product( $fa_ru ) ) );
+if ( [] !== $fo ) {
+	$blocks['ru'][] = $fo;
+}
+$words3 = static fn( string $s ): string => mb_strtolower( implode( ' ', array_slice( preg_split( '/\s+/u', $s ) ?: [], 0, 3 ) ), 'UTF-8' );
+foreach ( $blocks as $lang => $list ) {
+	$open = [];
+	$spec_twice = 0;
+	$repeat = 0;
+	foreach ( $list as $b ) {
+		$k            = $words3( $b[0] );
+		$open[ $k ]   = ( $open[ $k ] ?? 0 ) + 1;
+		$spec         = count( array_filter( $b, static fn( string $x ): bool => (bool) preg_match( '/^[УВ] характеристиках/u', $x ) ) );
+		$spec_twice  += $spec > 1 ? 1 : 0;
+		$repeat      += count( array_unique( array_map( $words3, $b ) ) ) < count( $b ) ? 1 : 0;
+	}
+	arsort( $open );
+	$top = (int) reset( $open );
+	$real_open = [];
+	foreach ( $real_blocks[ $lang ] as $rb ) {
+		$rk                = $words3( $rb[0] );
+		$real_open[ $rk ] = ( $real_open[ $rk ] ?? 0 ) + 1;
+	}
+	arsort( $real_open );
+	$note( "R2 $lang: opener share with fixtures " . round( 100 * $top / max( 1, count( $list ) ) ) . '% of ' . count( $list ) . ' blocks (fixture ids vary per run)' );
+	$top  = (int) reset( $real_open );
+	$list = $real_blocks[ $lang ];
+	$open = $real_open;
+	$ok( count( $list ) < 8 || $top / count( $list ) <= 0.25, "R2 $lang: most frequent opener «" . (string) key( $open ) . '» = ' . round( 100 * $top / max( 1, count( $list ) ) ) . '% of ' . count( $list ) . ' blocks (<= 25%)' );
+	$ok( 0 === $spec_twice, "R2 $lang: no block has two «У/В характеристиках» sentences" );
+	$ok( 0 === $repeat, "R2 $lang: no block repeats its first three words" );
+}
+$awkward = '/Тип для дому та саду|Тип для дома и сада|Представлено в (кольорі|цвете)|Вказано матеріал — [^.—]+ — та колір|Указаны материал — [^.—]+ — и цвет/u';
+$bad_frames = [];
+foreach ( (array) $data['groups'] as $fams ) {
+	foreach ( $fams as $vars ) {
+		foreach ( $vars as $tpl ) {
+			if ( preg_match( $awkward, (string) $tpl ) ) {
+				$bad_frames[] = $tpl;
+			}
+		}
+	}
+}
+foreach ( $blocks as $list ) {
+	foreach ( $list as $b ) {
+		foreach ( $b as $x ) {
+			if ( preg_match( $awkward, $x ) ) {
+				$bad_frames[] = $x;
+			}
+		}
+	}
+}
+$ok( [] === $bad_frames, 'R2 no awkward frame in templates or outputs' . ( [] === $bad_frames ? '' : ': ' . implode( ' | ', array_slice( $bad_frames, 0, 3 ) ) ) );
+$pf = $private( 'split_purpose', [ [ 'Для кемпінгу', 'Для риболовлі', 'Вино', 'Настільна', 'Пошукові', 'Шампанське', 'Туристичні' ] ] );
+$ok( 'вино, шампанське' === $pf[0] && 'кемпінгу, риболовлі' === $pf[1], 'R2 purpose split UA: nouns «' . $pf[0] . '», for «' . $pf[1] . '»' );
+$pf = $private( 'split_purpose', [ [ 'Для кемпинга', 'Для охоты', 'Настольная', 'Поисковые', 'Туристические', 'Шампанское' ] ] );
+$ok( 'шампанское' === $pf[0] && 'кемпинга, охоты' === $pf[1], 'R2 purpose split RU: nouns «' . $pf[0] . '», for «' . $pf[1] . '»' );
+$all_txt = implode( ' ', array_merge( ...array_values( array_map( static fn( array $l ): array => array_merge( ...array_values( $l ) ), $blocks ) ) ) );
+$ok( ! preg_match( '/настільна|пошукові|настольная|поисковые|для кемпінгу|для кемпинга|для книг|для намету/iu', $all_txt ), 'R2 no adjective / «для …» purpose value printed verbatim' );
+$ok( str_contains( $all_txt, 'Підходить для:' ) || str_contains( $all_txt, 'Підійде для:' ) || str_contains( $all_txt, 'Використовується для:' ) || str_contains( $all_txt, 'Для чого підходить:' ) || str_contains( $all_txt, 'Застосування — для:' ), 'R2 UA «для» purposes use a «… для:» frame' );
+$ok( str_contains( $all_txt, 'Подходит для:' ) || str_contains( $all_txt, 'Подойдёт для:' ) || str_contains( $all_txt, 'Используется для:' ) || str_contains( $all_txt, 'Для чего подходит:' ) || str_contains( $all_txt, 'Применение — для:' ), 'R2 RU «для» purposes use a «… для:» frame' );
 // Variant distribution of crc32 % count over 2000 ids per family (no variant above 25 %).
 $bad_dist = [];
 foreach ( (array) $data['groups'] as $g => $fams ) {
 	foreach ( $fams as $fam => $vars ) {
 		$cnt = array_fill( 0, count( $vars ), 0 );
 		for ( $i = 1; $i <= 2000; $i++ ) {
-			++$cnt[ ( crc32( $i . ':' . $fam ) & 0x7FFFFFFF ) % count( $vars ) ];
+			++$cnt[ ( crc32( $fam . ':' . $i ) & 0x7FFFFFFF ) % count( $vars ) ];
 		}
 		if ( max( $cnt ) / 2000 > 0.25 || count( $vars ) < 5 ) {
 			$bad_dist[] = "$g/$fam";

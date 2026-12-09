@@ -10,7 +10,7 @@
  * Visibility: filter `vextra/composed/enabled` (false = off everywhere) wins; then product meta `_vx_composed` (`off` hides, `on` shows); `auto` (empty)
  * shows only for a text the gate treats as thin (`_vx_thin` = 1) in state `feed`, or state `composed`; never for `ai_draft|reviewed|manual` or a long feed text.
  *
- * Variant choice: `( crc32( id : family ) & 0x7FFFFFFF ) % count` (the mask makes 32-bit and 64-bit PHP agree).
+ * Variant choice: `( crc32( family : id ) & 0x7FFFFFFF ) % count` (the mask makes 32-bit and 64-bit PHP agree).
  *
  * Slots (all optional): kind, material, volume, colour, purpose (global `pa_*` terms), brand (`product_brand`), size, set_count (local attributes matched by
  * label). Variation-axis attributes are never slots. A template needs ALL of its slots; each slot is used once per block; max 3 sentences; the block exists
@@ -76,8 +76,8 @@ final class ComposedSummary {
 	/**
 	 * Summary of a product, or `[]` when nothing must render.
 	 *
-	 * @param int              $product_id Product id (a variation id resolves to its parent).
-	 * @param mixed            $product    A `WC_Product` the caller already loaded (reused, no second load); anything else is ignored.
+	 * @param int   $product_id Product id (a variation id resolves to its parent).
+	 * @param mixed $product    A `WC_Product` the caller already loaded (reused, no second load); anything else is ignored.
 	 * @return array{sentences:string[]}|array{}
 	 */
 	public static function get( int $product_id, $product = null ): array {
@@ -186,12 +186,19 @@ final class ComposedSummary {
 					continue;
 				}
 				$variants = array_values( $variants );
-				$tpl      = (string) $variants[ ( crc32( $p->get_id() . ':' . $family ) & 0x7FFFFFFF ) % count( $variants ) ];
 				$args     = [];
 				foreach ( $names as $n ) {
 					$args[] = $slots[ $n ];
 				}
-				$sentence = self::fill( $tpl, $args );
+				$start    = ( crc32( $family . ':' . $p->get_id() ) & 0x7FFFFFFF ) % count( $variants );
+				$sentence = '';
+				for ( $k = 0; $k < count( $variants ); $k++ ) { // The hashed variant first; the next ones only when it would repeat an opener of this block.
+					$try = self::fill( (string) $variants[ ( $start + $k ) % count( $variants ) ], $args );
+					if ( '' !== $try && ! self::repeats( $try, $out ) ) {
+						$sentence = $try;
+						break;
+					}
+				}
 				if ( '' === $sentence ) {
 					continue;
 				}
@@ -240,7 +247,17 @@ final class ComposedSummary {
 				}
 				$vals = array_map( 'strval', $attr->get_options() );
 			}
-			if ( isset( $slots[ $slot ] ) ) {
+			if ( isset( $slots[ $slot ] ) || ( 'purpose' === $slot && ( isset( $slots['purpose'] ) || isset( $slots['purpose_for'] ) ) ) ) {
+				continue;
+			}
+			if ( 'purpose' === $slot ) {
+				[ $nouns, $for ] = self::split_purpose( $vals );
+				if ( '' !== $nouns ) {
+					$slots['purpose'] = $nouns;
+				}
+				if ( '' !== $for ) {
+					$slots['purpose_for'] = $for;
+				}
 				continue;
 			}
 			$value = self::parse( $slot, $vals );
@@ -420,6 +437,63 @@ final class ComposedSummary {
 			return $v;
 		}
 		return mb_strtolower( $v, 'UTF-8' );
+	}
+
+	/**
+	 * Would a sentence repeat an opener of the block: the same first three words, or a second «У/В характеристиках…» sentence?
+	 *
+	 * @param string   $sentence Candidate.
+	 * @param string[] $done     Sentences already in the block.
+	 */
+	private static function repeats( string $sentence, array $done ): bool {
+		$head = static fn( string $s ): string => mb_strtolower( implode( ' ', array_slice( preg_split( '/\s+/u', $s ) ?: [], 0, 3 ) ), 'UTF-8' );
+		$spec = static fn( string $s ): bool => 1 === preg_match( '/^[УВ] характеристиках/u', $s );
+		foreach ( $done as $d ) {
+			if ( $head( $d ) === $head( $sentence ) || ( $spec( $d ) && $spec( $sentence ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Purpose values split into nouns (`purpose`, printed after a colon / dash) and «для …» values (`purpose_for`, printed after «Підходить для:»).
+	 * Adjective-like values («настільна», «пошукові», «настольная») are dropped: they would print as wrong grammar.
+	 *
+	 * @param string[] $vals Raw values.
+	 * @return array{0:string,1:string} [ nouns, for-list ] ('' = none).
+	 */
+	private static function split_purpose( array $vals ): array {
+		$nouns = [];
+		$for   = [];
+		foreach ( $vals as $v ) {
+			$v = self::clean( $v );
+			if ( '' === $v || mb_strlen( $v, 'UTF-8' ) > self::VALUE_MAX ) {
+				continue;
+			}
+			if ( 1 === preg_match( '/^для\s+(.+)$/iu', $v, $m ) ) {
+				$r = self::lower( trim( $m[1] ) );
+				if ( '' !== $r && ! in_array( $r, $for, true ) ) {
+					$for[] = $r;
+				}
+				continue;
+			}
+			$l = mb_strtolower( $v, 'UTF-8' );
+			if ( in_array( $l, [ 'шампанське', 'шампанское', 'мартіні', 'мартини' ], true ) || 1 !== preg_match( '/(ні|ові|ий|ій|на|ова|ове|ськ[ае]|ьк[ае]|ая|яя|ые|ие|ый|ой|ое|ее)$/u', $l ) ) {
+				$l = self::lower( $v );
+				if ( ! in_array( $l, $nouns, true ) ) {
+					$nouns[] = $l;
+				}
+			}
+		}
+		$join = static function ( array $items ): string {
+			$items = array_slice( $items, 0, self::LIST_CAP );
+			while ( [] !== $items && mb_strlen( implode( ', ', $items ), 'UTF-8' ) > self::JOIN_MAX ) {
+				array_pop( $items );
+			}
+			return implode( ', ', $items );
+		};
+		return [ $join( $nouns ), $join( $for ) ];
 	}
 
 	/**

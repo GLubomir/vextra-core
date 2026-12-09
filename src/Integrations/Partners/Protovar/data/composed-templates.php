@@ -31,6 +31,10 @@ return static function (): array {
 					__( 'Якщо коротко: %1$s, %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: volume */
 					__( 'У характеристиках вказано тип — %1$s — та об’єм %2$s.', 'vextra-core' ),
+					/* translators: 1: type 2: volume */
+					__( 'Об’єм %2$s: %1$s.', 'vextra-core' ),
+					/* translators: 1: type 2: volume */
+					__( 'Модель на %2$s — %1$s.', 'vextra-core' ),
 				],
 				'kind,material'     => [
 					/* translators: 1: type 2: material */
@@ -88,7 +92,7 @@ return static function (): array {
 					/* translators: 1: material 2: colour */
 					__( 'Основні параметри: матеріал — %1$s; колір — %2$s.', 'vextra-core' ),
 					/* translators: 1: material 2: colour */
-					__( 'Вказано матеріал — %1$s — та колір: %2$s.', 'vextra-core' ),
+					__( 'Матеріал: %1$s; колір: %2$s.', 'vextra-core' ),
 					/* translators: 1: material 2: colour */
 					__( 'Колірне рішення — %2$s, матеріал — %1$s.', 'vextra-core' ),
 				],
@@ -124,7 +128,7 @@ return static function (): array {
 					/* translators: 1: colour */
 					__( 'У характеристиках вказано колір: %1$s.', 'vextra-core' ),
 					/* translators: 1: colour */
-					__( 'Представлено в кольорі: %1$s.', 'vextra-core' ),
+					__( 'Колір товару — %1$s.', 'vextra-core' ),
 					/* translators: 1: colour */
 					__( 'Колір виробу — %1$s.', 'vextra-core' ),
 				],
@@ -200,6 +204,18 @@ return static function (): array {
 					/* translators: 1: purpose */
 					__( 'За призначенням: %1$s.', 'vextra-core' ),
 				],
+				'purpose_for'       => [
+					/* translators: 1: purpose (after the word for) */
+					__( 'Підходить для: %1$s.', 'vextra-core' ),
+					/* translators: 1: purpose (after the word for) */
+					__( 'Підійде для: %1$s.', 'vextra-core' ),
+					/* translators: 1: purpose (after the word for) */
+					__( 'Використовується для: %1$s.', 'vextra-core' ),
+					/* translators: 1: purpose (after the word for) */
+					__( 'Для чого підходить: %1$s.', 'vextra-core' ),
+					/* translators: 1: purpose (after the word for) */
+					__( 'Де застосовувати: %1$s.', 'vextra-core' ),
+				],
 				'brand'             => [
 					/* translators: 1: brand */
 					__( 'Бренд — %1$s.', 'vextra-core' ),
@@ -220,21 +236,25 @@ return static function (): array {
 					/* translators: 1: type 2: volume */
 					__( 'Для дому та саду: тип — %1$s, місткість — %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: volume */
-					__( 'У розділі «Дім і сад» — %1$s, об’єм — %2$s.', 'vextra-core' ),
+					__( 'Каталог «Дім і сад»: %1$s, об’єм — %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: volume */
 					__( 'Товар для дому. Тип — %1$s; об’єм — %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: volume */
 					__( 'Дім і сад: %1$s, %2$s.', 'vextra-core' ),
+					/* translators: 1: type 2: volume */
+					__( 'Для домашнього вжитку: %1$s на %2$s.', 'vextra-core' ),
+					/* translators: 1: type 2: volume */
+					__( 'Побутове: %1$s, %2$s.', 'vextra-core' ),
 				],
 				'kind,material'     => [
 					/* translators: 1: type 2: material */
 					__( 'Для дому: %1$s, матеріал — %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: material */
-					__( 'У розділі «Дім і сад» — %1$s; матеріал: %2$s.', 'vextra-core' ),
+					__( 'Дім і сад — %1$s; матеріал: %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: material */
 					__( 'Товар для дому. Тип — %1$s; матеріал — %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: material */
-					__( 'Тип для дому та саду — %1$s. З чого зроблено: %2$s.', 'vextra-core' ),
+					__( 'Для дому та саду: %1$s. Матеріал — %2$s.', 'vextra-core' ),
 					/* translators: 1: type 2: material */
 					__( 'Домашній вжиток: %1$s; виготовлено з матеріалу: %2$s.', 'vextra-core' ),
 				],
@@ -367,7 +387,7 @@ return static function (): array {
 		'positions' => [
 			1 => [ 'kind,volume', 'kind,material', 'kind,brand', 'kind,size' ],
 			2 => [ 'material,volume', 'material,colour', 'volume,colour', 'size,material', 'colour', 'volume', 'material', 'size' ],
-			3 => [ 'set_count,purpose', 'set_count', 'purpose', 'brand' ],
+			3 => [ 'set_count,purpose', 'set_count', 'purpose', 'purpose_for', 'brand' ],
 		],
 		'group_map' => [
 			'dom-i-sad'      => 'home-garden',
