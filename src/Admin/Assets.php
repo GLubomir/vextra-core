@@ -17,6 +17,7 @@ final class Assets {
 
 	public const SCREEN_PROTOVAR = 'vextra-protovar';
 	public const SCREEN_PDP      = 'woocommerce_page_vx-pdp-info';
+	public const SCREEN_LEADS    = 'toplevel_page_vx-callbacks'; // TASK-080b «Заявки > Дзвінки» (slug = Leads\Callbacks::ADMIN_SLUG).
 	private const ORDER_SCREENS  = [ 'woocommerce_page_wc-orders', 'shop_order' ];
 
 	public function register(): void {
@@ -28,7 +29,7 @@ final class Assets {
 	}
 
 	/**
-	 * Screen kind: protovar | pdp | order | '' (not ours).
+	 * Screen kind: protovar | pdp | leads | order | '' (not ours).
 	 */
 	public static function kind(): string {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
@@ -41,6 +42,9 @@ final class Assets {
 		}
 		if ( self::SCREEN_PDP === $id ) {
 			return 'pdp';
+		}
+		if ( self::SCREEN_LEADS === $id ) {
+			return 'leads';
 		}
 		return in_array( $id, self::ORDER_SCREENS, true ) ? 'order' : '';
 	}

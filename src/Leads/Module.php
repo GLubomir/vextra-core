@@ -13,6 +13,10 @@ declare(strict_types=1);
 namespace Vextra\Core\Leads;
 
 use Vextra\Core\Contracts\ModuleInterface;
+use Vextra\Core\Leads\Admin\CallbacksPage;
+use Vextra\Core\Leads\Admin\Menu;
+use Vextra\Core\Leads\Admin\OrderBox;
+use Vextra\Core\Leads\Admin\Purge;
 use Vextra\Core\Leads\Emails\CallbackEmail;
 use Vextra\Core\Leads\Emails\QuickOrderEmail;
 use Vextra\Core\Plugin;
@@ -49,7 +53,15 @@ final class Module implements ModuleInterface {
 		( new QuickStatus() )->register();
 		( new Rest() )->register();
 		( new Notifier() )->register();
+		( new Purge() )->register(); // Action Scheduler runs outside wp-admin: the job handler must exist on every request.
 		add_filter( 'woocommerce_email_classes', [ self::class, 'emails' ] );
+
+		if ( is_admin() ) { // TASK-080b: admin UI only.
+			$page = new CallbacksPage();
+			$page->register();
+			( new Menu( $page ) )->register();
+			( new OrderBox() )->register();
+		}
 
 		if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) { // Table install never runs on a guest page view (ADR-004); create() also ensures it.
 			add_action( 'init', [ Callbacks::class, 'maybe_install' ], 20 );
