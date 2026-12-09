@@ -18,19 +18,16 @@ use Vextra\Core\Admin\Ui;
 use Vextra\Core\Integrations\Partners\EventLog;
 use Vextra\Core\Integrations\Partners\Protovar\Breaker;
 use Vextra\Core\Integrations\Partners\Protovar\CategoryMap;
+use Vextra\Core\Integrations\Partners\Protovar\CategoryMapper;
 use Vextra\Core\Integrations\Partners\Protovar\Cli as ProtovarCli;
 use Vextra\Core\Integrations\Partners\Protovar\Counters;
 use Vextra\Core\Integrations\Partners\Protovar\GroupReview;
 use Vextra\Core\Integrations\Partners\Protovar\Grouper;
-use Vextra\Core\Integrations\Partners\Protovar\Images;
 use Vextra\Core\Integrations\Partners\Protovar\Mode;
-use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
 use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Redactor;
 use Vextra\Core\Integrations\Partners\Protovar\Reprice;
 use Vextra\Core\Integrations\Partners\Protovar\Sync;
-use Vextra\Core\Integrations\Polylang\Polylang;
-use Vextra\Core\Plugin;
 use Vextra\Core\Pricing\Engine;
 use Vextra\Core\Pricing\Rules;
 
@@ -56,7 +53,11 @@ final class ProtovarPage {
 		'rules_reset'   => [ 'success', 'Повернено стандартні правила націнки.' ],
 		'rules_invalid' => [ 'error', 'Націнку не збережено: виправте помилки нижче.' ],
 		'map_saved'     => [ 'success', 'Мапінг категорій збережено.' ],
-		'map_invalid'   => [ 'error', 'Мапінг не збережено: для імпорту потрібна існуюча українська категорія магазину.' ],
+		'map_invalid'   => [ 'error', 'Мапінг не збережено: виправте помилки нижче. Для імпорту потрібна існуюча українська категорія магазину.' ],
+		'map_moved'     => [ 'success', 'Мапінг перенесено на нову категорію партнера. Стару не зіставлено.' ],
+		'map_confirmed' => [ 'success', 'Мапінг підтверджено: це та сама категорія.' ],
+		'map_unmapped'  => [ 'success', 'Зіставлення знято.' ],
+		'map_stale'     => [ 'warning', 'Дані застаріли або дію вже виконано: нічого не змінено. Перегляньте список нижче.' ],
 		'import_queued' => [ 'success', 'Імпорт поставлено в чергу (Action Scheduler). Перед першим записом буде зроблено резервну копію БД.' ],
 		'sync_queued'   => [ 'success', 'Синхронізацію поставлено в чергу.' ],
 		'busy'          => [ 'warning', 'Зараз триває інший запуск — спробуйте пізніше.' ],
@@ -101,6 +102,8 @@ final class ProtovarPage {
 		add_action( 'admin_post_vextra_pv_save_rules', [ $this, 'handle_save_rules' ] );
 		add_action( 'admin_post_vextra_pv_reset_rules', [ $this, 'handle_reset_rules' ] );
 		add_action( 'admin_post_vextra_pv_save_map', [ $this, 'handle_save_map' ] );
+		add_action( 'admin_post_vextra_pv_map_move', [ $this, 'handle_map_move' ] );
+		add_action( 'admin_post_vextra_pv_map_confirm', [ $this, 'handle_map_confirm' ] );
 		add_action( 'admin_post_vextra_pv_import', [ $this, 'handle_import' ] );
 		add_action( 'admin_post_vextra_pv_sync_now', [ $this, 'handle_sync_now' ] );
 		add_action( 'admin_post_vextra_pv_reprice', [ $this, 'handle_reprice' ] );
@@ -216,32 +219,74 @@ final class ProtovarPage {
 		$this->back( 'pricing', 'unavailable' === $res ? 'unavailable' : 'reprice' );
 	}
 
+	/**
+	 * Save the changed rows of the Категорії tab: ONE field `changes` = JSON `{ "<partner id>": { "term": int, "import": 0|1 } }`.
+	 * Capability + nonce first; size / count capped (400); everything else is validated by CategoryMapper::apply().
+	 */
 	public function handle_save_map(): void {
 		$this->guard( 'vextra_pv_save_map' );
-		// Nonce checked in guard(); every value sanitised below (ids digits only, term absint, import bool).
-		$in   = isset( $_POST['map'] ) && is_array( $_POST['map'] ) ? wp_unslash( $_POST['map'] ) : []; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$rows = [];
-		foreach ( (array) $in as $id => $row ) {
+		// Nonce checked in guard(); the JSON is decoded, capped and every value cast below.
+		$raw = isset( $_POST['changes'] ) && is_string( $_POST['changes'] ) ? wp_unslash( $_POST['changes'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		if ( '' === $raw || strlen( $raw ) > 65536 ) {
+			wp_die( esc_html__( 'Некоректні дані.', 'vextra-core' ), '', [ 'response' => 400 ] );
+		}
+		$in = json_decode( $raw, true );
+		if ( ! is_array( $in ) || count( $in ) > CategoryMapper::MAX_CHANGES ) {
+			wp_die( esc_html__( 'Некоректні дані.', 'vextra-core' ), '', [ 'response' => 400 ] );
+		}
+		$changes = [];
+		foreach ( $in as $id => $row ) {
 			$id = (string) $id;
 			if ( ! ctype_digit( $id ) || strlen( $id ) > 12 || ! is_array( $row ) ) {
 				continue;
 			}
-			$rows[ $id ] = [
+			$changes[ $id ] = [
 				'term'   => isset( $row['term'] ) && is_scalar( $row['term'] ) ? absint( $row['term'] ) : 0,
 				'import' => ! empty( $row['import'] ),
 			];
 		}
-		$errors = CategoryMap::merge( $rows, $this->partner_names() );
-		if ( array() !== $errors ) {
-			set_transient( $this->draft_key() . '_map', array_map( 'strval', $errors ), 300 );
+		$res = CategoryMapper::apply( $changes );
+		if ( array() !== $res['errors'] ) {
+			$names = CategoryMapper::names();
+			$out   = [];
+			foreach ( $res['errors'] as $id => $msg ) {
+				$out[ $id ] = '«' . ( $names[ (int) $id ] ?? '' ) . '»: ' . $msg;
+			}
+			set_transient( $this->draft_key() . '_map', $out, 300 );
 			$this->back( 'categories', 'map_invalid' );
 		}
-		$pll = Plugin::instance()->integration( 'polylang' );
-		if ( $pll instanceof Polylang ) {
-			( new ProductBuilder( $pll, new Images( $pll ) ) )->ensure_attributes();
+		$this->back( 'categories', 'map_saved', [ 'vx_ign' => $res['ignored'] ] );
+	}
+
+	/**
+	 * «Перенести мапінг»: posted `old` / `new` are only candidates; CategoryMapper::move() re-detects the alert server-side.
+	 */
+	public function handle_map_move(): void {
+		$this->guard( 'vextra_pv_map_move' );
+		$old = isset( $_POST['old'] ) ? absint( wp_unslash( $_POST['old'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce in guard().
+		$new = isset( $_POST['new'] ) ? absint( wp_unslash( $_POST['new'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$err = CategoryMapper::move( $old, $new, $this->login() );
+		$this->back( 'categories', null === $err ? 'map_moved' : 'map_stale' );
+	}
+
+	/**
+	 * «Це та сама категорія» (re-stamp the name) or `mode=unmap` («Зняти зіставлення»).
+	 */
+	public function handle_map_confirm(): void {
+		$this->guard( 'vextra_pv_map_confirm' );
+		$id   = isset( $_POST['id'] ) ? absint( wp_unslash( $_POST['id'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce in guard().
+		$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : 'confirm'; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( 'unmap' === $mode ) {
+			$err = CategoryMapper::unmap( $id );
+			$this->back( 'categories', null === $err ? 'map_unmapped' : 'map_stale' );
 		}
-		Sync::ensure_scheduled();
-		$this->back( 'categories', 'map_saved' );
+		$err = CategoryMapper::confirm( $id, $this->login() );
+		$this->back( 'categories', null === $err ? 'map_confirmed' : 'map_stale' );
+	}
+
+	private function login(): string {
+		$u = wp_get_current_user();
+		return sanitize_user( (string) $u->user_login, true );
 	}
 
 	/**
@@ -310,19 +355,6 @@ final class ProtovarPage {
 	}
 
 	/**
-	 * Partner category names (id => name) from the stored feed categories.
-	 *
-	 * @return array<int,string>
-	 */
-	private function partner_names(): array {
-		$out = [];
-		foreach ( $this->partner_categories() as $id => $row ) {
-			$out[ (int) $id ] = (string) $row[0];
-		}
-		return $out;
-	}
-
-	/**
 	 * Partner categories: id => [name, offers] from option `vextra_pv_feed_categories` (written by every import / sync / feed-stats),
 	 * else one feed read (names only, stored for next time).
 	 *
@@ -341,7 +373,7 @@ final class ProtovarPage {
 		if ( is_wp_error( $cats ) ) {
 			return [];
 		}
-		Sync::store_categories( $cats, [] );
+		Sync::store_categories( $cats, [], $feed->category_parents() );
 		$opt = get_option( Sync::CATS, [] );
 		return is_array( $opt ) && isset( $opt['cats'] ) ? (array) $opt['cats'] : [];
 	}
@@ -356,11 +388,12 @@ final class ProtovarPage {
 	/**
 	 * Back.
 	 *
-	 * @param string $tab    Tab key.
-	 * @param string $notice Notice code.
+	 * @param string            $tab    Tab key.
+	 * @param string            $notice Notice code.
+	 * @param array<string,int> $args Extra integer query args.
 	 */
-	private function back( string $tab, string $notice ): never {
-		wp_safe_redirect( add_query_arg( 'vx_notice', $notice, $this->tab_url( $tab ) ) );
+	private function back( string $tab, string $notice, array $args = [] ): never {
+		wp_safe_redirect( add_query_arg( [ 'vx_notice' => $notice ] + array_map( 'absint', $args ), $this->tab_url( $tab ) ) );
 		exit;
 	}
 
@@ -405,7 +438,7 @@ final class ProtovarPage {
 			default:
 				$heads = [
 					'log'        => [ 'Журнал подій', 'Усе, що робила інтеграція: запити до API, імпорт фіду, синхронізація, передача замовлень, вебхуки. Починайте з рівня «помилка» — це події, що потребують дії. Записи зберігаються 30 днів.' ],
-					'categories' => [ 'Категорії партнера', 'Зіставте категорії партнера з категоріями магазину (українською) і позначте ті, що треба імпортувати. Імпортуються лише позначені категорії.' ],
+					'categories' => [ 'Категорії партнера', 'Знайдіть категорії партнера, зіставте їх з категоріями магазину (українською) і позначте ті, що треба імпортувати. Імпортуються лише позначені категорії.' ],
 					'products'   => [ 'Товари партнера', 'Скільки товарів імпортовано, коли була остання синхронізація і що пішло не так. Звідси запускається імпорт та оновлення цін і наявності.' ],
 					'groups'     => [ 'Можливі групи', 'Схожі пропозиції партнера (той самий товар у різних кольорах чи розмірах). Чисті групи об\'єднуються в товар з варіаціями автоматично; тут — сумнівні: об\'єднайте їх або позначте «Не групувати».' ],
 					'orders'     => [ 'Замовлення партнера', 'Замовлення з товарами Protovar: чи передано їх партнеру, статус у Protovar і ТТН. Замовлення «Потребує уваги» не передані автоматично — їх треба переглянути.' ],
@@ -694,65 +727,19 @@ final class ProtovarPage {
 	}
 
 	private function tab_categories(): void {
-		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers and local builders return escaped HTML.
-		$cats    = $this->partner_categories();
-		$map     = CategoryMap::all();
-		$options = $this->category_options();
-		$errors  = get_transient( $this->draft_key() . '_map' );
-		$errors  = is_array( $errors ) ? $errors : [];
+		$this->partner_categories(); // Seeds the stored feed categories on the very first visit.
+		( new CategoriesTab() )->render( $this->tab_url( 'categories' ), $this->draft_errors() );
+	}
+
+	/**
+	 * One-shot per-row errors of the last failed save.
+	 *
+	 * @return array<string,string>
+	 */
+	private function draft_errors(): array {
+		$errors = get_transient( $this->draft_key() . '_map' );
 		delete_transient( $this->draft_key() . '_map' );
-		$opt = get_option( Sync::CATS, [] );
-
-		foreach ( $errors as $id => $msg ) {
-			echo Ui::notice( 'error', '#' . $id . ': ' . $msg );
-		}
-		if ( array() === $cats ) {
-			echo Ui::card(
-				__( 'Зіставлення категорій', 'vextra-core' ),
-				Ui::empty_state( __( 'Категорій партнера ще немає', 'vextra-core' ), __( 'Завантажте їх командою нижче, після цього тут з\'явиться список для зіставлення.', 'vextra-core' ) ) . '<p class="vx-hint"><code class="vx-code">wp vextra protovar feed-stats</code></p>'
-			);
-			return;
-		}
-
-		// One option list for every row: rows render only their selected option, JS fills the rest on first focus (page stays small).
-		echo '<template id="vx-pv-term-options"><option value="">—</option>';
-		foreach ( $options as $id => $label ) {
-			echo '<option value="' . esc_attr( (string) $id ) . '">' . esc_html( $label ) . '</option>';
-		}
-		echo '</template>';
-
-		$at   = is_array( $opt ) && isset( $opt['at'] ) ? sprintf( 'Дані фіду: %s.', wp_date( 'd.m.Y H:i', (int) $opt['at'] ) ) : '';
-		$body = '<div class="vx-field"><label class="vx-label" for="vx-pv-cat-search">' . esc_html__( 'Пошук за назвою або ID', 'vextra-core' ) . '</label><div class="vx-row"><input type="search" id="vx-pv-cat-search" class="vx-input vx-input--search" autocomplete="off"><span id="vx-pv-cat-count" class="vx-hint" aria-live="polite"></span></div></div>';
-		$t    = '<table class="vx-table vx-table--map" id="vx-pv-cat-table"><thead><tr><th scope="col">ID</th><th scope="col">' . esc_html__( 'Категорія партнера', 'vextra-core' ) . '</th><th scope="col" class="vx-num">' . esc_html__( 'Товарів', 'vextra-core' ) . '</th><th scope="col">' . esc_html__( 'Категорія магазину', 'vextra-core' ) . '</th><th scope="col">' . esc_html__( 'Імпортувати', 'vextra-core' ) . '</th></tr></thead><tbody>';
-		foreach ( $cats as $id => $row ) {
-			$id    = (string) $id;
-			$name  = (string) ( $row[0] ?? '' );
-			$m     = $map[ $id ] ?? null;
-			$term  = null === $m ? 0 : (int) $m['term'];
-			$label = $term > 0 ? ( $options[ $term ] ?? ( '#' . $term ) ) : '';
-			$warn  = null !== $m && '' !== $m['name'] && mb_strtolower( $m['name'], 'UTF-8' ) !== mb_strtolower( $name, 'UTF-8' );
-			$t    .= sprintf(
-				'<tr data-s="%1$s"><td class="vx-mono">%2$s</td><td>%3$s%4$s</td><td class="vx-num">%5$s</td><td><select name="map[%2$s][term]" class="vx-input vx-pv-term" aria-label="%6$s"><option value="">—</option>%7$s</select></td><td><input type="checkbox" name="map[%2$s][import]" value="1"%8$s aria-label="%9$s"></td></tr>',
-				esc_attr( mb_strtolower( $id . ' ' . $name, 'UTF-8' ) ),
-				esc_html( $id ),
-				esc_html( $name ),
-				$warn ? ' <span class="vx-error">' . esc_html( '(збережено для «' . $m['name'] . '»)' ) . '</span>' : '',
-				esc_html( (string) (int) ( $row[1] ?? 0 ) ),
-				esc_attr( 'Категорія магазину для ' . $name ),
-				$term > 0 ? '<option value="' . esc_attr( (string) $term ) . '" selected>' . esc_html( $label ) . '</option>' : '',
-				checked( null !== $m && $m['import'], true, false ),
-				esc_attr( 'Імпортувати ' . $name )
-			);
-		}
-		$t    .= '</tbody></table>';
-		$body .= Ui::tablewrap( __( 'Категорії партнера', 'vextra-core' ), $t, 'vx-tablewrap--tall' );
-
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" id="vx-pv-map" class="vx-stack">';
-		echo '<input type="hidden" name="action" value="vextra_pv_save_map">';
-		wp_nonce_field( 'vextra_pv_save_map' );
-		echo Ui::card( __( 'Зіставлення категорій', 'vextra-core' ), $body, __( 'Зіставте категорію партнера з категорією магазину (українською) і позначте «імпортувати». Імпортуються лише позначені категорії.', 'vextra-core' ) );
-		echo '<div class="vx-actionbar" role="group" aria-label="' . esc_attr__( 'Дії', 'vextra-core' ) . '"><button type="submit" class="vx-btn vx-btn--primary">' . esc_html__( 'Зберегти', 'vextra-core' ) . '</button><span class="vx-hint">' . esc_html( $at ) . '</span></div></form>';
-		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		return is_array( $errors ) ? array_map( 'strval', $errors ) : [];
 	}
 
 	private function tab_products(): void {
@@ -862,39 +849,12 @@ final class ProtovarPage {
 	}
 
 	/**
-	 * UA product_cat terms as `id => path label` (translations excluded).
+	 * UA product_cat terms as `id => path label` (translations excluded): one implementation in CategoryMapper.
 	 *
 	 * @return array<int,string>
 	 */
 	private function category_options(): array {
-		$terms = get_terms(
-			[
-				'taxonomy'   => 'product_cat',
-				'hide_empty' => false,
-				'lang'       => '',
-			]
-		);
-		if ( ! is_array( $terms ) ) {
-			return [];
-		}
-		$names = [];
-		foreach ( $terms as $t ) {
-			$names[ $t->term_id ] = $t->name;
-		}
-		$out = [];
-		foreach ( $terms as $t ) {
-			if ( \Vextra\Core\Catalog\TermPair::is_translation( (int) $t->term_id ) ) {
-				continue;
-			}
-			$path = [];
-			foreach ( array_reverse( get_ancestors( (int) $t->term_id, 'product_cat', 'taxonomy' ) ) as $a ) {
-				$path[] = $names[ $a ] ?? '';
-			}
-			$path[]                   = $t->name;
-			$out[ (int) $t->term_id ] = implode( ' › ', $path );
-		}
-		asort( $out, SORT_NATURAL | SORT_FLAG_CASE );
-		return $out;
+		return CategoryMapper::term_labels();
 	}
 
 	/**

@@ -95,6 +95,20 @@ final class Assets {
 				) . ';',
 				'before'
 			);
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only, compared to one literal.
+			if ( isset( $_GET['tab'] ) && 'categories' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) { // TASK-078: Категорії tab only.
+				wp_enqueue_style( 'vextra-protovar-categories', $url . 'protovar-categories.css', [ 'vextra-admin' ], self::ver( $dir . 'protovar-categories.css' ) );
+				wp_enqueue_script(
+					'vextra-protovar-categories',
+					$url . 'protovar-categories.js',
+					[ 'vextra-admin' ],
+					self::ver( $dir . 'protovar-categories.js' ),
+					[
+						'in_footer' => true,
+						'strategy'  => 'defer',
+					]
+				);
+			}
 		}
 	}
 

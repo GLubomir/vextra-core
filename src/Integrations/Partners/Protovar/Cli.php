@@ -31,7 +31,7 @@ final class Cli {
 	public function register(): void {
 		\WP_CLI::add_command( 'vextra protovar status', [ $this, 'status' ], [ 'shortdesc' => 'Protovar connection: constants, /me, /balance, circuit breaker. Never prints secrets.' ] );
 		\WP_CLI::add_command( 'vextra protovar feed-stats', [ $this, 'feed_stats' ], [ 'shortdesc' => 'Stream both feeds and print statistics (no products or terms are written). Flags: --top=<N> (default 20), --format=table|json.' ] );
-		\WP_CLI::add_command( 'vextra protovar map', [ $this, 'map' ], [ 'shortdesc' => 'Category mapping. `map 152:28 188:29` or `--set=152:28,188:29` (import ON; `--no-import` = mapping only, `152:0` removes); no args = list.' ] );
+		\WP_CLI::add_command( 'vextra protovar map', [ $this, 'map' ], [ 'shortdesc' => 'Category mapping. `map 152:28 188:29` or `--set=152:28,188:29` (import ON; `--no-import` = mapping only, `152:0` removes); `--move=<old>:<new>` moves a mapping after the partner renumbered a category; `--confirm=<id>` keeps it on the same id (re-stamps the name); no args = list with status.' ] );
 		\WP_CLI::add_command( 'vextra protovar import', [ $this, 'import' ], [ 'shortdesc' => 'Import mapped categories (UA + RU twins), DB dump first. Flags: --dry-run, --limit=<N>, --category=<partner id>.' ] );
 		\WP_CLI::add_command( 'vextra protovar sync', [ $this, 'sync' ], [ 'shortdesc' => 'Run the feed sync now, inline (no dump). --enqueue = queue it in Action Scheduler instead.' ] );
 		\WP_CLI::add_command( 'vextra protovar orders', [ $this, 'orders' ], [ 'shortdesc' => 'Order forwarding (TASK-074): `orders forward <order id>` runs the forward job inline (dry_run unless the live gate is open), `orders poll` runs one status poll, `orders mode` prints the effective mode.' ] );
@@ -48,23 +48,32 @@ final class Cli {
 	 * @param array<string,mixed> $assoc Flags.
 	 */
 	public function map( array $args, array $assoc ): void {
+		$user = 'CLI';
+		if ( isset( $assoc['move'] ) ) {
+			if ( 1 !== preg_match( '/^\s*(\d{1,12})\s*:\s*(\d{1,12})\s*$/', (string) $assoc['move'], $m ) ) {
+				\WP_CLI::error( 'Формат: --move=<old partner id>:<new partner id>.' );
+			}
+			$err = CategoryMapper::move( (int) $m[1], (int) $m[2], $user );
+			if ( null !== $err ) {
+				\WP_CLI::error( $err );
+			}
+			\WP_CLI::success( sprintf( 'Мапінг перенесено #%d -> #%d.', (int) $m[1], (int) $m[2] ) );
+			return;
+		}
+		if ( isset( $assoc['confirm'] ) ) {
+			$err = CategoryMapper::confirm( absint( $assoc['confirm'] ), $user );
+			if ( null !== $err ) {
+				\WP_CLI::error( $err );
+			}
+			\WP_CLI::success( 'Мапінг підтверджено.' );
+			return;
+		}
 		$pairs = $args;
 		if ( isset( $assoc['set'] ) && is_string( $assoc['set'] ) ) {
 			$pairs = array_merge( $pairs, explode( ',', $assoc['set'] ) );
 		}
 		if ( array() === $pairs ) {
-			$rows = [];
-			foreach ( CategoryMap::all() as $id => $row ) {
-				$t      = get_term( $row['term'], 'product_cat' );
-				$rows[] = [
-					'partner'   => $id,
-					'name'      => $row['name'],
-					'term'      => $row['term'],
-					'term_name' => $t instanceof \WP_Term ? $t->name : '?',
-					'import'    => $row['import'] ? 'yes' : 'no',
-				];
-			}
-			\WP_CLI\Utils\format_items( 'table', $this->redact_rows( $rows ), [ 'partner', 'name', 'term', 'term_name', 'import' ] );
+			\WP_CLI\Utils\format_items( 'table', $this->redact_rows( CategoryMapper::report() ), [ 'partner', 'name', 'term', 'term_name', 'import', 'status', 'now_name', 'move_to' ] );
 			return;
 		}
 		$import = ! isset( $assoc['import'] ) || ! in_array( (string) $assoc['import'], [ '0', 'false', 'no' ], true );
@@ -78,38 +87,29 @@ final class Cli {
 				'import' => $import && (int) $m[2] > 0,
 			];
 		}
-		$opt   = get_option( Sync::CATS, [] );
-		$names = [];
-		foreach ( is_array( $opt ) && isset( $opt['cats'] ) ? (array) $opt['cats'] : [] as $id => $row ) {
-			$names[ (int) $id ] = (string) ( $row[0] ?? '' );
-		}
-		if ( array() === $names ) {
-			$cats = $this->partner->feed()->categories();
+		if ( array() === CategoryMapper::names() ) {
+			$feed = $this->partner->feed();
+			$cats = $feed->categories();
 			if ( is_array( $cats ) ) {
-				Sync::store_categories( $cats, [] );
-				$names = $cats;
+				Sync::store_categories( $cats, [], $feed->category_parents() );
 			}
 		}
-		foreach ( array_keys( $rows ) as $id ) {
-			if ( (int) $rows[ $id ]['term'] > 0 && ! isset( $names[ (int) $id ] ) ) {
+		$names = CategoryMapper::names();
+		foreach ( $rows as $id => $row ) {
+			if ( (int) $row['term'] > 0 && ! isset( $names[ (int) $id ] ) ) {
 				\WP_CLI::error( 'Категорії партнера #' . $id . ' немає у фіді.' );
 			}
 		}
-		$errors = CategoryMap::merge( $rows, $names );
-		if ( array() !== $errors ) {
-			foreach ( $errors as $id => $e ) {
+		$res = CategoryMapper::apply( $rows );
+		if ( array() !== $res['errors'] ) {
+			foreach ( $res['errors'] as $id => $e ) {
 				\WP_CLI::warning( '#' . $id . ': ' . $e );
 			}
 			\WP_CLI::error( 'Мапінг не збережено.' );
 		}
-		$pll = \Vextra\Core\Plugin::instance()->integration( 'polylang' );
-		if ( $pll instanceof \Vextra\Core\Integrations\Polylang\Polylang ) {
-			$created = ( new ProductBuilder( $pll, new Images( $pll ) ) )->ensure_attributes();
-			if ( array() !== $created ) {
-				\WP_CLI::log( 'Створено атрибути: ' . implode( ', ', $created ) );
-			}
+		if ( array() !== $res['created_attributes'] ) {
+			\WP_CLI::log( 'Створено атрибути: ' . implode( ', ', $res['created_attributes'] ) );
 		}
-		Sync::ensure_scheduled();
 		foreach ( $rows as $id => $row ) {
 			\WP_CLI::log( sprintf( '#%s «%s» -> %d (%s)', $id, (string) Redactor::clean( (string) ( $names[ (int) $id ] ?? '' ) ), $row['term'], $row['import'] ? 'імпорт' : 'без імпорту' ) );
 		}
@@ -401,7 +401,7 @@ final class Cli {
 			'peak_memory_abs_mb'     => round( $peak / 1048576, 1 ),
 		];
 		update_option( self::STATS_OPTION, $sum + [ 'at' => time() ], false );
-		Sync::store_categories( $categories, $cats );
+		Sync::store_categories( $categories, $cats, $feed->category_parents() );
 
 		if ( 'json' === $fmt ) {
 			\WP_CLI::line( (string) Redactor::clean( (string) wp_json_encode( $sum + [ 'top_categories' => $topc ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) ) );

@@ -542,7 +542,7 @@ final class Sync {
 	private function name_ok( string $cat, string $saved, Feed $feed ): bool {
 		$cats = $feed->categories();
 		$now  = is_array( $cats ) ? (string) ( $cats[ (int) $cat ] ?? '' ) : '';
-		if ( '' === $saved || '' === $now || mb_strtolower( $saved, 'UTF-8' ) === mb_strtolower( $now, 'UTF-8' ) ) {
+		if ( '' === $saved || '' === $now || CategoryMapper::same_name( $saved, $now ) ) {
 			return true;
 		}
 		EventLog::add( 'error', 'import', sprintf( 'Категорію партнера #%s перейменовано/перенумеровано («%s» → «%s»): нові товари з неї не імпортуються, перевірте мапінг.', $cat, $saved, $now ) );
@@ -559,19 +559,25 @@ final class Sync {
 		if ( ! is_array( $cats ) || array() === $cats ) {
 			return;
 		}
-		self::store_categories( $cats, $feed->category_counts() );
+		self::store_categories( $cats, $feed->category_counts(), $feed->category_parents() );
 	}
 
 	/**
-	 * Option `vextra_pv_feed_categories`: { at, cats: { id: [name, count] } }.
+	 * Option `vextra_pv_feed_categories`: { at, cats: { id: [name, count, parentId?] } } (an old 2-element entry = no parent).
+	 * Afterwards logs the renumbering alerts once (CategoryMapper::log_renumber_alerts).
 	 *
-	 * @param array<int,string> $cats   Names.
-	 * @param array<string,int> $counts Counts.
+	 * @param array<int,string> $cats    Names.
+	 * @param array<string,int> $counts  Counts.
+	 * @param array<int,int>    $parents Parent ids (id => parent id), optional.
 	 */
-	public static function store_categories( array $cats, array $counts ): void {
+	public static function store_categories( array $cats, array $counts, array $parents = [] ): void {
 		$out = [];
 		foreach ( $cats as $id => $name ) {
-			$out[ (string) $id ] = [ mb_substr( sanitize_text_field( (string) $name ), 0, 200 ), (int) ( $counts[ (string) $id ] ?? 0 ) ];
+			$row = [ mb_substr( sanitize_text_field( (string) $name ), 0, 200 ), (int) ( $counts[ (string) $id ] ?? 0 ) ];
+			if ( ( $parents[ (int) $id ] ?? 0 ) > 0 ) {
+				$row[] = (int) $parents[ (int) $id ];
+			}
+			$out[ (string) $id ] = $row;
 		}
 		update_option(
 			self::CATS,
@@ -581,6 +587,7 @@ final class Sync {
 			],
 			false
 		);
+		CategoryMapper::log_renumber_alerts();
 	}
 
 	/**

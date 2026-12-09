@@ -46,6 +46,13 @@ final class Feed {
 	private ?array $categories = null;
 
 	/**
+	 * Category parents read from the UA feed (`parentId` attribute; empty when the feed has none): id => parent id.
+	 *
+	 * @var array<int,int>
+	 */
+	private array $parents = [];
+
+	/**
 	 * RU map size after offers() ran.
 	 *
 	 * @var int
@@ -94,6 +101,7 @@ final class Feed {
 		$this->error           = null;
 		$this->ru_error        = null;
 		$this->categories      = null;
+		$this->parents         = [];
 		$this->ru_count        = 0;
 		$this->category_counts = [];
 		$t0                    = microtime( true );
@@ -144,6 +152,7 @@ final class Feed {
 			foreach ( $this->read( $ua_file, 'UA' ) as $kind => $item ) {
 				if ( 'category' === $kind ) {
 					$cats[ (int) $item['id'] ] = $item['name'];
+					$this->note_parent( $item );
 					continue;
 				}
 				++$n;
@@ -162,6 +171,27 @@ final class Feed {
 				$this->discard( $ua_file );
 			}
 		}
+	}
+
+	/**
+	 * Remember `parentId` of a category item (0 / self / non-digit = root).
+	 *
+	 * @param array<string,string> $item Category item from read().
+	 */
+	private function note_parent( array $item ): void {
+		$parent = (string) ( $item['parent'] ?? '' );
+		if ( '' !== $parent && ctype_digit( $parent ) && (int) $parent > 0 && $parent !== (string) $item['id'] ) {
+			$this->parents[ (int) $item['id'] ] = (int) $parent;
+		}
+	}
+
+	/**
+	 * Parents of the categories read by offers() / categories(): id => parent id (only categories that have one; the feed may have none).
+	 *
+	 * @return array<int,int>
+	 */
+	public function category_parents(): array {
+		return $this->parents;
 	}
 
 	/**
@@ -187,6 +217,7 @@ final class Feed {
 			foreach ( $this->read( $file, 'UA' ) as $kind => $item ) {
 				if ( 'category' === $kind ) {
 					$cats[ (int) $item['id'] ] = $item['name'];
+					$this->note_parent( $item );
 				} else {
 					break; // Categories precede offers.
 				}
@@ -248,12 +279,14 @@ final class Feed {
 			$ok = $reader->read();
 			while ( $ok ) {
 				if ( \XMLReader::ELEMENT === $reader->nodeType && 'category' === $reader->name ) {
-					$id   = (string) $reader->getAttribute( 'id' );
-					$name = trim( $reader->readString() );
+					$id     = (string) $reader->getAttribute( 'id' );
+					$parent = (string) $reader->getAttribute( 'parentId' );
+					$name   = trim( $reader->readString() );
 					if ( '' !== $id ) {
 						yield 'category' => [
-							'id'   => $id,
-							'name' => $name,
+							'id'     => $id,
+							'name'   => $name,
+							'parent' => $parent,
 						];
 					}
 					$ok = $reader->next();
