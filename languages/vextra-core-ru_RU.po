@@ -791,3 +791,75 @@ msgstr[2] "Отказ / возврат <span class=\"count\">(%s)</span>"
 
 msgid "Оплата готівкою при отриманні."
 msgstr "Оплата наличными при получении."
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Текст з фіду"
+msgstr "Текст из фида"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Складений з характеристик"
+msgstr "Составлен из характеристик"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Чернетка (ШІ)"
+msgstr "Черновик (ИИ)"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Перевірено"
+msgstr "Проверено"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Написано вручну"
+msgstr "Написано вручную"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Текст товару"
+msgstr "Текст товара"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Стан тексту"
+msgstr "Состояние текста"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Рівень"
+msgstr "Уровень"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Без рівня"
+msgstr "Без уровня"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Не оновлювати текст з фіду"
+msgstr "Не обновлять текст из фида"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Перевірив"
+msgstr "Проверил"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Індексація"
+msgstr "Индексация"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "дозволена"
+msgstr "разрешена"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "закрита (noindex)"
+msgstr "закрыта (noindex)"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Захищено автоматично (не перевірено)"
+msgstr "Защищено автоматически (не проверено)"
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Індексація товару відкривається лише для перевіреного тексту або за порогами якості. «Перевірено» / «Написано вручну» фіксує вас як автора перевірки."
+msgstr "Индексация товара открывается только для проверенного текста или по порогам качества. «Проверено» / «Написано вручную» фиксирует вас как автора проверки."
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Текст збігається з українським: RU-сторінка буде дублікатом UA."
+msgstr "Текст совпадает с украинским: RU-страница будет дубликатом UA."
+
+#: src/Integrations/Partners/Admin/ProductTextBox.php
+msgid "Текст коротший за 150 символів."
+msgstr "Текст короче 150 символов."

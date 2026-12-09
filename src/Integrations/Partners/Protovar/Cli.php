@@ -1,7 +1,7 @@
 <?php
 /**
  * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072), `orders forward <id>|poll|mode` (TASK-074),
- * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077), `reslug [--dry-run]` (TASK-079). CLI only. Output passes the Redactor and
+ * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077), `reslug [--dry-run]` (TASK-079), `text-state [--dry-run]` (TASK-081). CLI only. Output passes the Redactor and
  * never contains the key, feed URLs or fragments of them.
  *
  * @package Vextra\Core
@@ -12,6 +12,12 @@
 declare(strict_types=1);
 
 namespace Vextra\Core\Integrations\Partners\Protovar;
+
+use Vextra\Core\Integrations\Partners\EventLog;
+use Vextra\Core\Integrations\Polylang\Polylang;
+use Vextra\Core\Integrations\RankMath\RankMath;
+use Vextra\Core\Plugin;
+use Vextra\Core\Seo\ProductIndexGate;
 
 final class Cli {
 
@@ -40,6 +46,7 @@ final class Cli {
 		\WP_CLI::add_command( 'vextra protovar group-merge', [ $this, 'group_merge' ], [ 'shortdesc' => 'Merge clean groups of already imported products into variable parents (301 via Rank Math). --dry-run prints groups / merges / redirects; real run takes a protovar-group DB dump first. --existing = only imported offers.' ] );
 		\WP_CLI::add_command( 'vextra protovar group-retarget', [ $this, 'group_retarget' ], [ 'shortdesc' => 'Re-point the 301s of merged products to the current URL of a parent (after its slug was edited). Arg: parent id.' ] );
 		\WP_CLI::add_command( 'vextra protovar reslug', [ $this, 'reslug' ], [ 'shortdesc' => 'One-off (TASK-079): give published Protovar products (UA + RU, simple + variable parents) the SlugBuilder slug + one 301 old -> new URL (Rank Math). Slugs edited by hand are skipped + listed. --dry-run prints the table and writes nothing; a real run takes a protovar-slug DB dump first and refuses when Rank Math Redirections is off.' ] );
+		\WP_CLI::add_command( 'vextra protovar text-state', [ $this, 'text_state' ], [ 'shortdesc' => 'One-off / re-run (TASK-081): text state of every Protovar product (UA + RU, simple + variable): empty `_vx_desc_source` = feed, empty `_vx_text_feed_hash` = fingerprint of the current text (assumption: legacy texts are unedited feed texts), `_vx_thin` from the saved text, `_vx_idx` (PDP index gate); sitemap invalidated once. Re-run after changing the gate thresholds. --dry-run writes nothing; a real run takes a protovar-text DB dump first. Idempotent.' ] );
 	}
 
 	/**
@@ -622,5 +629,105 @@ final class Cli {
 			default:
 				\WP_CLI::error( 'Підкоманди: forward <id> | poll | mode.' );
 		}
+	}
+
+	/**
+	 * `wp vextra protovar text-state [--dry-run]`.
+	 *
+	 * @param array<int,string>    $args  Positional.
+	 * @param array<string,string> $assoc Flags.
+	 */
+	public function text_state( array $args, array $assoc ): void {
+		unset( $args );
+		global $wpdb;
+		$dry = ! empty( $assoc['dry-run'] );
+		$pll = Plugin::instance()->integration( 'polylang' );
+		$pll = $pll instanceof Polylang && $pll->is_ready() ? $pll : null;
+		$rm  = Plugin::instance()->integration( 'rankmath' );
+		$rm  = $rm instanceof RankMath ? $rm : null;
+		if ( ! $dry ) {
+			$d = Sync::dump( 'protovar-text' );
+			if ( is_wp_error( $d ) ) {
+				\WP_CLI::error( 'DB dump failed, nothing changed: ' . (string) Redactor::clean( $d->get_error_message() ) );
+			}
+			\WP_CLI::log( 'DB dump: ' . wp_basename( $d ) );
+		}
+		$counts = [
+			'rows'    => 0,
+			'changed' => 0,
+		];
+		$matrix = [];
+		$last   = 0;
+		do {
+			$ids = array_map(
+				'intval',
+				(array) $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+					$wpdb->prepare(
+						"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s AND m.meta_value = %s
+						WHERE p.post_type = 'product' AND p.post_status <> 'trash' AND p.ID > %d ORDER BY p.ID ASC LIMIT 200",
+						ProductBuilder::META_PARTNER,
+						ProductBuilder::PARTNER,
+						$last
+					)
+				)
+			);
+			foreach ( $ids as $id ) {
+				$last = $id;
+				$p    = wc_get_product( $id );
+				if ( ! $p instanceof \WC_Product ) {
+					continue;
+				}
+				++$counts['rows'];
+				$text    = (string) $p->get_description( 'edit' );
+				$meta    = false;
+				$source  = (string) $p->get_meta( ProductBuilder::META_SOURCE, true );
+				$state   = in_array( $source, TextState::SOURCES, true ) ? $source : 'feed';
+				$thin_on = '' !== (string) $p->get_meta( ProductBuilder::META_THIN, true );
+				if ( $source !== $state ) {
+					$p->update_meta_data( ProductBuilder::META_SOURCE, $state );
+					$meta = true;
+				}
+				if ( '' === (string) $p->get_meta( TextState::META_FEED_HASH, true ) ) {
+					$p->update_meta_data( TextState::META_FEED_HASH, TextState::fingerprint( $text ) );
+					$meta = true;
+				}
+				if ( TextState::thin( $text ) !== $thin_on ) {
+					TextState::write_thin( $p, $text );
+					$meta = true;
+				}
+				$old = (string) get_post_meta( $id, ProductIndexGate::META, true );
+				if ( $dry ) {
+					$res = ProductIndexGate::compute( $id, $p );
+				} else {
+					if ( $meta ) {
+						$p->save_meta_data();
+					}
+					$res = (bool) ProductIndexGate::refresh( $id, wc_get_product( $id ) );
+				}
+				if ( $meta || $old !== ( $res ? '1' : '0' ) ) {
+					++$counts['changed'];
+				}
+				$lang = null !== $pll ? $pll->post_language( $id ) : '';
+				$key  = ( '' !== $lang && null !== $pll && $lang !== $pll->default_language() ? 'RU' : 'UA' ) . ' ' . ( $p->is_type( 'variable' ) ? 'variable' : 'simple' );
+				$matrix[ $key ][ $state ]               = ( $matrix[ $key ][ $state ] ?? 0 ) + 1;
+				$matrix[ $key ][ $res ? 'idx:yes' : 'idx:no' ] = ( $matrix[ $key ][ $res ? 'idx:yes' : 'idx:no' ] ?? 0 ) + 1;
+			}
+			wp_cache_flush_runtime();
+		} while ( array() !== $ids );
+		ksort( $matrix );
+		foreach ( $matrix as $key => $row ) {
+			ksort( $row );
+			\WP_CLI::log( sprintf( '%-12s %s', $key, (string) wp_json_encode( $row ) ) );
+		}
+		\WP_CLI::log( sprintf( 'Products %d, %s %d.', $counts['rows'], $dry ? 'would change' : 'changed', $counts['changed'] ) );
+		if ( $dry ) {
+			\WP_CLI::success( 'Dry run: nothing written.' );
+			return;
+		}
+		if ( null !== $rm ) {
+			$rm->invalidate_sitemap( 'product' );
+		}
+		EventLog::add( 'info', 'import', sprintf( 'Стани текстів товарів: оброблено %d, змінено %d.', $counts['rows'], $counts['changed'] ) );
+		\WP_CLI::success( 'Done.' );
 	}
 }
