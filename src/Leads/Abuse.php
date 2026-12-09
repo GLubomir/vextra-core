@@ -80,10 +80,10 @@ final class Abuse {
 	 *
 	 * @param string $kind    `quick` | `callback`.
 	 * @param string $phone   Normalised phone.
-	 * @param int    $product Product id for the dedupe key of a quick order (callbacks: 0).
+	 * @param string $variant Dedupe discriminator of a quick order: `product|variation|qty` (callbacks: empty = same phone only).
 	 * @return \WP_REST_Response|null Null = go on and write.
 	 */
-	public static function throttle( string $kind, string $phone, int $product = 0 ): ?\WP_REST_Response {
+	public static function throttle( string $kind, string $phone, string $variant = '' ): ?\WP_REST_Response {
 		$keys = self::KEYS[ $kind ] ?? null;
 		if ( null === $keys ) {
 			return Rest::error( 503, 'unavailable' );
@@ -94,13 +94,14 @@ final class Abuse {
 			Responder::log( 'phone-limit', 'leads-' . $kind, 'leads' );
 			return Rest::ok();
 		}
-		$dd = RateLimiter::hit( 'leads_dd_' . $kind, $key . '|' . $product, 1, max( 1, Config::get( 'dedupe_window' ) ) );
+		$dd = RateLimiter::hit( 'leads_dd_' . $kind, $key . '|' . $variant, 1, max( 1, Config::get( 'dedupe_window' ) ) );
 		if ( ! $dd['allowed'] ) {
 			return Rest::ok();
 		}
 		$gl = RateLimiter::hit( 'leads_' . $keys['gl'], 'all', Config::get( $keys['gl'] . '_limit' ), Config::get( $keys['gl'] . '_window' ) );
 		if ( ! $gl['allowed'] ) {
 			Responder::log( '429-global', 'leads-' . $kind, 'leads' );
+			Notifier::cap_alert( $kind );
 			return Rest::error( 429, 'rate_limited', null, $gl['retry_after'] );
 		}
 		return null;

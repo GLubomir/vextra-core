@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Vextra\Core\Leads;
 
+use Vextra\Core\Guard\RateLimiter;
 use Vextra\Core\Leads\Emails\CallbackEmail;
 use Vextra\Core\Leads\Emails\QuickOrderEmail;
 use Vextra\Core\Support\Log;
@@ -22,6 +23,38 @@ final class Notifier {
 
 	public function register(): void {
 		add_action( self::ACTION, [ $this, 'mail' ], 10, 2 );
+	}
+
+	/**
+	 * SEC-141: the store-wide ceiling fired. ONE owner alert per hour (e-mail + log line); the ceiling itself stays. No PII.
+	 *
+	 * @param string $kind `quick` | `callback`.
+	 */
+	public static function cap_alert( string $kind ): void {
+		try {
+			$hit = RateLimiter::hit( 'leads_cap_alert', $kind, 1, HOUR_IN_SECONDS );
+			if ( ! $hit['allowed'] ) {
+				return;
+			}
+			Log::error( 'Leads store-wide ceiling reached (possible flood): ' . $kind, [ 'kind' => $kind ], 'leads' );
+			do_action( 'vextra/leads/cap_reached', $kind ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- our own namespaced hook.
+			$new = get_option( 'woocommerce_new_order_settings', [] );
+			$to  = is_array( $new ) ? trim( (string) ( $new['recipient'] ?? '' ) ) : '';
+			$to  = '' !== $to ? $to : (string) get_option( 'admin_email' );
+			wp_mail(
+				$to,
+				'Ліміт заявок вичерпано (' . ( 'quick' === $kind ? 'швидкі замовлення' : 'передзвоніть мені' ) . ')',
+				implode(
+					PHP_EOL,
+					[
+						'Загальний ліміт заявок на годину досягнуто: нові заявки відхиляються (429).',
+						'Це може бути і великий попит, і спам-атака. Перегляньте останні заявки; перевірте, що ключі Turnstile задані.',
+					]
+				)
+			);
+		} catch ( \Throwable $e ) {
+			Log::warning( 'Leads cap alert failed: ' . get_class( $e ), [], 'leads' );
+		}
 	}
 
 	/**

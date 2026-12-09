@@ -38,6 +38,26 @@ final class Rest {
 		add_action( 'rest_api_init', [ $this, 'routes' ] );
 		add_filter( 'rest_pre_dispatch', [ $this, 'pre_dispatch' ], 5, 3 );
 		add_filter( 'rest_post_dispatch', [ $this, 'headers' ], 999, 3 );
+		add_filter( 'rest_pre_serve_request', [ $this, 'no_cors' ], 99, 4 );
+	}
+
+	/**
+	 * SEC-144: same-origin only. WP core reflects any `Origin` into `Access-Control-Allow-Origin` (priority 10); drop it on our routes.
+	 *
+	 * @param mixed $served  Served flag.
+	 * @param mixed $result  Result.
+	 * @param mixed $request Request.
+	 * @return mixed
+	 */
+	public function no_cors( $served, $result = null, $request = null ) {
+		unset( $result );
+		if ( $request instanceof \WP_REST_Request && in_array( $this->route( $request ), [ self::CONFIG, self::QUICK, self::CALLBACK ], true ) && ! headers_sent() ) {
+			foreach ( [ 'Access-Control-Allow-Origin', 'Access-Control-Allow-Credentials', 'Access-Control-Allow-Methods', 'Access-Control-Allow-Headers' ] as $h ) {
+				header_remove( $h );
+			}
+			header( 'Vary: Origin', false );
+		}
+		return $served;
 	}
 
 	public function routes(): void {
@@ -176,6 +196,9 @@ final class Rest {
 	 * GET config.
 	 */
 	public function config(): \WP_REST_Response {
+		if ( ! Module::active() || ! Config::switched_on() ) { // SEC-145: no token, no limiter row while off.
+			return self::error( 503, 'unavailable' );
+		}
 		$hit = RateLimiter::hit( 'leads_cfg', ClientIp::get(), Config::get( 'cfg_limit' ), Config::get( 'cfg_window' ) );
 		if ( ! $hit['allowed'] ) {
 			return self::error( 429, 'rate_limited', null, $hit['retry_after'] );
@@ -283,7 +306,7 @@ final class Rest {
 		if ( isset( $resolved['error'] ) ) {
 			return self::error( 422, $resolved['error'], $resolved['field'] );
 		}
-		$stop = Abuse::throttle( 'quick', $front['phone'], $pid );
+		$stop = Abuse::throttle( 'quick', $front['phone'], $pid . '|' . max( 0, $vid ) . '|' . $resolved['qty'] );
 		if ( null !== $stop ) {
 			return $stop;
 		}
