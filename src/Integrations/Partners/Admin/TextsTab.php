@@ -120,7 +120,7 @@ final class TextsTab {
 			'ru'       => ! empty( $f['ru'] ) ? '1' : '',
 			'tier'     => $f['tier'],
 			'cat'      => (int) $f['cat'],
-			'lang'     => $f['lang'],
+			'tl'       => $f['lang'], // NOT `lang`: Polylang reads that query var and stores its admin language filter.
 			's'        => $f['s'],
 			'sort'     => 'id_desc' === $f['sort'] ? '' : $f['sort'],
 			'per_page' => 50 === $per ? '' : $per,
@@ -196,7 +196,7 @@ final class TextsTab {
 	private function view_products(): void {
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers and local builders return escaped HTML.
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET filters, whitelisted by TextQuery::normalize().
-		$raw   = array_map( static fn( $v ) => is_scalar( $v ) ? (string) wp_unslash( $v ) : '', array_intersect_key( $_GET, array_flip( [ 'state', 'thin', 'gate', 'ru', 'tier', 'cat', 'lang', 's', 'sort' ] ) ) );
+		$raw   = array_map( static fn( $v ) => is_scalar( $v ) ? (string) wp_unslash( $v ) : '', array_intersect_key( $_GET, array_flip( [ 'state', 'thin', 'gate', 'ru', 'tier', 'cat', 'tl', 's', 'sort' ] ) ) );
 		$f     = $this->query->normalize( $raw );
 		$per   = TextQuery::per_page( $_GET['per_page'] ?? '' );
 		$page  = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
@@ -253,7 +253,7 @@ final class TextsTab {
 			$f['thin']
 		);
 		if ( array() !== $langs ) {
-			$fm .= $sel( 'lang', __( 'Мова', 'vextra-core' ), [ '' => __( 'Усі', 'vextra-core' ) ] + $langs, $f['lang'] );
+			$fm .= $sel( 'tl', __( 'Мова', 'vextra-core' ), [ '' => __( 'Усі', 'vextra-core' ) ] + $langs, $f['lang'] );
 		}
 		$fm .= $sel( 'cat', __( 'Категорія', 'vextra-core' ), [ '' => __( 'Усі', 'vextra-core' ) ] + $this->category_options(), (string) ( $f['cat'] > 0 ? $f['cat'] : '' ) );
 		$fm .= '<label class="vx-field"><span class="vx-label">' . esc_html__( 'Назва', 'vextra-core' ) . '</span><input class="vx-input vx-input--search" type="search" name="s" value="' . esc_attr( $f['s'] ) . '"></label>';
@@ -388,7 +388,7 @@ final class TextsTab {
 					$n,
 					[
 						'state' => $state,
-						'lang'  => $slug,
+						'tl'    => $slug,
 					]
 				) . '</td>';
 			}

@@ -166,3 +166,10 @@
 .vx-admin fieldset.vx-field{border:0;padding:0;margin:0}
 @media (max-width:1100px){.vx-admin .vx-txt-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:782px){.vx-admin .vx-txt-stats{grid-template-columns:1fr}.vx-admin .vx-txt-bar select.vx-input{width:100%}}
+/* TASK-083 QA fixes: counters table fills the card, readable name column, styled file input. */
+.vx-admin table.vx-txt-counters{width:100%;min-width:420px}
+.vx-admin .vx-txt-counters th[scope=row]{background:transparent;color:var(--vx-color-text)}
+.vx-admin .vx-txt-table{min-width:760px}
+.vx-admin .vx-txt-table td:nth-child(2){min-width:200px}
+.vx-admin .vx-input[type=file]{padding:6px var(--vx-space-3);height:auto}
+.vx-admin .vx-input[type=file]::file-selector-button{margin-right:var(--vx-space-3);padding:6px 12px;border:1px solid var(--vx-color-border-strong);border-radius:var(--vx-radius-sm);background:var(--vx-color-surface);color:var(--vx-color-text);font:500 13px var(--vx-font-sans);cursor:pointer}

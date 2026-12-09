@@ -241,7 +241,7 @@ final class Ui {
 				? '<span class="vx-btn vx-btn--secondary vx-btn--sm is-disabled" aria-disabled="true">' . esc_html( $label ) . '</span>'
 				: '<a class="vx-btn vx-btn--secondary vx-btn--sm" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
 		};
-		return '<nav class="vx-pager" aria-label="' . esc_attr__( 'Сторінки', 'vextra-core' ) . '"><span>' . esc_html( sprintf( '%s–%s з %s', number_format_i18n( $from ), number_format_i18n( $to ), number_format_i18n( $total ) ) ) . '</span><span class="vx-pager__btns">'
+		return '<nav class="vx-pager" aria-label="' . esc_attr__( 'Сторінки', 'vextra-core' ) . '"><span>' . esc_html( sprintf( /* translators: 1: first row, 2: last row, 3: total */ __( '%1$s–%2$s з %3$s', 'vextra-core' ), number_format_i18n( $from ), number_format_i18n( $to ), number_format_i18n( $total ) ) ) . '</span><span class="vx-pager__btns">'
 			. $btn( __( 'Назад', 'vextra-core' ), $prev ) . $btn( __( 'Далі', 'vextra-core' ), $next ) . '</span></nav>';
 	}
 

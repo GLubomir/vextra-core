@@ -297,9 +297,9 @@ foreach (
 		[ 'tier' => 'T1' ],
 		[ 'gate' => 'no' ],
 		[ 'ru' => '1' ],
-		[ 'state' => 'feed', 'gate' => 'no', 'lang' => $ruc ],
+		[ 'state' => 'feed', 'gate' => 'no', 'tl' => $ruc ],
 		[ 'thin' => 'yes', 'tier' => 'none' ],
-		[ 'state' => 'reviewed', 'lang' => $def ],
+		[ 'state' => 'reviewed', 'tl' => $def ],
 	] as $raw
 ) {
 	[ $f, $ids ] = $filt( $raw );
@@ -328,7 +328,7 @@ $ok( str_contains( $rowa, '>' . number_format_i18n( mb_strlen( $plain_a ) ) . '<
 $ok( str_contains( $rowa, number_format_i18n( count( preg_split( '/\s+/u', $plain_a, -1, PREG_SPLIT_NO_EMPTY ) ) ) ), 'AC2 words column = plain words' );
 $none = $render( [ 's' => 'zzzz-no-such-product-zzzz' ] );
 $ok( str_contains( $none, 'vx-empty' ), 'AC2 empty result shows the empty state' );
-$ru_row = $render( [ 'state' => 'feed', 'lang' => $ruc, 's' => 't083 Alpha' ] );
+$ru_row = $render( [ 'state' => 'feed', 'tl' => $ruc, 's' => 't083 Alpha' ] );
 $ok( str_contains( $ru_row, '>RU<' ), 'AC2 RU twin row shows language RU' );
 
 // ---------------------------------------------------------------- AC3: query budget list view.
@@ -1022,7 +1022,14 @@ $ok( 302 === $c1 && str_contains( $l1, 'texts_upload_err' ) && $sn_pre === $snap
 wp_cache_flush_runtime();
 $note( "apply over HTTP: code $c2 location $l2" );
 $ok( 302 === $c2 && str_contains( $l2, 'texts_applied' ) && str_contains( (string) get_post_field( 'post_content', $d_ua ), 'HTTP-завантаження' ), 'AC9/AC12 apply with the valid token over HTTP writes the row' );
-$r = wp_remote_get( admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . $tok_http ), [ 'cookies' => $cks, 'timeout' => 60 ] );
+for ( $try = 0; $try < 4; ++$try ) { // Local Apache may reset a connection: retry (the answer itself is deterministic).
+	$r = wp_remote_get( admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . $tok_http ), [ 'cookies' => $cks, 'timeout' => 60 ] );
+	if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) {
+		break;
+	}
+	sleep( 2 );
+}
+wp_cache_flush_runtime();
 $ok( str_contains( (string) wp_remote_retrieve_body( $r ), 'vx-notice--error' ) && false === get_transient( TextsCsv::TRANSIENT . $tok_http ), 'AC7 staged file + token removed after apply (the web side no longer finds it)' );
 $ev = (int) $wpdb->get_var( "SELECT COUNT(*) FROM " . \Vextra\Core\Support\Schema::log_table() . " WHERE message LIKE '%імпорт CSV%' AND message NOT LIKE '%HTTP-завантаження%'" );
 $ok( $ev >= 1, 'AC12 EventLog line for the apply (counts only, no text)' );
@@ -1068,7 +1075,7 @@ $_GET = [];
 $tab_nopll->render();
 $_GET = $old;
 $h_nopll = (string) ob_get_clean();
-$ok( ! str_contains( $h_nopll, 'name="lang"' ) && ! str_contains( $h_nopll, 'name="ru"' ) && str_contains( $h_nopll, 'vx-txt-counters' ), 'Edge: Polylang absent -> language / RU filters hidden, no fatal' );
+$ok( ! str_contains( $h_nopll, 'name="tl"' ) && ! str_contains( $h_nopll, 'name="ru"' ) && str_contains( $h_nopll, 'vx-txt-counters' ), 'Edge: Polylang absent -> language / RU filters hidden, no fatal' );
 $q_nopll = new TextQuery( null );
 $ok( $q_nopll->total( $q_nopll->normalize( [] ) ) === $c['total'] + 0 || $q_nopll->total( $q_nopll->normalize( [] ) ) > 0, 'Edge: queries work without Polylang' );
 

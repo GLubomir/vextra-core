@@ -46,7 +46,7 @@ final class TextsCli {
 				'tier'  => $assoc['tier'] ?? '',
 				'thin'  => $assoc['thin'] ?? '',
 				'gate'  => $assoc['gate'] ?? '',
-				'lang'  => $assoc['lang'] ?? '',
+				'tl'    => $assoc['lang'] ?? '',
 				'cat'   => $assoc['category'] ?? '',
 				'ru'    => isset( $assoc['ru-pending'] ) ? '1' : '',
 				's'     => $assoc['search'] ?? '',

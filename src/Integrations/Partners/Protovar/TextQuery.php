@@ -91,7 +91,7 @@ final class TextQuery {
 			$f['tier'] = $v;
 		}
 		$f['cat'] = absint( $str( 'cat' ) );
-		$v        = sanitize_key( $str( 'lang' ) );
+		$v        = sanitize_key( $str( 'tl' ) );
 		if ( '' !== $v && isset( $this->lang_tt()[ $v ] ) ) {
 			$f['lang'] = $v;
 		}
