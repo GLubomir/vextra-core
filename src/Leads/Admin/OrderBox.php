@@ -128,7 +128,7 @@ final class OrderBox {
 		$errors = OrderPayload::build( $order, $pv )['errors'];
 		echo '<div class="vx-npbox__ready"><h3 class="vx-npbox__h">' . esc_html__( 'Готовність до Protovar', 'vextra-core' ) . ' <small>' . esc_html__( '(за збереженим замовленням, оновлюється після збереження)', 'vextra-core' ) . '</small></h3>';
 		if ( array() === $errors ) {
-			echo Ui::notice( 'success', __( 'Готово до передачі в Protovar. Змініть статус на «В обробці».', 'vextra-core' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helper.
+			echo Ui::notice( 'success', QuickStatus::QUICK === $order->get_status() ? __( 'Готово до передачі в Protovar. Змініть статус на «В обробці».', 'vextra-core' ) : __( 'Дані для Protovar заповнені.', 'vextra-core' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helper.
 		} else {
 			echo '<ul class="vx-npbox__missing">';
 			foreach ( $errors as $e ) {
