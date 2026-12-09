@@ -78,7 +78,7 @@ final class CategoryMap {
 	 * saved when one fails.
 	 *
 	 * @param array<string,array{term:int,import:bool}> $rows  Partner id => row.
-	 * @param array<int,string>                         $names Partner id => current partner name (stored as the rename guard).
+	 * @param array<int,string>                         $names Partner id => name to STAMP (only rows listed here get a new name; others keep the saved one).
 	 * @return array<string,string> Errors by partner id (empty = saved).
 	 */
 	public static function merge( array $rows, array $names = [] ): array {
@@ -108,10 +108,19 @@ final class CategoryMap {
 			];
 		}
 		if ( array() === $errors ) {
-			ksort( $map, SORT_NATURAL );
-			update_option( self::OPTION, $map, false );
+			self::save( $map );
 		}
 		return $errors;
+	}
+
+	/**
+	 * Store a whole (already validated) map; used by merge() and by CategoryMapper::move() / confirm().
+	 *
+	 * @param array<string,array{term:int,import:bool,name:string}> $map Partner id => row.
+	 */
+	public static function save( array $map ): void {
+		ksort( $map, SORT_NATURAL );
+		update_option( self::OPTION, $map, false );
 	}
 
 	/**
