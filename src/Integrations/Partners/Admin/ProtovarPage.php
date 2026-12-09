@@ -30,6 +30,11 @@ use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Redactor;
 use Vextra\Core\Integrations\Partners\Protovar\Reprice;
 use Vextra\Core\Integrations\Partners\Protovar\Sync;
+use Vextra\Core\Integrations\Partners\Protovar\TextBulk;
+use Vextra\Core\Integrations\Partners\Protovar\TextQuery;
+use Vextra\Core\Integrations\Partners\Protovar\TextsCsv;
+use Vextra\Core\Integrations\Polylang\Polylang;
+use Vextra\Core\Plugin;
 use Vextra\Core\Pricing\Engine;
 use Vextra\Core\Pricing\Rules;
 
@@ -46,6 +51,7 @@ final class ProtovarPage {
 		'categories' => 'Категорії',
 		'products'   => 'Товари',
 		'groups'     => 'Можливі групи',
+		'texts'      => 'Тексти',
 		'orders'     => 'Замовлення',
 	];
 	private const NOTICES  = [
@@ -115,6 +121,11 @@ final class ProtovarPage {
 		add_action( 'admin_post_vextra_pv_group_restore', [ $this, 'handle_group_restore' ] );
 		add_action( 'admin_post_vextra_pv_groups_refresh', [ $this, 'handle_groups_refresh' ] );
 		add_action( 'admin_post_vextra_pv_save_cap', [ $this, 'handle_save_cap' ] );
+		add_action( 'admin_post_vextra_pv_texts_bulk', [ $this, 'handle_texts_bulk' ] );
+		add_action( 'admin_post_vextra_pv_texts_export', [ $this, 'handle_texts_export' ] );
+		add_action( 'admin_post_vextra_pv_texts_upload', [ $this, 'handle_texts_upload' ] );
+		add_action( 'admin_post_vextra_pv_texts_apply', [ $this, 'handle_texts_apply' ] );
+		add_action( 'admin_post_vextra_pv_texts_cancel', [ $this, 'handle_texts_cancel' ] );
 	}
 
 	public function menu(): void {
@@ -419,6 +430,228 @@ final class ProtovarPage {
 		return is_array( $opt ) && isset( $opt['cats'] ) ? (array) $opt['cats'] : [];
 	}
 
+	/**
+	 * Polylang adapter when ready.
+	 */
+	private function pll(): ?Polylang {
+		$p = Plugin::instance()->integration( 'polylang' );
+		return $p instanceof Polylang && $p->is_ready() ? $p : null;
+	}
+
+	/**
+	 * Redirect to the «Тексти» tab with a notice code (+ int / key args).
+	 *
+	 * @param string              $view   View.
+	 * @param string              $notice Notice code.
+	 * @param array<string,mixed> $args   Query args (ints are cast, strings are url-encoded; callers pre-sanitise).
+	 */
+	private function back_texts( string $view, string $notice, array $args = [] ): never {
+		$out = [
+			'page'      => self::SLUG,
+			'tab'       => 'texts',
+			'view'      => $view,
+			'vx_notice' => $notice,
+		];
+		foreach ( $args as $k => $v ) {
+			if ( '' === $v || ( is_int( $v ) && 0 === $v && ! in_array( $k, [ 'n', 'm', 'e', 'x' ], true ) ) ) {
+				continue;
+			}
+			$out[ (string) $k ] = is_int( $v ) ? absint( $v ) : rawurlencode( (string) $v );
+		}
+		wp_safe_redirect( add_query_arg( $out, admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+	/**
+	 * Filters carried by the bulk / export forms (`rf[...]`), whitelisted.
+	 *
+	 * @return array{0:array<string,mixed>,1:int,2:array<string,mixed>} Filters, per page, query args.
+	 */
+	private function posted_filters(): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce verified in guard().
+		$rf  = isset( $_POST['rf'] ) && is_array( $_POST['rf'] ) ? wp_unslash( $_POST['rf'] ) : [];
+		$rf  = array_map( static fn( $v ): string => is_scalar( $v ) ? (string) $v : '', $rf );
+		$f   = ( new TextQuery( $this->pll() ) )->normalize( $rf );
+		$per = TextQuery::per_page( $rf['per_page'] ?? '' );
+		return [ $f, $per, TextsTab::filter_args( $f, $per ) ];
+	}
+
+	/**
+	 * Bulk action of the worklist (TASK-083): capability + nonce first; max 100 ids; ids re-checked as Protovar products server-side.
+	 */
+	public function handle_texts_bulk(): void {
+		$this->guard( 'vextra_pv_texts_bulk' );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- nonce verified in guard().
+		$ids = isset( $_POST['ids'] ) && is_array( $_POST['ids'] ) ? array_map( 'absint', array_filter( wp_unslash( $_POST['ids'] ), 'is_scalar' ) ) : [];
+		$act = isset( $_POST['bulk'] ) && is_scalar( $_POST['bulk'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['bulk'] ) ) : '';
+		// phpcs:enable
+		[ , , $args ] = $this->posted_filters();
+		$res          = ( new TextBulk( $this->pll() ) )->run( $act, $ids, get_current_user_id() );
+		if ( '' !== $res['error'] ) {
+			$this->back_texts( 'products', 'texts_' . $res['error'], $args );
+		}
+		$this->back_texts(
+			'products',
+			'texts_bulk',
+			$args + [
+				'n' => (int) $res['changed'],
+				'm' => (int) $res['skipped'] + (int) $res['foreign'],
+				'e' => (int) $res['empty'],
+				'x' => (int) $res['foreign'],
+			]
+		);
+	}
+
+	/**
+	 * CSV export of the CURRENT filter (all pages), streamed in keyset batches; admin cap 20 000 rows.
+	 */
+	public function handle_texts_export(): void {
+		$this->guard( 'vextra_pv_texts_export' );
+		[ $f ] = $this->posted_filters();
+		/**
+		 * Maximum rows of one admin CSV export.
+		 *
+		 * @param int $max Default 20 000.
+		 */
+		$max = max( 1, (int) apply_filters( 'vextra/core/texts/export_max', 20000 ) );
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		nocache_headers();
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="vextra-texts-' . gmdate( 'Ymd-His' ) . '.csv"' );
+		header( 'X-Content-Type-Options: nosniff' );
+		$out = fopen( 'php://output', 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$n   = ( new TextsCsv( $this->pll() ) )->export( $f, $out, $max, true );
+		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		EventLog::add( 'info', 'system', sprintf( 'Тексти: експорт CSV (користувач #%1$d): %2$d рядків.', get_current_user_id(), $n ) );
+		exit;
+	}
+
+	/**
+	 * Step 1: upload + staging (extension, finfo MIME, size, rows, header); nothing is written to products.
+	 */
+	public function handle_texts_upload(): void {
+		$this->guard( 'vextra_pv_texts_upload' );
+		$file = isset( $_FILES['csv'] ) && is_array( $_FILES['csv'] ) ? $_FILES['csv'] : []; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce in guard(); only tmp_name / name / error are read and validated by TextsCsv::stage().
+		if ( ! isset( $file['tmp_name'], $file['name'] ) || is_array( $file['tmp_name'] ) || UPLOAD_ERR_OK !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) ) {
+			$this->back_texts( 'import', 'texts_upload_err', [ 'code' => 'upload' ] );
+		}
+		$res = ( new TextsCsv( $this->pll() ) )->stage( (string) $file['tmp_name'], (string) $file['name'], get_current_user_id(), true );
+		if ( is_wp_error( $res ) ) {
+			$this->back_texts( 'import', 'texts_upload_err', [ 'code' => sanitize_key( $res->get_error_code() ) ] );
+		}
+		$this->back_texts( 'import', 'texts_staged', [ 't' => $res['token'] ] );
+	}
+
+	/**
+	 * Step 3: apply. Token + user + file re-validated; every row re-validated against the current database; the staged file is deleted.
+	 */
+	public function handle_texts_apply(): void {
+		$this->guard( 'vextra_pv_texts_apply' );
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- nonce verified in guard().
+		$token = isset( $_POST['t'] ) && is_scalar( $_POST['t'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['t'] ) ) : '';
+		$state = isset( $_POST['state'] ) && is_scalar( $_POST['state'] ) ? sanitize_key( wp_unslash( (string) $_POST['state'] ) ) : 'ai_draft';
+		$allow = isset( $_POST['allow'] ) && '1' === (string) wp_unslash( $_POST['allow'] );
+		// phpcs:enable
+		$state = in_array( $state, [ 'ai_draft', 'manual' ], true ) ? $state : 'ai_draft';
+		$user  = get_current_user_id();
+		$csv   = new TextsCsv( $this->pll() );
+		$s     = $csv->staged( $token, $user );
+		if ( is_wp_error( $s ) ) {
+			$this->back_texts( 'import', 'texts_upload_err', [ 'code' => 'token' ] );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 120 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		$res = $csv->scan(
+			$s['path'],
+			[
+				'state'      => $state,
+				'allow'      => $allow,
+				'apply'      => true,
+				'user'       => $user,
+				'collect'    => 'none',
+				'time_limit' => 25,
+			]
+		);
+		$csv->discard( $token, $user ); // The file never outlives the apply (also when it stopped on the time guard).
+		if ( is_wp_error( $res ) ) {
+			$this->back_texts( 'import', 'texts_upload_err', [ 'code' => sanitize_key( $res->get_error_code() ) ] );
+		}
+		TextsCsv::log_apply( $user, $res );
+		set_transient(
+			'vx_pv_txt_res_' . $user,
+			[
+				'applied'   => (int) $res['counts']['applied'],
+				'skipped'   => (int) $res['counts']['rejected'] + (int) $res['counts']['unchanged'],
+				'unchanged' => (int) $res['counts']['unchanged'],
+				'reasons'   => $res['reasons'],
+				'stopped'   => (bool) $res['stopped'],
+			],
+			300
+		);
+		$this->back_texts( 'import', 'texts_applied', [ 'done' => 1 ] );
+	}
+
+	/**
+	 * Cancel: delete the staged file and its token.
+	 */
+	public function handle_texts_cancel(): void {
+		$this->guard( 'vextra_pv_texts_cancel' );
+		$token = isset( $_POST['t'] ) && is_scalar( $_POST['t'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['t'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce in guard().
+		( new TextsCsv( $this->pll() ) )->discard( $token, get_current_user_id() );
+		$this->back_texts( 'import', 'texts_cancelled' );
+	}
+
+	/**
+	 * Notice texts of the «Тексти» tab (translated).
+	 *
+	 * @param string $code Notice code.
+	 */
+	private function texts_notice( string $code ): string {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only counters / codes of the redirect (ints cast, codes resolved by label()).
+		$n   = isset( $_GET['n'] ) ? absint( $_GET['n'] ) : 0;
+		$m   = isset( $_GET['m'] ) ? absint( $_GET['m'] ) : 0;
+		$e   = isset( $_GET['e'] ) ? absint( $_GET['e'] ) : 0;
+		$x   = isset( $_GET['x'] ) ? absint( $_GET['x'] ) : 0;
+		$err = isset( $_GET['code'] ) ? sanitize_key( wp_unslash( (string) $_GET['code'] ) ) : '';
+		// phpcs:enable
+		switch ( $code ) {
+			case 'texts_bulk':
+				$why = [];
+				if ( $e > 0 ) {
+					/* translators: %d: rows */
+					$why[] = sprintf( __( 'порожній текст: %d', 'vextra-core' ), $e );
+				}
+				if ( $x > 0 ) {
+					/* translators: %d: rows */
+					$why[] = sprintf( __( 'не товар Protovar або немає прав: %d', 'vextra-core' ), $x );
+				}
+				/* translators: 1: changed 2: skipped 3: reasons */
+				return Ui::notice( $n > 0 ? 'success' : 'warning', sprintf( __( 'Змінено: %1$d, пропущено: %2$d%3$s.', 'vextra-core' ), $n, $m, array() !== $why ? ' (' . implode( '; ', $why ) . ')' : '' ) );
+			case 'texts_none':
+				return Ui::notice( 'warning', __( 'Нічого не вибрано.', 'vextra-core' ) );
+			case 'texts_too_many':
+				/* translators: %d: max rows */
+				return Ui::notice( 'error', sprintf( __( 'Вибрано забагато рядків (максимум %d за раз). Нічого не змінено.', 'vextra-core' ), TextBulk::MAX_IDS ) );
+			case 'texts_bad_action':
+				return Ui::notice( 'warning', __( 'Оберіть дію зі списку.', 'vextra-core' ) );
+			case 'texts_upload_err':
+				return Ui::notice( 'error', __( 'Файл не прийнято: ', 'vextra-core' ) . TextsCsv::label( $err ) );
+			case 'texts_staged':
+				return Ui::notice( 'success', __( 'Файл перевірено. Нічого ще не записано: перегляньте результат нижче.', 'vextra-core' ) );
+			case 'texts_applied':
+				return Ui::notice( 'success', __( 'Імпорт виконано.', 'vextra-core' ) );
+			case 'texts_cancelled':
+				return Ui::notice( 'success', __( 'Імпорт скасовано, файл видалено.', 'vextra-core' ) );
+		}
+		return '';
+	}
+
 	private function guard( string $action ): void {
 		if ( ! current_user_can( self::CAP ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown
 			wp_die( esc_html__( 'Недостатньо прав.', 'vextra-core' ), '', [ 'response' => 403 ] );
@@ -463,10 +696,12 @@ final class ProtovarPage {
 		// phpcs:enable
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers / form_html() / row builders return HTML escaped at build time.
 
-		$flash = isset( self::NOTICES[ $nc ] ) ? Ui::notice( self::NOTICES[ $nc ][0], self::NOTICES[ $nc ][1] ) : $this->cap_notice( $nc );
+		$flash = isset( self::NOTICES[ $nc ] ) ? Ui::notice( self::NOTICES[ $nc ][0], self::NOTICES[ $nc ][1] ) : ( str_starts_with( $nc, 'texts_' ) ? $this->texts_notice( $nc ) : $this->cap_notice( $nc ) );
 
 		echo '<div class="wrap"><div class="vx-wrap">';
-		echo Ui::tabs( self::TABS, $tab, fn( string $key ): string => $this->tab_url( $key ), __( 'Розділи Protovar', 'vextra-core' ) );
+		$tabs          = self::TABS;
+		$tabs['texts'] = __( 'Тексти', 'vextra-core' );
+		echo Ui::tabs( $tabs, $tab, fn( string $key ): string => $this->tab_url( $key ), __( 'Розділи Protovar', 'vextra-core' ) );
 		echo '<hr class="wp-header-end"><main class="vx-page">';
 
 		switch ( $tab ) {
@@ -482,6 +717,7 @@ final class ProtovarPage {
 					'categories' => [ 'Категорії партнера', 'Знайдіть категорії партнера, зіставте їх з категоріями магазину (українською) і позначте ті, що треба імпортувати. Імпортуються лише позначені категорії.' ],
 					'products'   => [ 'Товари партнера', 'Скільки товарів імпортовано, коли була остання синхронізація і що пішло не так. Звідси запускається імпорт та оновлення цін і наявності.' ],
 					'groups'     => [ 'Можливі групи', 'Схожі пропозиції партнера (той самий товар у різних кольорах чи розмірах). Чисті групи об\'єднуються в товар з варіаціями автоматично; тут — сумнівні: об\'єднайте їх або позначте «Не групувати».' ],
+					'texts'      => [ __( 'Тексти товарів', 'vextra-core' ), __( 'Скільки текстів з фіду, чернеток і перевірених, які сторінки відкриті для індексації. Звідси експортуються й імпортуються тексти (CSV).', 'vextra-core' ) ],
 					'orders'     => [ 'Замовлення партнера', 'Замовлення з товарами Protovar: чи передано їх партнеру, статус у Protovar і ТТН. Замовлення «Потребує уваги» не передані автоматично — їх треба переглянути.' ],
 				];
 				$badge = 'orders' === $tab ? Ui::badge( Ui::mode_label( Mode::get() ), 'dry_run' === Mode::get() ? 'warning' : ( 'live' === Mode::get() ? 'danger' : 'neutral' ) ) : '';
@@ -494,6 +730,8 @@ final class ProtovarPage {
 					$this->tab_products();
 				} elseif ( 'groups' === $tab ) {
 					( new GroupsTab() )->render( $this->tab_url( 'groups' ) );
+				} elseif ( 'texts' === $tab ) {
+					( new TextsTab( $this->pll() ) )->render();
 				} else {
 					( new OrdersTab() )->render( $this->tab_url( 'orders' ) );
 				}

@@ -112,4 +112,17 @@
 			}
 		});
 	});
+
+	// TASK-083: «select all on the page» checkbox of a worklist table.
+	document.querySelectorAll('[data-vx-checkall]').forEach(function (all) {
+		all.addEventListener('change', function () {
+			var form = all.closest('form');
+			if (!form) {
+				return;
+			}
+			form.querySelectorAll('input[type=checkbox][name="ids[]"]').forEach(function (c) {
+				c.checked = all.checked;
+			});
+		});
+	});
 })();
