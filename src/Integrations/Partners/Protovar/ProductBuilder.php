@@ -83,6 +83,13 @@ final class ProductBuilder {
 	private Transliterator $translit;
 
 	/**
+	 * Slug rule.
+	 *
+	 * @var SlugBuilder
+	 */
+	private SlugBuilder $slugs;
+
+	/**
 	 * Twin sync.
 	 *
 	 * @var ProductSync
@@ -100,6 +107,7 @@ final class ProductBuilder {
 		$this->pll      = $pll;
 		$this->images   = $images;
 		$this->translit = new Transliterator();
+		$this->slugs    = new SlugBuilder( $pll, $this->translit );
 		$this->sync     = new ProductSync( $pll );
 	}
 
@@ -197,7 +205,7 @@ final class ProductBuilder {
 		if ( is_wp_error( $price ) ) {
 			return $price;
 		}
-		$slug = $this->slug( (string) $plan['name_ua'], 'uk' );
+		$slug = $this->slugs->resolve( (string) $plan['name_ua'], 'uk', SlugBuilder::tokens_for_offer( $o, (array) $plan['attrs'], 'uk' ), 'simple', $this->slug_ids( $o ) );
 
 		try {
 			$p = new \WC_Product_Simple();
@@ -402,15 +410,23 @@ final class ProductBuilder {
 	}
 
 	/**
-	 * Slug for a new product: latin transliteration of the language, <= 60 chars on a word boundary, unique (WP `-2`).
-	 *
-	 * @param string $name Sanitised undecorated name.
-	 * @param string $lang uk|ru.
+	 * Slug service (TASK-079): deterministic unique product slugs, set once at creation.
 	 */
-	public function slug( string $name, string $lang ): string {
-		$slug = $this->translit->transliterate( $name, $lang );
-		$slug = '' === $slug ? 'tovar' : $slug;
-		return wp_unique_post_slug( $slug, 0, 'publish', 'product', 0 );
+	public function slugs(): SlugBuilder {
+		return $this->slugs;
+	}
+
+	/**
+	 * Uniqueness-ladder ids of an offer (vendorCode, partner offer id).
+	 *
+	 * @param OfferDto $o Offer.
+	 * @return array<string,string>
+	 */
+	private function slug_ids( OfferDto $o ): array {
+		return [
+			'vendor' => $o->vendorCode,
+			'offer'  => $o->id,
+		];
 	}
 
 	/**
@@ -642,7 +658,7 @@ final class ProductBuilder {
 		try {
 			$t = new \WC_Product_Simple();
 			$t->set_name( (string) $plan['title_ru'] );
-			$t->set_slug( $this->slug( (string) $plan['name_ru'], 'ru' ) );
+			$t->set_slug( $this->slugs->resolve( (string) $plan['name_ru'], 'ru', SlugBuilder::tokens_for_offer( $o, (array) $plan['attrs'], 'ru' ), 'simple', $this->slug_ids( $o ) ) );
 			$t->set_status( $status );
 			$t->set_catalog_visibility( 'visible' );
 			$t->set_manage_stock( false );
