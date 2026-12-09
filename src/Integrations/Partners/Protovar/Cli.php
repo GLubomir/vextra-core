@@ -835,6 +835,8 @@ final class Cli {
 			\WP_CLI::log( sprintf( '%-12s %s', $key, (string) wp_json_encode( $row ) ) );
 		}
 		\WP_CLI::log( sprintf( 'Products %d, %s %d.', $counts['rows'], $dry ? 'would change' : 'changed', $counts['changed'] ) );
+		$bf = TextsCli::backfill( $dry ); // TASK-083: plain feed text of unedited feed products (overlap check), offline.
+		\WP_CLI::log( sprintf( '_vx_feed_text: %s %d.', $dry ? 'would fill' : 'filled', $bf['changed'] ) );
 		if ( $dry ) {
 			\WP_CLI::success( 'Dry run: nothing written.' );
 			return;

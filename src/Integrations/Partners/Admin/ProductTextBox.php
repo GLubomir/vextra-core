@@ -18,6 +18,7 @@ namespace Vextra\Core\Integrations\Partners\Admin;
 
 use Vextra\Core\Admin\Ui;
 use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
+use Vextra\Core\Integrations\Partners\Protovar\TextOverlap;
 use Vextra\Core\Integrations\Partners\Protovar\TextState;
 use Vextra\Core\Integrations\Polylang\Polylang;
 use Vextra\Core\Seo\ProductIndexGate;
@@ -117,11 +118,41 @@ final class ProductTextBox {
 		if ( 'manual' === $state && $locked && $reviewer <= 0 ) {
 			echo Ui::notice( 'warning', __( 'Захищено автоматично (не перевірено)', 'vextra-core' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helper.
 		}
+		foreach ( $this->overlap_warnings( $p, $post->ID, $state ) as $w ) { // TASK-083: render only, never blocks a save.
+			echo Ui::notice( 'warning', $w ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helper.
+		}
 		foreach ( $this->warnings( $p, $post->ID, $state, $is_ru ) as $w ) {
 			echo Ui::notice( 'warning', $w ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped helper.
 		}
 		echo '<p class="vx-hint">' . esc_html__( 'Індексація товару відкривається лише для перевіреного тексту або за порогами якості. «Перевірено» / «Написано вручну» фіксує вас як автора перевірки.', 'vextra-core' ) . '</p>';
 		echo '</div>';
+	}
+
+	/**
+	 * "Too similar" notices (TASK-083): own texts (state other than `feed`) against the stored feed text and our other texts of the same
+	 * category + language. Skipped for state `feed` (the text IS the feed text).
+	 *
+	 * @param \WC_Product $p     Product.
+	 * @param int         $id    Id.
+	 * @param string      $state State.
+	 * @return string[]
+	 */
+	private function overlap_warnings( \WC_Product $p, int $id, string $state ): array {
+		if ( 'feed' === $state ) {
+			return [];
+		}
+		$plain = TextState::plain( (string) $p->get_description( 'edit' ) );
+		$res   = TextOverlap::check( $plain, $id, (string) $p->get_meta( TextState::META_FEED_TEXT, true ), [], $this->pll );
+		$out   = [];
+		if ( ! $res['feed_known'] ) {
+			$out[] = __( 'Текст фіду не збережено: схожість із фідом не перевірено.', 'vextra-core' );
+		}
+		if ( null !== $res['pct'] && $res['pct'] > TextOverlap::threshold() ) {
+			$near = 'feed' === $res['src'] ? __( 'текстом фіду', 'vextra-core' ) : $res['name'];
+			/* translators: 1: percent 2: closest match (feed or product name) 3: threshold percent */
+			$out[] = sprintf( __( 'Текст збігається на %1$d%% з: %2$s (поріг %3$d%%).', 'vextra-core' ), $res['pct'], $near, TextOverlap::threshold() );
+		}
+		return $out;
 	}
 
 	/**
@@ -195,20 +226,7 @@ final class ProductTextBox {
 				}
 				$confirm = $state === $cur && in_array( $state, [ 'reviewed', 'manual' ], true ) && (int) $p->get_meta( TextState::META_REVIEWER, true ) <= 0; // Confirm an auto-protected / reviewer-less state (QA S3).
 				if ( $state !== $cur || $confirm ) {
-					$p->update_meta_data( ProductBuilder::META_SOURCE, $state );
-					if ( in_array( $state, [ 'reviewed', 'manual' ], true ) ) {
-						$p->update_meta_data( TextState::META_REVIEWER, (string) get_current_user_id() );
-						$p->update_meta_data( TextState::META_AT, current_time( 'mysql' ) );
-					} else {
-						$p->delete_meta_data( TextState::META_REVIEWER );
-						$p->delete_meta_data( TextState::META_AT );
-						if ( in_array( $state, [ 'feed', 'composed' ], true ) ) {
-							$p->delete_meta_data( TextState::META_FEED_HASH ); // Back to the feed: the next sync writes its text.
-						}
-					}
-					if ( $this->is_ru( $post_id ) ) {
-						$p->update_meta_data( ProductBuilder::META_RU, in_array( $state, [ 'reviewed', 'manual' ], true ) ? '0' : '1' );
-					}
+					TextState::transition( $p, $state, in_array( $state, [ 'reviewed', 'manual' ], true ) ? get_current_user_id() : null, $this->is_ru( $post_id ) );
 				} elseif ( in_array( $state, [ 'feed', 'composed' ], true ) ) {
 					$hash = (string) $p->get_meta( TextState::META_FEED_HASH, true );
 					if ( '' !== $hash && TextState::fingerprint( $text ) !== $hash ) {

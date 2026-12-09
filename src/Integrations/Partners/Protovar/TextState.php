@@ -28,6 +28,7 @@ final class TextState {
 	public const META_REVIEWER  = '_vx_text_reviewer';
 	public const META_LOCK_TEXT = '_vx_lock_text';
 	public const META_FEED_HASH = '_vx_text_feed_hash';
+	public const META_FEED_TEXT = '_vx_feed_text'; // TASK-083: plain feed text (overlap check), follows the feed even for protected texts.
 
 	public const SOURCES = [ 'feed', 'composed', 'ai_draft', 'reviewed', 'manual' ];
 	public const TIERS   = [ 'T0', 'T1', 'T2', 'T3' ];
@@ -142,6 +143,7 @@ final class TextState {
 	 * @return bool True when the description was written.
 	 */
 	public static function apply_feed_text( \WC_Product $p, string $desc ): bool {
+		self::store_feed_text( $p, $desc ); // BEFORE the protection check: a protected text still compares against the latest feed text.
 		if ( ! self::is_text_protected( $p ) && self::is_edited( $p ) ) {
 			self::protect( $p );
 			EventLog::add( 'info', 'sync', 'Текст товару #' . $p->get_id() . ' змінено поза фідом: збережено, оновлення тексту з фіду вимкнено (захищено автоматично).', [ 'product' => $p->get_id() ] );
@@ -156,6 +158,73 @@ final class TextState {
 		$p->update_meta_data( self::META_FEED_HASH, self::fingerprint( $desc ) );
 		self::write_thin( $p, $desc );
 		return true;
+	}
+
+	/**
+	 * `_vx_feed_text` = plain feed text (no HTML), written only when it differs from the stored value; empty plain text removes it.
+	 * Meta only on the object; the caller saves.
+	 *
+	 * @param \WC_Product $p    Product.
+	 * @param string      $desc Feed description.
+	 * @return bool True when the object meta changed.
+	 */
+	public static function store_feed_text( \WC_Product $p, string $desc ): bool {
+		$plain = self::plain( $desc );
+		if ( (string) $p->get_meta( self::META_FEED_TEXT, true ) === $plain ) {
+			return false;
+		}
+		if ( '' === $plain ) {
+			$p->delete_meta_data( self::META_FEED_TEXT );
+		} else {
+			$p->update_meta_data( self::META_FEED_TEXT, $plain );
+		}
+		return true;
+	}
+
+	/**
+	 * State transition shared by the product box, the worklist bulk action and the CSV import (meta only, the caller saves and recomputes
+	 * the gate inside `ProductIndexGate::batch()`).
+	 *
+	 * Sets the state; `reviewed|manual` with a reviewer id records reviewer + date (the only human approval the gate trusts), any other
+	 * combination clears both; back to `feed|composed` drops the feed hash (the next sync writes its text); an RU twin gets
+	 * `_vx_ru_untranslated` = 0 only for an approved text, otherwise 1.
+	 *
+	 * @param \WC_Product $p          Product.
+	 * @param string      $state      One of SOURCES.
+	 * @param int|null    $reviewer   User id or null (no human claim).
+	 * @param bool        $is_ru_twin Non-default-language member.
+	 */
+	public static function transition( \WC_Product $p, string $state, ?int $reviewer, bool $is_ru_twin ): void {
+		$p->update_meta_data( ProductBuilder::META_SOURCE, $state );
+		$approved = in_array( $state, [ 'reviewed', 'manual' ], true ) && null !== $reviewer && $reviewer > 0;
+		if ( $approved ) {
+			$p->update_meta_data( self::META_REVIEWER, (string) $reviewer );
+			$p->update_meta_data( self::META_AT, current_time( 'mysql' ) );
+		} else {
+			$p->delete_meta_data( self::META_REVIEWER );
+			$p->delete_meta_data( self::META_AT );
+			if ( in_array( $state, [ 'feed', 'composed' ], true ) ) {
+				$p->delete_meta_data( self::META_FEED_HASH );
+			}
+		}
+		if ( $is_ru_twin ) {
+			$p->update_meta_data( ProductBuilder::META_RU, $approved ? '0' : '1' );
+		}
+	}
+
+	/**
+	 * Imported (CSV) text: description, state (`ai_draft|manual`, NO reviewer), text lock, thin flag. The caller saves inside the gate batch.
+	 *
+	 * @param \WC_Product $p          Product.
+	 * @param string      $html       Sanitised text.
+	 * @param string      $state      `ai_draft` or `manual`.
+	 * @param bool        $is_ru_twin RU twin.
+	 */
+	public static function set_imported_text( \WC_Product $p, string $html, string $state, bool $is_ru_twin = false ): void {
+		$p->set_description( $html );
+		self::transition( $p, $state, null, $is_ru_twin );
+		$p->update_meta_data( self::META_LOCK_TEXT, '1' );
+		self::write_thin( $p, $html );
 	}
 
 	/**
