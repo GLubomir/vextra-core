@@ -43,7 +43,7 @@ final class Turnstile extends AbstractIntegration {
 	/**
 	 * Allowed `data-action` values.
 	 */
-	public const ACTIONS = [ 'login', 'lostpassword', 'register', 'checkout', 'review', 'track' ];
+	public const ACTIONS = [ 'login', 'lostpassword', 'register', 'checkout', 'review', 'track', 'quick', 'callback' ];
 
 	/**
 	 * Documented Cloudflare testing secrets (always pass / always block / token already spent).
