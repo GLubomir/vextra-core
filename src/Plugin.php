@@ -38,6 +38,7 @@ use Vextra\Core\Backup\Module as Backup;
 use Vextra\Core\Integrations\Partners\Module as Partners;
 use Vextra\Core\Media\Module as Media;
 use Vextra\Core\Multilang\Multilang;
+use Vextra\Core\Leads\Module as Leads;
 use Vextra\Core\Orders\Module as Orders;
 use Vextra\Core\Performance\OptionPriming;
 use Vextra\Core\Performance\Performance;
@@ -76,6 +77,7 @@ final class Plugin {
 		Checkout::class,
 		Delivery::class,
 		Orders::class,
+		Leads::class,
 		Account::class,
 		Brand::class,
 	];
