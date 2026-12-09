@@ -309,7 +309,7 @@ final class Merger {
 	 * @param string $old  Old absolute URL.
 	 * @param string $dest Destination absolute URL.
 	 */
-	private function redirect( string $old, string $dest ): bool {
+	public function redirect( string $old, string $dest ): bool {
 		if ( null === $this->rm || ! $this->rm->redirections_available() || '' === $dest ) {
 			return false;
 		}

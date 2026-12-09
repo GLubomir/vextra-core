@@ -84,6 +84,7 @@ final class Seo implements ModuleInterface {
 		( new Attributes( $rank ) )->register();
 		( new TermRedirects( $rank ) )->register();
 		( new PagedGuard() )->register();
+		( new NotFoundGuard() )->register();
 		( new SalePage( $pll, $rank ) )->register();
 		( new SaleProducts() )->register();
 

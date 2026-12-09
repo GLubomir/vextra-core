@@ -1,7 +1,7 @@
 <?php
 /**
  * WP-CLI: `wp vextra protovar status|feed-stats|map|import|sync|reprice` (TASK-071/072), `orders forward <id>|poll|mode` (TASK-074),
- * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077). CLI only. Output passes the Redactor and
+ * `groups [--refresh] [--dry-run] [--all]`, `group-merge [--dry-run] [--existing]`, `group-retarget <parent id>` (TASK-077), `reslug [--dry-run]` (TASK-079). CLI only. Output passes the Redactor and
  * never contains the key, feed URLs or fragments of them.
  *
  * @package Vextra\Core
@@ -39,6 +39,7 @@ final class Cli {
 		\WP_CLI::add_command( 'vextra protovar groups', [ $this, 'groups' ], [ 'shortdesc' => 'Offer groups (TASK-077): stored «Можливі групи» list; --refresh = recompute from the feed (stored unless --dry-run); --all = whole feed (report only); --list=<N> rows to print (default 30).' ] );
 		\WP_CLI::add_command( 'vextra protovar group-merge', [ $this, 'group_merge' ], [ 'shortdesc' => 'Merge clean groups of already imported products into variable parents (301 via Rank Math). --dry-run prints groups / merges / redirects; real run takes a protovar-group DB dump first. --existing = only imported offers.' ] );
 		\WP_CLI::add_command( 'vextra protovar group-retarget', [ $this, 'group_retarget' ], [ 'shortdesc' => 'Re-point the 301s of merged products to the current URL of a parent (after its slug was edited). Arg: parent id.' ] );
+		\WP_CLI::add_command( 'vextra protovar reslug', [ $this, 'reslug' ], [ 'shortdesc' => 'One-off (TASK-079): give published Protovar products (UA + RU, simple + variable parents) the SlugBuilder slug + one 301 old -> new URL (Rank Math). Slugs edited by hand are skipped + listed. --dry-run prints the table and writes nothing; a real run takes a protovar-slug DB dump first and refuses when Rank Math Redirections is off.' ] );
 	}
 
 	/**
@@ -534,6 +535,52 @@ final class Cli {
 			\WP_CLI::error( 'Parent product id required.' );
 		}
 		\WP_CLI::success( sprintf( 'Redirects re-pointed / confirmed: %d.', ( new Merger() )->retarget( $id ) ) );
+	}
+
+	/**
+	 * `wp vextra protovar reslug [--dry-run]`.
+	 *
+	 * @param array<int,string>   $args  Positional.
+	 * @param array<string,mixed> $assoc Flags.
+	 */
+	public function reslug( array $args, array $assoc ): void {
+		unset( $args );
+		$dry = ! empty( $assoc['dry-run'] );
+		$res = ( new Reslug() )->run( $dry );
+		if ( is_wp_error( $res ) ) {
+			\WP_CLI::error( (string) Redactor::clean( $res->get_error_message() ) );
+		}
+		$rows = [];
+		foreach ( (array) $res['rows'] as $r ) {
+			if ( 'ok' === $r['status'] ) {
+				continue;
+			}
+			$rows[] = [
+				'id'     => $r['id'],
+				'lang'   => $r['lang'],
+				'type'   => $r['type'],
+				'status' => $r['status'],
+				'old'    => $r['old'],
+				'new'    => $r['new'],
+				'step'   => $r['step'],
+			];
+		}
+		if ( array() !== $rows ) {
+			\WP_CLI\Utils\format_items( 'table', $rows, [ 'id', 'lang', 'type', 'status', 'old', 'new', 'step' ] );
+		}
+		$c = (array) $res['counts'];
+		\WP_CLI::log( sprintf( 'Products %d: changed %d, already fine %d, skipped (slug edited by hand) %d, failed %d, with vendorCode / offer id step %d.', (int) $c['total'], (int) $c['changed'], (int) $c['ok'], (int) $c['manual'], (int) $c['failed'], (int) $c['ugly'] ) );
+		if ( isset( $res['dump'] ) ) {
+			\WP_CLI::log( 'DB dump: ' . wp_basename( (string) $res['dump'] ) );
+		}
+		if ( $dry ) {
+			\WP_CLI::success( 'Dry run: nothing written.' );
+			return;
+		}
+		if ( (int) $c['failed'] > 0 ) {
+			\WP_CLI::warning( 'Some products failed (see Журнал).' );
+		}
+		\WP_CLI::success( 'Done.' );
 	}
 
 	/**

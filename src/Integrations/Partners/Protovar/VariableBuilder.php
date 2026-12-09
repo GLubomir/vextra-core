@@ -2,7 +2,7 @@
 /**
  * Clean Protovar offer group -> WooCommerce variable product (UA parent + variations + RU twins), TASK-077. CRUD only.
  *
- * UA parent: type variable, title = group stem, slug = transliterated stem (set once, `wp_unique_post_slug`), description / brand /
+ * UA parent: type variable, title = group stem, slug = `SlugBuilder` stem slug (set once, TASK-079), description / brand /
  * category / pictures from the best offer, global `pa_*` attributes (varying Колір / Розмір / Об'єм = variation attributes; Розмір =
  * variation-only `pa_rozmir`), meta `_vx_partner = protovar`, `_vx_partner_id = protovar` (slug only: no offer id on the parent, so the
  * importer index never maps an offer to it), `_vx_group_key`, `_vx_group_state = parent`, `_vx_group_hint`. Parent price / stock come
@@ -197,7 +197,7 @@ final class VariableBuilder {
 		$best = $offers[ (string) $a['best'] ] ?? reset( $offers );
 		$plan = $this->b->plan( $best, $term_id );
 		$stem = (string) $a['stem'];
-		$slug = $this->b->slug( $stem, 'uk' );
+		$slug = $this->b->slugs()->resolve( $stem, 'uk', [], 'parent', $this->slug_ids( $key ) );
 
 		try {
 			$p = new \WC_Product_Variable();
@@ -863,6 +863,16 @@ final class VariableBuilder {
 	}
 
 	/**
+	 * Uniqueness-ladder ids of a parent (no vendorCode; the group key stands in for the offer id).
+	 *
+	 * @param string $key Group key.
+	 * @return array<string,string>
+	 */
+	private function slug_ids( string $key ): array {
+		return [ 'offer' => substr( $key, 0, 8 ) ];
+	}
+
+	/**
 	 * Create + link the RU variable twin; ProductSync mirrors attributes / images; RU variations via mirror_ru().
 	 *
 	 * @param \WC_Product_Variable $ua      UA parent (saved).
@@ -883,7 +893,7 @@ final class VariableBuilder {
 		try {
 			$t = new \WC_Product_Variable();
 			$t->set_name( $title );
-			$t->set_slug( $this->b->slug( $title, '' !== (string) $a['stem_ru'] ? 'ru' : 'uk' ) );
+			$t->set_slug( $this->b->slugs()->resolve( $title, '' !== (string) $a['stem_ru'] ? 'ru' : 'uk', [], 'parent', $this->slug_ids( (string) $ua->get_meta( ProductBuilder::META_GROUP_KEY, true ) ) ) );
 			$t->set_status( $status );
 			$t->set_catalog_visibility( 'visible' );
 			$t->set_manage_stock( false );
