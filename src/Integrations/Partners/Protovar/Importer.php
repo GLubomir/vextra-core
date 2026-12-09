@@ -37,6 +37,20 @@ final class Importer {
 	 */
 	private ?array $index = null;
 
+	/**
+	 * Variable builder (lazy).
+	 *
+	 * @var VariableBuilder|null
+	 */
+	private ?VariableBuilder $variable = null;
+
+	/**
+	 * Merger (lazy).
+	 *
+	 * @var Merger|null
+	 */
+	private ?Merger $merger = null;
+
 	public function __construct( ?ProductBuilder $builder = null ) {
 		if ( null === $builder ) {
 			$pll     = Plugin::instance()->integration( 'polylang' );
@@ -86,6 +100,198 @@ final class Importer {
 	}
 
 	/**
+	 * Variable builder (lazy).
+	 */
+	public function variable(): VariableBuilder {
+		$this->variable ??= new VariableBuilder( $this->builder );
+		return $this->variable;
+	}
+
+	/**
+	 * Process one offer as a simple product (+ group meta of a doubtful / ignored group member, TASK-077).
+	 *
+	 * @param OfferDto                               $o       Offer.
+	 * @param int                                    $term_id Mapped UA term (0 = not importable).
+	 * @param Rules                                  $rules   Rules.
+	 * @param bool                                   $dry     Write nothing.
+	 * @param array{0:string,1:string,2:string}|null $group   [key, state, reason] or null.
+	 * @return array{result:string,id:int,reasons:string[]}
+	 */
+	public function process( OfferDto $o, int $term_id, Rules $rules, bool $dry = false, ?array $group = null ): array {
+		$res = $this->process_one( $o, $term_id, $rules, $dry );
+		if ( ! $dry && $res['id'] > 1 && 'skipped_trashed' !== $res['result'] ) {
+			$p = wc_get_product( $res['id'] );
+			if ( $p instanceof \WC_Product_Simple ) {
+				$this->builder->group_meta( $p, $group );
+			}
+		}
+		return $res;
+	}
+
+	/**
+	 * Process one group unit (TASK-077): build a new variable parent (merging existing simple products of its offers, 301s) or sync an
+	 * existing parent. A failed build falls back to simple products. Counter keys: grouped, variations, merged, updated, unchanged,
+	 * missing, group_error + the simple-product codes of process().
+	 *
+	 * @param array<int,OfferDto> $offers    Offers of the group (this run).
+	 * @param int                 $term_id   Mapped UA term.
+	 * @param Rules               $rules     Rules.
+	 * @param string              $key       Group key.
+	 * @param int                 $parent_id Existing UA parent (0 = new group).
+	 * @param string              $decision  ''|merge|ignore.
+	 * @param bool                $complete  Complete feed (variation missing detection).
+	 * @return array<string,int>
+	 */
+	public function process_group( array $offers, int $term_id, Rules $rules, string $key, int $parent_id, string $decision, bool $complete ): array {
+		$count = [];
+		$add   = static function ( string $k, int $n = 1 ) use ( &$count ): void {
+			$count[ $k ] = ( $count[ $k ] ?? 0 ) + $n;
+		};
+		$by    = [];
+		foreach ( $offers as $o ) {
+			if ( $o->price <= 0 ) {
+				$add( $this->process( $o, $term_id, $rules )['result'] );
+				continue;
+			}
+			$by[ $o->id ] = $o;
+		}
+		if ( array() === $by && $parent_id <= 0 ) {
+			return $count;
+		}
+		$a     = Grouper::assess( $by, $decision );
+		$index = $this->index();
+		$vb    = $this->variable();
+
+		if ( $parent_id > 0 ) {
+			$p = wc_get_product( $parent_id );
+			if ( ! $p instanceof \WC_Product_Variable ) {
+				EventLog::add( 'error', 'sync', 'Група ' . substr( $key, 0, 8 ) . ': батьківський товар #' . $parent_id . ' не знайдено або не variable.' );
+				$add( 'group_error' );
+				return $count;
+			}
+			$allow = 'clean' === $a['state'] && array() !== $by;
+			if ( ! $allow && array() !== $by ) {
+				$why = Grouper::reasons_text( (array) $a['reasons'] );
+				if ( md5( $why ) !== (string) $p->get_meta( '_vx_group_warned', true ) ) {
+					EventLog::add( 'warning', 'sync', 'Група «' . $p->get_name( 'edit' ) . '» перестала бути чистою (' . $why . '): товар залишено як є, нові пропозиції — окремими товарами.', [ 'product' => $parent_id ] );
+					$p->update_meta_data( '_vx_group_warned', md5( $why ) );
+					$p->save_meta_data();
+				}
+			}
+			$simples = [];
+			foreach ( array_keys( $by ) as $oid ) {
+				if ( isset( $index[ (string) $oid ] ) && 'trash' !== $index[ (string) $oid ][1] ) {
+					$simples[ (string) $oid ] = $index[ (string) $oid ][0];
+				}
+			}
+			$run = function () use ( $vb, $parent_id, &$by, &$a, $term_id, $rules, $complete, $allow, &$res ) {
+				$fresh = wc_get_product( $parent_id );
+				$res   = $vb->update( $fresh instanceof \WC_Product_Variable ? $fresh : new \WC_Product_Variable(), $by, $a, $term_id, $rules, $complete, $allow );
+				return [ $parent_id, $this->ru_of( $parent_id ) ];
+			};
+			$res = null;
+			if ( $allow && array() !== $simples ) {
+				$dump = Merger::ensure_dump();
+				$m    = is_wp_error( $dump ) ? $dump : $this->merger()->merge( array_values( $simples ), $run );
+				if ( is_wp_error( $m ) ) {
+					$add( 'group_error' );
+					foreach ( $by as $o ) {
+						$add( $this->process( $o, $term_id, $rules, false, [ $key, 'doubtful', $m->get_error_message() ] )['result'] );
+					}
+					return $count;
+				}
+				$add( 'merged', $m['merged'] );
+				foreach ( array_keys( $simples ) as $oid ) {
+					unset( $this->index[ $oid ] );
+				}
+				EventLog::add( 'info', 'sync', sprintf( 'Об\'єднано %d товар(ів) у «%s», 301: %d.', $m['merged'], $p->get_name( 'edit' ), $m['redirects'] ), [ 'product' => $parent_id ] );
+			} elseif ( array() !== $simples ) {
+				// Members that already are simple products stay simple while the group is not clean (never auto-merged).
+				foreach ( $simples as $oid => $sid ) {
+					$add( $this->process( $by[ $oid ], $term_id, $rules, false, [ $key, 'doubtful', Grouper::reasons_text( (array) $a['reasons'] ) ] )['result'] );
+					unset( $by[ $oid ] );
+				}
+				$a = Grouper::assess( $by, 'merge' );
+				$run();
+			} else {
+				$run();
+			}
+			if ( is_array( $res ) ) {
+				$add( 'variations', (int) $res['created'] );
+				$add( 'updated', (int) $res['updated'] );
+				$add( 'unchanged', (int) $res['unchanged'] );
+				$add( 'missing', (int) $res['missing'] );
+				foreach ( (array) $res['rejected'] as $oid ) {
+					if ( isset( $by[ $oid ] ) && ! isset( $simples[ $oid ] ) ) {
+						$add( $this->process( $by[ $oid ], $term_id, $rules, false, [ $key, 'doubtful', Grouper::reasons_text( (array) $a['reasons'] ) ] )['result'] );
+					}
+				}
+			}
+			return $count;
+		}
+
+		// New clean group.
+		$simples = [];
+		foreach ( array_keys( $by ) as $oid ) {
+			if ( isset( $index[ (string) $oid ] ) && 'trash' !== $index[ (string) $oid ][1] ) {
+				$simples[ (string) $oid ] = $index[ (string) $oid ][0];
+			}
+		}
+		$built = null;
+		$build = function () use ( $vb, $by, $a, $key, $term_id, $rules, &$built ) {
+			$built = $vb->build( $by, $a, $key, $term_id, $rules );
+			return is_wp_error( $built ) ? $built : [ (int) $built['id'], (int) $built['ru'] ];
+		};
+		if ( array() !== $simples ) {
+			$dump = Merger::ensure_dump();
+			$res  = is_wp_error( $dump ) ? $dump : $this->merger()->merge( array_values( $simples ), $build );
+		} else {
+			$res = $build();
+		}
+		if ( is_wp_error( $res ) || ! is_array( $built ) ) {
+			$why = is_wp_error( $res ) ? $res->get_error_message() : 'помилка створення';
+			EventLog::add( 'warning', 'import', 'Групу «' . (string) $a['stem'] . '» не об\'єднано (' . $why . '): пропозиції імпортуються окремими товарами.' );
+			$add( 'group_error' );
+			foreach ( $by as $o ) {
+				$add( $this->process( $o, $term_id, $rules, false, [ $key, 'doubtful', $why ] )['result'] );
+			}
+			return $count;
+		}
+		foreach ( array_keys( $simples ) as $oid ) {
+			unset( $this->index[ $oid ] );
+		}
+		$add( 'grouped' );
+		$add( 'variations', count( array_unique( (array) $built['variations'] ) ) );
+		if ( isset( $res['merged'] ) ) {
+			$add( 'merged', (int) $res['merged'] );
+			EventLog::add( 'info', 'import', sprintf( 'Об\'єднано %d товар(ів) у «%s», 301: %d.', (int) $res['merged'], (string) $a['stem'], (int) $res['redirects'] ), [ 'product' => (int) $built['id'] ] );
+		}
+		// Offers whose variation failed the gate become simple products (logged by the builder).
+		foreach ( $by as $oid => $o ) {
+			if ( ! isset( $built['variations'][ (string) $oid ] ) && ! isset( $simples[ (string) $oid ] ) ) {
+				$add( $this->process( $o, $term_id, $rules, false, [ $key, 'doubtful', 'варіацію не створено' ] )['result'] );
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * RU twin id of a product (0 = none).
+	 *
+	 * @param int $id UA id.
+	 */
+	private function ru_of( int $id ): int {
+		$pll = Plugin::instance()->integration( 'polylang' );
+		$ru  = $pll instanceof Polylang ? $pll->translate_post( $id, 'ru' ) : 0;
+		return $ru !== $id ? $ru : 0;
+	}
+
+	private function merger(): Merger {
+		$this->merger ??= new Merger();
+		return $this->merger;
+	}
+
+	/**
 	 * Process one offer. Result codes: created, created_draft, updated, unchanged, skipped_price, skipped_unmapped, skipped_trashed,
 	 * error; dry run: would_create, would_draft, would_update.
 	 *
@@ -95,7 +301,7 @@ final class Importer {
 	 * @param bool     $dry     Write nothing.
 	 * @return array{result:string,id:int,reasons:string[]}
 	 */
-	public function process( OfferDto $o, int $term_id, Rules $rules, bool $dry = false ): array {
+	private function process_one( OfferDto $o, int $term_id, Rules $rules, bool $dry = false ): array {
 		$index = $this->index();
 		$known = $index[ $o->id ] ?? null;
 

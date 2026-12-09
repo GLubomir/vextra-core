@@ -83,7 +83,7 @@ final class CategoryCatalogFields {
 		<tr class="form-field">
 			<th scope="row"><?php esc_html_e( 'Фільтри за атрибутами', 'vextra-core' ); ?></th>
 			<td>
-				<?php foreach ( FilterAttributes::all() as $name => $label ) : ?>
+				<?php foreach ( FilterAttributes::facetable() as $name => $label ) : ?>
 					<label style="display:block"><input type="checkbox" name="vx_filter_attrs[]" value="<?php echo esc_attr( $name ); ?>" <?php checked( in_array( $name, $attrs, true ) ); ?>> <?php echo esc_html( $label ); ?></label>
 				<?php endforeach; ?>
 				<p class="description"><?php esc_html_e( 'До 5 атрибутів, що стають фільтрами цієї категорії та її підкатегорій. Нічого не вибрано = 3 найпоширеніші атрибути категорії.', 'vextra-core' ); ?></p>
@@ -157,7 +157,7 @@ final class CategoryCatalogFields {
 				$names[] = $term->name;
 			}
 		}
-		$attrs  = FilterAttributes::all();
+		$attrs  = FilterAttributes::facetable();
 		$labels = array_map( static fn( string $name ): string => $attrs[ $name ] ?? $name, FilterAttributes::own( $source ) );
 		?>
 		<tr class="form-field">

@@ -88,6 +88,41 @@ final class ProductSync {
 		add_action( 'woocommerce_update_product', [ $this, 'on_save' ], 20, 2 );
 		add_action( 'pll_save_post', [ $this, 'on_translation_saved' ], 20, 3 );
 		add_filter( 'wc_product_has_unique_sku', [ $this, 'allow_twin_sku' ], 10, 3 );
+		// TASK-077: Woo regenerates the attribute lookup rows of a variable product with get_terms( id=>slug ) WITHOUT a language; Polylang
+		// then returns only the current (default) language terms and every RU variation slug is missing (warning, no lookup row).
+		add_action( 'woocommerce_run_product_attribute_lookup_update_callback', [ self::class, 'lookup_any_language' ], 1 );
+		add_action( 'woocommerce_run_product_attribute_lookup_update_callback', [ self::class, 'lookup_language_done' ], 999 );
+	}
+
+	/**
+	 * Attribute terms of every language while a lookup-table update runs (direct writes are wrapped the same way by the caller).
+	 */
+	public static function lookup_any_language(): void {
+		add_filter( 'get_terms_args', [ self::class, 'terms_any_language' ], 99, 2 );
+	}
+
+	public static function lookup_language_done(): void {
+		remove_filter( 'get_terms_args', [ self::class, 'terms_any_language' ], 99 );
+	}
+
+	/**
+	 * `get_terms` of `pa_*` taxonomies without an explicit language -> all languages (Polylang `lang` = '').
+	 *
+	 * @param mixed $args       Args.
+	 * @param mixed $taxonomies Taxonomies.
+	 * @return mixed
+	 */
+	public static function terms_any_language( $args, $taxonomies ) {
+		if ( ! is_array( $args ) || array_key_exists( 'lang', $args ) ) {
+			return $args;
+		}
+		foreach ( (array) $taxonomies as $tax ) {
+			if ( ! is_string( $tax ) || ! str_starts_with( $tax, 'pa_' ) ) {
+				return $args;
+			}
+		}
+		$args['lang'] = '';
+		return $args;
 	}
 
 	/**
@@ -174,7 +209,13 @@ final class ProductSync {
 		if ( ! $sku_found || (int) $product_id <= 0 || '' === (string) $sku ) {
 			return $sku_found;
 		}
-		$group = $this->polylang->translations( (int) $product_id );
+		$group     = $this->polylang->translations( (int) $product_id );
+		$variation = false;
+		if ( count( $group ) < 2 && 'product_variation' === get_post_type( (int) $product_id ) ) {
+			// TASK-077: twin variations share the SKU when their PARENTS are translations of each other (variations have no language).
+			$group     = $this->polylang->translations( (int) wp_get_post_parent_id( (int) $product_id ) );
+			$variation = true;
+		}
 		if ( count( $group ) < 2 ) {
 			return $sku_found;
 		}
@@ -190,7 +231,8 @@ final class ProductSync {
 		);
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
 		foreach ( (array) $holders as $holder ) {
-			if ( ! in_array( (int) $holder, $group, true ) ) {
+			$owner = $variation ? (int) wp_get_post_parent_id( (int) $holder ) : (int) $holder;
+			if ( ! in_array( $owner, $group, true ) || ( $variation && (int) wp_get_post_parent_id( (int) $product_id ) === $owner ) ) {
 				return $sku_found; // Held by a product outside the group: still a duplicate.
 			}
 		}

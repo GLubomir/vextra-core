@@ -117,8 +117,8 @@ final class OrderForwarder {
 
 		$lines = OrderPayload::lines( $order );
 		$pv    = array_values( array_filter( $lines, static fn( array $l ): bool => $l['partner_id'] > 0 && ! $l['missing'] ) );
-		if ( array() === $pv ) {
-			return 'ignored'; // Not a partner order: silently out of scope.
+		if ( array() === $pv && array() === array_filter( $lines, static fn( array $l ): bool => -1 === $l['partner_id'] ) ) {
+			return 'ignored'; // Not a partner order: silently out of scope (a Protovar variation without offer id is NOT ignored, TASK-077).
 		}
 
 		$built   = OrderPayload::build( $order, $pv );
@@ -146,6 +146,8 @@ final class OrderForwarder {
 		if ( is_wp_error( $compact ) ) {
 			return $this->retry_or_attention( $order, $attempt, 'каталог Protovar недоступний: ' . self::safe_text( $compact->get_error_message() ) );
 		}
+		$pv      = PreFlight::reelect( $pv, $compact ); // TASK-077: current winner of a variation's collapsed offers.
+		$payload = OrderPayload::build( $order, $pv )['payload'];
 		$reasons = PreFlight::check( $pv, $compact, (int) $payload['cod_sum'] );
 		if ( array() !== $reasons ) {
 			delete_transient( Client::PRODUCTS_TRANSIENT );

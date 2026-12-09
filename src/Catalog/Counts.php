@@ -268,7 +268,7 @@ final class Counts {
 			$taxes[] = 'product_cat';
 		}
 
-		$labels     = FilterAttributes::all();
+		$labels     = FilterAttributes::facetable();
 		$configured = 'category' === $kind ? FilterAttributes::for_term( $term_id ) : [];
 		$state_attr = array_map( static fn( $slug ): string => 'pa_' . $slug, array_keys( (array) $state['attrs'] ) );
 		$candidates = array() !== $configured ? $configured : array_keys( $labels );

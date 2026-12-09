@@ -50,4 +50,49 @@ final class Counters {
 		}
 		return $out;
 	}
+
+	/**
+	 * Grouping counters (TASK-077): ONE aggregate SQL for UA parents / UA variations / merged drafts + the cached «Можливі групи» list.
+	 *
+	 * @return array{parents:int,variations:int,merged:int,doubtful:int,ignored:int,at:int}
+	 */
+	public static function groups(): array {
+		global $wpdb;
+		$row      = $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT SUM( p.post_type = 'product' AND m.meta_key = %s AND m.meta_value = 'parent' ) AS parents,
+					SUM( p.post_type = 'product_variation' AND m.meta_key = %s ) AS variations,
+					SUM( p.post_type = 'product' AND m.meta_key = %s AND m.meta_value = 'merged' ) AS merged
+				FROM {$wpdb->postmeta} m
+				INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id AND p.post_status <> 'trash'
+				WHERE m.meta_key IN ( %s, %s )",
+				ProductBuilder::META_GROUP_ST,
+				ProductBuilder::META_IDS,
+				ProductBuilder::META_GROUP_ST,
+				ProductBuilder::META_GROUP_ST,
+				ProductBuilder::META_IDS
+			),
+			ARRAY_A
+		);
+		$row      = is_array( $row ) ? $row : [];
+		$list     = GroupReview::stored();
+		$doubtful = 0;
+		$ignored  = 0;
+		$decided  = GroupReview::decisions();
+		foreach ( $list['groups'] as $key => $g ) {
+			if ( 'ignore' === ( $decided[ (string) $key ] ?? '' ) ) {
+				++$ignored;
+			} else {
+				++$doubtful;
+			}
+		}
+		return [
+			'parents'    => (int) ( $row['parents'] ?? 0 ),
+			'variations' => (int) ( $row['variations'] ?? 0 ),
+			'merged'     => (int) ( $row['merged'] ?? 0 ),
+			'doubtful'   => $doubtful,
+			'ignored'    => $ignored,
+			'at'         => (int) $list['at'],
+		];
+	}
 }
