@@ -236,15 +236,29 @@ final class StoreApi {
 			self::fail( (string) $res->get_error_code(), $res->get_error_message() );
 		}
 
-		$lang      = str_starts_with( (string) get_locale(), 'ru' ) ? 'ru' : 'uk';
-		$city_name = Directory::pick( (string) $res['city']['name_uk'], (string) $res['city']['name_ru'], $lang );
-		$wh_name   = Directory::pick( (string) $res['wh']['name_uk'], (string) $res['wh']['name_ru'], $lang );
+		$lang = str_starts_with( (string) get_locale(), 'ru' ) ? 'ru' : 'uk';
+		$this->write_choice( $order, $res, $city, $wh, $lang );
+	}
 
-		$order->update_meta_data( self::META_CITY_REF, $city );
+	/**
+	 * Write a RESOLVED choice on the order: NP meta (names in `$lang`) + the shipping address mirror. Shared by the checkout handler and the admin
+	 * order box (TASK-080b). Does not save the order; callers pass what `resolve()` returned.
+	 *
+	 * @param \WC_Order                                         $order    Order.
+	 * @param array{city:array<string,mixed>,wh:array<string,mixed>} $resolved Result of `resolve()`.
+	 * @param string                                             $city_ref City ref.
+	 * @param string                                             $wh_ref   Warehouse ref.
+	 * @param string                                             $lang     uk|ru (language of the stored names).
+	 */
+	public function write_choice( \WC_Order $order, array $resolved, string $city_ref, string $wh_ref, string $lang ): void {
+		$city_name = Directory::pick( (string) $resolved['city']['name_uk'], (string) $resolved['city']['name_ru'], $lang );
+		$wh_name   = Directory::pick( (string) $resolved['wh']['name_uk'], (string) $resolved['wh']['name_ru'], $lang );
+
+		$order->update_meta_data( self::META_CITY_REF, $city_ref );
 		$order->update_meta_data( self::META_CITY, $city_name );
-		$order->update_meta_data( self::META_WH_REF, $wh );
+		$order->update_meta_data( self::META_WH_REF, $wh_ref );
 		$order->update_meta_data( self::META_WH, $wh_name );
-		$order->update_meta_data( self::META_WH_TYPE, (string) $res['wh']['type'] );
+		$order->update_meta_data( self::META_WH_TYPE, (string) $resolved['wh']['type'] );
 		$order->update_meta_data( self::META_LANG, $lang );
 
 		$order->set_shipping_city( $city_name );
