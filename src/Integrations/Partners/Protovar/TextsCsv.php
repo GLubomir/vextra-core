@@ -748,7 +748,7 @@ final class TextsCsv {
 			$v['status'] = in_array( TextState::state( $p ), [ 'feed', 'composed' ], true ) ? 'new' : 'changed';
 			if ( $head['rev'] >= 0 ) {
 				$rev = trim( (string) ( $r[ $head['rev'] ] ?? '' ) );
-				if ( '' !== $rev && $rev !== self::rev( $cur ) ) {
+				if ( '' !== $rev && self::rev( $cur ) !== $rev ) {
 					$v['warnings'][] = 'rev';
 				}
 			}
