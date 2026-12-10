@@ -5,7 +5,7 @@
  * The list is NEVER computed on a page view: every complete import / sync run stores it (Sync::start), and the Action Scheduler job
  * `vextra/protovar/groups_refresh` (admin «Оновити», CLI `wp vextra protovar groups --refresh`) recomputes it from the feed.
  * Option `vextra_pv_group_review` (autoload no): {at, stats, groups: key => row}. The offers of the listed groups are kept in a
- * private run-directory file (0600, `vxpv-groups.json`) so «Об'єднати» can build the parent without a feed download.
+ * private run-directory file (0600, `vxpv-groups-<per-site random>.json`, SEC-135) so «Об'єднати» can build the parent without a feed download.
  * Decisions: option `vextra_pv_group_decisions` (autoload no) key `[a-f0-9]{32}` => merge|ignore, capped at 5 000 entries.
  *
  * @package Vextra\Core
@@ -26,7 +26,8 @@ final class GroupReview {
 	public const DECISIONS = 'vextra_pv_group_decisions';
 	public const HOOK      = 'vextra/protovar/groups_refresh';
 	public const MAX       = 5000;
-	private const FILE     = 'vxpv-groups.json';
+	private const FILE_OPT = 'vextra_pv_groups_file';
+	private const LEGACY   = 'vxpv-groups.json';
 
 	public function register(): void {
 		add_action( self::HOOK, [ $this, 'on_refresh' ] );
@@ -143,14 +144,97 @@ final class GroupReview {
 				$data[ $key ] = array_map( [ Sync::class, 'offer_to_array' ], array_values( $list ) );
 			}
 		}
-		$file  = $dir . '/' . self::FILE;
+		$file  = self::path( $dir, true );
 		$umask = umask( 0077 );
 		try {
-			file_put_contents( $file, (string) wp_json_encode( $data, JSON_UNESCAPED_UNICODE ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			file_put_contents( $file, (string) wp_json_encode( $data, JSON_UNESCAPED_UNICODE ), LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			@chmod( $file, 0600 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions
 		} finally {
 			umask( $umask );
 		}
+		if ( is_file( $dir . '/' . self::LEGACY ) ) {
+			wp_delete_file( $dir . '/' . self::LEGACY ); // Old fixed-name file (pre SEC-135) is never read again.
+		}
+	}
+
+	/**
+	 * Path of the offers file: fixed prefix + a per-site random suffix kept in a non-autoloaded option (generated once).
+	 *
+	 * @param string $dir    Private dir.
+	 * @param bool   $create Generate the suffix when missing.
+	 */
+	public static function path( string $dir, bool $create = false ): string {
+		$suffix = preg_replace( '/[^a-z0-9]/', '', (string) get_option( self::FILE_OPT, '' ) );
+		if ( strlen( (string) $suffix ) < 16 ) {
+			if ( ! $create ) {
+				return '';
+			}
+			$suffix = strtolower( wp_generate_password( 24, false, false ) );
+			update_option( self::FILE_OPT, $suffix, false );
+		}
+		return $dir . '/vxpv-groups-' . $suffix . '.json';
+	}
+
+	/**
+	 * May this file be read? Refuses a file that is group/world accessible or owned by another account (POSIX only: Windows reports
+	 * synthetic modes/owners, so the check is skipped there). Arguments let the dev check inject modes.
+	 *
+	 * @param string   $file  Path.
+	 * @param int|null $perms Mode override (tests).
+	 * @param int|null $owner Owner uid override (tests).
+	 */
+	public static function trusted( string $file, ?int $perms = null, ?int $owner = null ): bool {
+		if ( ! is_file( $file ) ) {
+			return false;
+		}
+		if ( null === $perms && null === $owner && 'Windows' === PHP_OS_FAMILY ) {
+			return true;
+		}
+		$perms = $perms ?? (int) fileperms( $file );
+		$owner = $owner ?? (int) fileowner( $file );
+		if ( ( $perms & 0077 ) !== 0 ) {
+			return false;
+		}
+		return ! function_exists( 'posix_geteuid' ) || $owner === posix_geteuid();
+	}
+
+	/**
+	 * Re-sanitise an offer read back from the file: same rules as the feed parser (trim, https pictures) plus the picture host allow-list
+	 * (Images::url_ok), no markup/control characters, non-negative price.
+	 *
+	 * @param OfferDto $o Offer.
+	 */
+	public static function clean_offer( OfferDto $o ): OfferDto {
+		$txt  = static fn( string $v ): string => trim( (string) preg_replace( '/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $v ) );
+		$pics = [];
+		foreach ( $o->pictures as $u ) {
+			$u = trim( (string) $u );
+			if ( 0 === strpos( $u, 'https://' ) && Images::url_ok( $u ) ) {
+				$pics[] = $u;
+			}
+		}
+		$params = [];
+		foreach ( $o->params as $p ) {
+			$n = $txt( (string) $p[0] );
+			$v = $txt( (string) $p[1] );
+			if ( '' !== $n && '' !== $v ) {
+				$params[] = [ $n, $v ];
+			}
+		}
+		return new OfferDto(
+			preg_replace( '/[^A-Za-z0-9._:-]/', '', trim( $o->id ) ) ?? '',
+			$txt( $o->nameUa ),
+			$txt( $o->nameRu ),
+			$o->price > 0 && is_finite( $o->price ) ? $o->price : 0.0,
+			$o->available,
+			$txt( $o->categoryId ),
+			$pics,
+			$txt( $o->vendorCode ),
+			$txt( $o->vendor ),
+			$txt( $o->description ),
+			$params,
+			$o->ruMissing
+		);
 	}
 
 	/**
@@ -175,16 +259,24 @@ final class GroupReview {
 	public static function offers_for( string $key ): ?array {
 		$row = self::stored()['groups'][ $key ] ?? null;
 		$dir = ( new Feed() )->private_dir();
-		if ( ! is_array( $row ) || is_wp_error( $dir ) || ! is_file( $dir . '/' . self::FILE ) ) {
+		if ( ! is_array( $row ) || is_wp_error( $dir ) ) {
 			return null;
 		}
-		$data = json_decode( (string) file_get_contents( $dir . '/' . self::FILE ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$file = self::path( $dir );
+		if ( '' === $file || ! is_file( $file ) ) {
+			return null;
+		}
+		if ( ! self::trusted( $file ) ) {
+			EventLog::add( 'error', 'import', 'Файл пропозицій груп відхилено: небезпечні права доступу або чужий власник (SEC-135).' );
+			return null;
+		}
+		$data = json_decode( (string) file_get_contents( $file ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		if ( ! is_array( $data ) || ! isset( $data[ $key ] ) || ! is_array( $data[ $key ] ) ) {
 			return null;
 		}
 		$out = [];
 		foreach ( $data[ $key ] as $arr ) {
-			$o = Sync::offer_from_array( (array) $arr );
+			$o = self::clean_offer( Sync::offer_from_array( (array) $arr ) );
 			if ( Grouper::key( $o ) !== $key ) {
 				return null; // File and list out of step: refuse.
 			}

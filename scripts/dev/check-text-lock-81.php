@@ -142,7 +142,7 @@ $box_save = static function ( int $id, array $post, ?int $user = null ) use ( $b
 	if ( null !== $user ) {
 		wp_set_current_user( $user );
 	}
-	$_POST = array_merge( [ 'vx_text_box_nonce' => wp_create_nonce( 'vx_text_box' ) ], $post );
+	$_POST = array_merge( [ 'vx_text_box_nonce' => wp_create_nonce( 'vx_text_box:' . $id ) ], $post );
 	$box->save( $id, get_post( $id ) );
 	$_POST = [];
 	wp_set_current_user( $prev );

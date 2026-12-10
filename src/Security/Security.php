@@ -41,6 +41,8 @@ final class Security implements ModuleInterface {
 		TurnstileForms::class,
 		TwoFactorPolicy::class,
 		AuthorExposure::class,
+		FrameHeaders::class,
+		\Vextra\Core\Integrations\WooCommerce\RestMetaGuard::class,
 	];
 
 	public function id(): string {

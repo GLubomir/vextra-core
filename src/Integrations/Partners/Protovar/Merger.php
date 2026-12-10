@@ -318,21 +318,29 @@ final class Merger {
 			EventLog::add( 'warning', 'import', 'Перенаправлення пропущено: джерело збігається з адресою батьківського товару (' . $src . ').' );
 			return false;
 		}
+		$repoint = []; // id => previous destination: restored when the final write fails (SEC-140).
 		foreach ( $this->rm->find_redirects_to( $old ) as $row ) {
-			$this->rm->update_redirect_destination( (int) $row['id'], $dest ); // No chain A -> old -> parent.
+			if ( $this->rm->update_redirect_destination( (int) $row['id'], $dest ) ) { // No chain A -> old -> parent.
+				$repoint[ (int) $row['id'] ] = (string) ( $row['url_to'] ?? $old );
+			}
 		}
 		$rows = $this->rm->find_redirects_from( $src );
 		if ( array() === $rows ) {
-			return $this->rm->add_redirect( $src, $dest, 301 ) > 0;
+			$ok = $this->rm->add_redirect( $src, $dest, 301 ) > 0;
+		} else {
+			$first = array_shift( $rows );
+			foreach ( $rows as $extra ) {
+				$this->rm->delete_redirect( (int) $extra['id'] );
+			}
+			$ok = untrailingslashit( (string) $first['url_to'] ) === untrailingslashit( $dest )
+				|| $this->rm->update_redirect_destination( (int) $first['id'], $dest );
 		}
-		$first = array_shift( $rows );
-		foreach ( $rows as $extra ) {
-			$this->rm->delete_redirect( (int) $extra['id'] );
+		if ( ! $ok ) {
+			foreach ( $repoint as $rid => $prev ) {
+				$this->rm->update_redirect_destination( $rid, $prev ); // Put the re-pointed rows back: no 404 for the old URLs.
+			}
 		}
-		if ( untrailingslashit( (string) $first['url_to'] ) !== untrailingslashit( $dest ) ) {
-			return $this->rm->update_redirect_destination( (int) $first['id'], $dest );
-		}
-		return true;
+		return $ok;
 	}
 
 	/**

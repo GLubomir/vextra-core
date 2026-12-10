@@ -93,7 +93,7 @@ final class ProductTextBox {
 		$is_ru    = $this->is_ru( $post->ID );
 		$idx      = (string) get_post_meta( $post->ID, ProductIndexGate::META, true );
 
-		wp_nonce_field( self::ACTION, self::NONCE, false );
+		wp_nonce_field( self::ACTION . ':' . (int) $post->ID, self::NONCE, false );
 		echo '<div class="vx-admin vx-protovar-box">';
 		echo '<div class="vx-field"><label class="vx-label" for="vx_text_state">' . esc_html__( 'Стан тексту', 'vextra-core' ) . '</label><select id="vx_text_state" name="vx_text_state" class="vx-input">';
 		foreach ( self::labels() as $k => $label ) {
@@ -213,7 +213,7 @@ final class ProductTextBox {
 	 */
 	public function save( $post_id, $post = null ): void {
 		$post_id = (int) $post_id;
-		if ( ! isset( $_POST[ self::NONCE ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( (string) $_POST[ self::NONCE ] ) ), self::ACTION ) ) {
+		if ( ! isset( $_POST[ self::NONCE ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( (string) $_POST[ self::NONCE ] ) ), self::ACTION . ':' . $post_id ) ) {
 			return;
 		}
 		if ( ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) || wp_doing_ajax() ) {

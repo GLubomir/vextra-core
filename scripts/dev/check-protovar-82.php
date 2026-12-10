@@ -291,7 +291,7 @@ foreach ( $opts_keep as $k ) {
 	$saved[ $k ] = get_option( $k, null );
 }
 $gfile   = ( new Feed() )->private_dir();
-$gfile   = is_string( $gfile ) ? $gfile . '/vxpv-groups.json' : '';
+$gfile   = is_string( $gfile ) ? GroupReview::path( $gfile, true ) : '';
 $gsaved  = '' !== $gfile && is_file( $gfile ) ? (string) file_get_contents( $gfile ) : null;
 $restore[] = static function () use ( $saved, $gfile, $gsaved ): void {
 	foreach ( $saved as $k => $v ) {
