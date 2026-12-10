@@ -19,6 +19,7 @@ final class CostGuard {
 
 	public function register(): void {
 		add_filter( 'woocommerce_package_rates', [ $this, 'package_rates' ], 999, 2 );
+		add_filter( 'woocommerce_cart_shipping_packages', [ $this, 'packages' ], 20 );
 		add_action( 'woocommerce_cart_calculate_fees', [ $this, 'fees' ], 9999 );
 		add_filter( 'vextra/core/compat/conflict_rules', [ $this, 'rules' ] );
 		add_filter( 'woocommerce_get_order_item_totals', [ $this, 'order_totals' ], 20, 2 );
@@ -41,6 +42,31 @@ final class CostGuard {
 		unset( $totals['shipping']['meta'] );
 		$totals['shipping']['value'] = esc_html__( 'за тарифами перевізника', 'vextra-core' );
 		return $totals;
+	}
+
+	/**
+	 * Add the request language to every package (TASK-086 B1): Woo caches calculated rates in the session under a hash of the package, so
+	 * without it a UA -> RU switch kept the cached UA label. The key changes the hash only on a language switch (one recalculation); no extra
+	 * session write, cookie or request.
+	 *
+	 * @param mixed $packages Packages.
+	 * @return mixed
+	 */
+	public function packages( $packages ) {
+		if ( ! is_array( $packages ) || [] === $packages ) {
+			return $packages;
+		}
+		$pll  = \Vextra\Core\Plugin::instance()->integration( 'polylang' );
+		$lang = $pll instanceof \Vextra\Core\Integrations\Polylang\Polylang && $pll->is_ready() ? $pll->request_language() : '';
+		if ( '' === $lang ) {
+			return $packages;
+		}
+		foreach ( $packages as $key => $package ) {
+			if ( is_array( $package ) ) {
+				$packages[ $key ]['vx_lang'] = $lang;
+			}
+		}
+		return $packages;
 	}
 
 	/**
