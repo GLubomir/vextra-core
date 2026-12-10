@@ -104,7 +104,7 @@ final class NewQueue {
 	}
 
 	/**
-	 * UA simple products + UA variations stamped with the day (one query).
+	 * UA simple products + UA variations stamped with the day (one query). TASK-085: duplicate losers (draft + 301) are not counted.
 	 *
 	 * @param string $day `Y-m-d` ('' = today()).
 	 */
@@ -114,9 +114,12 @@ final class NewQueue {
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM {$wpdb->postmeta} m
 				INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id AND p.post_type IN ( 'product', 'product_variation' ) AND p.post_status <> 'trash'
-				WHERE m.meta_key = %s AND m.meta_value = %s",
+				LEFT JOIN {$wpdb->postmeta} dg ON dg.post_id = m.post_id AND dg.meta_key = %s
+				WHERE m.meta_key = %s AND m.meta_value = %s AND ( dg.meta_value IS NULL OR dg.meta_value <> %s )",
+				ProductBuilder::META_GROUP_ST,
 				ProductBuilder::META_CREATED_DAY,
-				'' !== $day ? $day : self::today()
+				'' !== $day ? $day : self::today(),
+				DupReview::STATE
 			)
 		);
 	}

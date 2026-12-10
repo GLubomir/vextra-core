@@ -17,6 +17,7 @@ namespace Vextra\Core\Integrations\Partners\Admin;
 use Vextra\Core\Admin\Ui;
 use Vextra\Core\Integrations\Partners\Protovar\CategoryMap;
 use Vextra\Core\Integrations\Partners\Protovar\Counters;
+use Vextra\Core\Integrations\Partners\Protovar\DupReview;
 use Vextra\Core\Integrations\Partners\Protovar\GroupReview;
 use Vextra\Core\Integrations\Partners\Protovar\Grouper;
 use Vextra\Core\Integrations\Partners\Protovar\Importer;
@@ -107,6 +108,7 @@ final class GroupsTab {
 	 * @param bool                              $ignored Ignored list (only «Повернути»).
 	 */
 	private function table( array $rows, array $thumb, bool $ignored ): string {
+		$dups = $this->dup_groups();
 		$cats = CategoryMap::importable();
 		$feed = get_option( Sync::CATS, [] );
 		$feed = is_array( $feed ) && is_array( $feed['cats'] ?? null ) ? $feed['cats'] : [];
@@ -126,6 +128,17 @@ final class GroupsTab {
 			$price = (float) $g['min'] > 0 ? ( abs( (float) $g['max'] - (float) $g['min'] ) < 0.01 ? number_format_i18n( (float) $g['min'], 0 ) . ' ₴' : number_format_i18n( (float) $g['min'], 0 ) . '–' . number_format_i18n( (float) $g['max'], 0 ) . ' ₴' ) : '—';
 			$why   = Grouper::reasons_text( (array) $g['reasons'] );
 			$badge = ! empty( $g['pure_dups'] ) ? ' ' . Ui::badge( __( 'дублі', 'vextra-core' ), 'warning' ) : '';
+			if ( isset( $dups[ (string) $key ] ) ) { // TASK-085: a duplicate set lists members of this group.
+				$badge .= ' <a class="vx-chip" href="' . esc_url(
+					add_query_arg(
+						[
+							'page' => ProtovarPage::SLUG,
+							'tab'  => 'duplicates',
+						],
+						admin_url( 'admin.php' )
+					)
+				) . '">' . esc_html__( 'Є ймовірні дублікати → Дублікати', 'vextra-core' ) . '</a>';
+			}
 			if ( $ignored ) {
 				$act = $this->form( 'vextra_pv_group_restore', (string) $key, __( 'Повернути', 'vextra-core' ), 'vx-btn vx-btn--secondary vx-btn--sm' );
 			} else {
@@ -142,6 +155,21 @@ final class GroupsTab {
 				. '<td class="vx-td-act"><div class="vx-row">' . $act . '</div></td></tr>';
 		}
 		return $t . '</tbody></table>';
+	}
+
+	/**
+	 * Group keys that have members in a stored duplicate set (one option read).
+	 *
+	 * @return array<string,bool>
+	 */
+	private function dup_groups(): array {
+		$out = [];
+		foreach ( DupReview::stored()['sets'] as $s ) {
+			foreach ( (array) ( $s['groups'] ?? [] ) as $k ) {
+				$out[ (string) $k ] = true;
+			}
+		}
+		return $out;
 	}
 
 	/**

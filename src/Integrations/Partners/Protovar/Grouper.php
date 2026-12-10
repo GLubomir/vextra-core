@@ -424,15 +424,23 @@ final class Grouper {
 	/**
 	 * Group the offers of a run into units.
 	 *
-	 * @param array<int,OfferDto>  $offers       Row index => offer.
-	 * @param array<string,string> $offer_parent Offer id => group key of the parent that already holds it.
-	 * @param array<string,int>    $parents      Group key => UA parent id.
-	 * @param array<string,string> $decisions    Group key => merge|ignore.
+	 * @param array<int,OfferDto>     $offers       Row index => offer.
+	 * @param array<string,string>    $offer_parent Offer id => group key of the parent that already holds it.
+	 * @param array<string,int>       $parents      Group key => UA parent id.
+	 * @param array<string,string>    $decisions    Group key => merge|ignore.
+	 * @param array<string,bool>|null $placed       TASK-085: offer ids already placed as duplicate losers (simple units, no group meta,
+	 *                                              never a variation / merge member); null = read DupReview::loser_offers().
 	 * @return array{units:array<int,array<string,mixed>>,review:array<string,array<string,mixed>>,stats:array<string,int>}
 	 */
-	public static function plan( array $offers, array $offer_parent, array $parents, array $decisions ): array {
+	public static function plan( array $offers, array $offer_parent, array $parents, array $decisions, ?array $placed = null ): array {
+		$placed ??= DupReview::loser_offers();
 		$buckets = [];
+		$losers  = [];
 		foreach ( $offers as $idx => $o ) {
+			if ( isset( $placed[ $o->id ] ) && ! isset( $offer_parent[ $o->id ] ) ) {
+				$losers[] = $idx;
+				continue;
+			}
 			$key                     = $offer_parent[ $o->id ] ?? self::key( $o );
 			$buckets[ $key ][ $idx ] = $o;
 		}
@@ -496,6 +504,13 @@ final class Grouper {
 					'g' => [ $key, $a['state'], self::reasons_text( $a['reasons'] ) ],
 				];
 			}
+		}
+		foreach ( $losers as $idx ) {
+			$units[] = [
+				't' => 's',
+				'r' => [ $idx ],
+				'g' => null, // ProductBuilder::group_meta() keeps the `duplicate` state.
+			];
 		}
 		return [
 			'units'  => $units,

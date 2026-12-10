@@ -1,0 +1,19 @@
+/* TASK-085: Protovar «Дублікати» tab (only what vx-admin.css lacks). Tokens only. */
+.vx-admin .vx-dup .vx-card__head{flex-wrap:wrap;gap:var(--vx-space-2)}
+.vx-admin .vx-dup .vx-card__title{overflow-wrap:anywhere;min-width:0}
+.vx-admin .vx-dup__table td{vertical-align:middle}
+.vx-admin .vx-dup__name{min-width:260px}
+.vx-admin .vx-dup__cell{display:flex;gap:var(--vx-space-3);align-items:center}
+.vx-admin .vx-dup__cell>span{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.vx-admin .vx-dup__thumb{width:48px;height:48px;object-fit:cover;flex:0 0 48px;border-radius:var(--vx-radius-sm);border:1px solid var(--vx-color-border)}
+.vx-admin .vx-dup__row.is-winner td{background:var(--vx-color-accent-soft)}
+.vx-admin .vx-dup__radio{width:18px;height:18px;margin:0}
+.vx-admin .vx-dup__diff{margin:var(--vx-space-3) 0 0;color:var(--vx-ink-warning);overflow-wrap:anywhere}
+.vx-admin .vx-dup__gatewarn{margin-top:var(--vx-space-2);color:var(--vx-ink-warning)}
+.vx-admin .vx-dup-ack{display:inline-flex;gap:var(--vx-space-1);align-items:center;color:var(--vx-color-text);font-weight:500}
+.vx-admin .vx-dup__acts{margin-top:var(--vx-space-4);gap:var(--vx-space-2);flex-wrap:wrap}
+.vx-admin .vx-dup-bulk{margin-bottom:var(--vx-space-4);position:sticky;top:40px;z-index:6}
+.vx-admin .vx-dup-confirm{display:inline-flex;gap:var(--vx-space-2);align-items:center}
+.vx-admin .vx-dup-confirm .vx-input{width:130px;min-height:30px}
+.vx-admin .vx-hint+.vx-hint{margin-top:2px}
+@media (max-width:782px){.vx-admin .vx-dup__name{min-width:200px}.vx-admin .vx-dup-bulk{position:static}.vx-admin .vx-dup__acts .vx-btn{flex:1 1 auto}}
