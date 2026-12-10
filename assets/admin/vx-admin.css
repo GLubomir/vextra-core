@@ -174,7 +174,7 @@
 .vx-admin .vx-input[type=file]{padding:6px var(--vx-space-3);height:auto}
 .vx-admin .vx-input[type=file]::file-selector-button{margin-right:var(--vx-space-3);padding:6px 12px;border:1px solid var(--vx-color-border-strong);border-radius:var(--vx-radius-sm);background:var(--vx-color-surface);color:var(--vx-color-text);font:500 13px var(--vx-font-sans);cursor:pointer}
 /* TASK-086 A5: counters table scrolls inside its own bordered box (one border, no doubled edge). */
-.vx-admin .vx-txt-scroll{overflow-x:auto;border:1px solid var(--vx-color-border);border-radius:var(--vx-radius-sm)}
+.vx-admin .vx-txt-scroll{overflow-x:auto}
 .vx-admin .vx-txt-scroll .vx-table th,.vx-admin .vx-txt-scroll .vx-table td{border-bottom:1px solid var(--vx-color-border)}
 .vx-admin .vx-txt-scroll .vx-table tr:last-child>*{border-bottom:0}
 /* TASK-086 A1/A2: Vextra fields inside Woo product panels and term forms (scope = .vx-scope; Woo core fields untouched). */
