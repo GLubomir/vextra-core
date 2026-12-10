@@ -299,7 +299,7 @@ final class DuplicatesTab {
 			$gate   = 1 === (int) $m['idx'] ? Ui::badge( __( 'index', 'vextra-core' ), 'success' ) : Ui::badge( __( 'noindex', 'vextra-core' ), 'neutral' );
 			$sugtag = $id === $sug ? ' ' . Ui::badge( __( 'рекомендовано', 'vextra-core' ), 'info' ) : '';
 			$t     .= '<tr class="vx-dup__row' . ( $id === $sug ? ' is-winner' : '' ) . '"><td>' . $radio . '</td>'
-				. '<td class="vx-dup__name">' . $thumb . '<span><a class="vx-link" href="' . esc_url( (string) $m['url'] ) . '" target="_blank" rel="noopener">' . esc_html( (string) $m['name'] ) . '</a>' . $sugtag . '<span class="vx-hint">#' . esc_html( (string) $id ) . ( '' !== (string) $m['gkey'] ? ' · ' . esc_html( substr( (string) $m['gkey'], 0, 8 ) ) : '' ) . '</span></span></td>'
+				. '<td class="vx-dup__name"><div class="vx-dup__cell">' . $thumb . '<span><a class="vx-link" href="' . esc_url( (string) $m['url'] ) . '" target="_blank" rel="noopener">' . esc_html( (string) $m['name'] ) . '</a>' . $sugtag . '<span class="vx-hint">#' . esc_html( (string) $id ) . ( '' !== (string) $m['gkey'] ? ' · ' . esc_html( substr( (string) $m['gkey'], 0, 8 ) ) : '' ) . '</span></span></div></td>'
 				. '<td class="vx-mono">' . esc_html( (string) $m['offer'] ) . '</td>'
 				. '<td class="vx-num">' . esc_html( number_format_i18n( (float) $m['price'], 0 ) . ' ₴' ) . '</td>'
 				. '<td>' . $stock . '</td>'
@@ -316,7 +316,11 @@ final class DuplicatesTab {
 		if ( ! empty( $s['gate_warn'] ) ) {
 			$body .= Ui::notice( 'warning', __( 'Рекомендований переможець не проходить індекс-гейт (noindex), а інший товар набору проходить: після застосування товар може випасти з пошуку. Перевірте вибір.', 'vextra-core' ) );
 		}
-		$body .= '<p class="vx-hint vx-dup__gatewarn" hidden>' . esc_html__( 'Обраний переможець має noindex, а інший товар набору індексується: товар може випасти з пошуку.', 'vextra-core' ) . '</p>';
+		$idx = array_unique( array_map( static fn( $m ): int => (int) ( $m['idx'] ?? 0 ), (array) $s['members'] ) );
+		if ( count( $idx ) > 1 && empty( $s['big'] ) ) { // Only a set with mixed gate results can produce the warning (JS shows it for the chosen winner).
+			$body .= '<p class="vx-hint vx-dup__gatewarn"' . ( empty( $s['gate_warn'] ) ? ' hidden' : '' ) . '>' . esc_html__( 'Обраний переможець має noindex, а інший товар набору індексується: товар може випасти з пошуку.', 'vextra-core' )
+				. ' <label class="vx-dup-ack"><input type="checkbox" name="gate_ack" value="1" form="vx-dup-' . esc_attr( $key ) . '"> ' . esc_html__( 'Підтверджую вибір переможця з noindex', 'vextra-core' ) . '</label></p>';
+		}
 		$body .= '<div class="vx-row vx-dup__acts">' . $this->actions( $key, $s ) . '</div>';
 		return '<div class="vx-dup" data-vx-dup="' . esc_attr( $key ) . '">' . Ui::card( $title, $body, '', $head ) . '</div>';
 	}
@@ -333,10 +337,9 @@ final class DuplicatesTab {
 			$confirm = 'likely' === $s['tier']
 				? sprintf( /* translators: %s: differing params */ __( 'Ймовірний збіг (відрізняється: %s). Інші товари стануть чернетками з 301 на обраного переможця. Продовжити?', 'vextra-core' ), implode( ', ', array_map( 'strval', (array) $s['diff'] ) ) )
 				: __( 'Інші товари набору стануть чернетками з 301 на обраного переможця (UA -> UA, RU -> RU). Продовжити?', 'vextra-core' );
-			$ack     = '<label class="vx-hint vx-dup-ack"><input type="checkbox" name="gate_ack" value="1"> ' . esc_html__( 'Підтверджую вибір переможця з noindex', 'vextra-core' ) . '</label>';
 			$apply   = '<form id="vx-dup-' . esc_attr( $key ) . '" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="vx-inline-form"><input type="hidden" name="action" value="vextra_pv_dup_apply"><input type="hidden" name="key" value="' . esc_attr( $key ) . '">'
 				. wp_nonce_field( 'vextra_pv_dup_apply', '_wpnonce', true, false )
-				. '<button type="submit" class="vx-btn vx-btn--primary vx-btn--sm" data-vx-confirm="' . esc_attr( $confirm ) . '">' . esc_html__( 'Це дублікати', 'vextra-core' ) . '</button> ' . $ack . '</form>';
+				. '<button type="submit" class="vx-btn vx-btn--primary vx-btn--sm" data-vx-confirm="' . esc_attr( $confirm ) . '">' . esc_html__( 'Це дублікати', 'vextra-core' ) . '</button></form>';
 		}
 		return $apply . $this->form( 'vextra_pv_dup_notdup', [ 'key' => $key ], __( 'Не дублікати', 'vextra-core' ), 'vx-btn vx-btn--ghost vx-btn--sm' );
 	}
@@ -371,7 +374,7 @@ final class DuplicatesTab {
 			$state = null === $alert ? Ui::badge( __( 'в порядку', 'vextra-core' ), 'success' ) : Ui::badge( 'stock' === $alert['kind'] ? __( 'потребує уваги: немає в наявності', 'vextra-core' ) : __( 'потребує уваги: переможець недоступний', 'vextra-core' ), 'danger' );
 			foreach ( $list as $l ) {
 				$t .= '<tr><td>' . esc_html( get_the_title( (int) $l['id'] ) ) . '<span class="vx-hint">#' . esc_html( (string) $l['id'] ) . ' · /' . esc_html( (string) $l['from'] ) . '/</span></td>'
-					. '<td><a class="vx-link" href="' . esc_url( (string) get_permalink( (int) $w ) ) . '" target="_blank" rel="noopener">' . esc_html( get_the_title( (int) $w ) ) . '</a><span class="vx-hint">#' . esc_html( (string) $w ) . '</span></td>'
+					. '<td>' . $this->winner_cell( (int) $w ) . '</td>'
 					. '<td class="vx-mono">' . esc_html( $l['at'] > 0 ? wp_date( 'd.m.Y H:i', (int) $l['at'] ) : '—' ) . '</td>'
 					. '<td>' . esc_html( (string) $l['by'] ) . '</td>'
 					. '<td>' . $state . '</td>'
@@ -381,6 +384,25 @@ final class DuplicatesTab {
 		$t .= '</tbody></table>';
 		echo Ui::card( $attention ? __( 'Потребує уваги', 'vextra-core' ) : __( 'Застосовані', 'vextra-core' ), Ui::tablewrap( __( 'Застосовані дублі', 'vextra-core' ), $t ), __( '«Повернути» знову публікує дубль (якщо він проходить перевірку публікації) і видаляє його 301. «Зробити переможцем» міняє місцями: інші дублі перенаправляються напряму на новий товар.', 'vextra-core' ) );
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Winner cell of the applied view: live winner = link; winner merged into a live parent = link to the parent (where the 301s go);
+	 * trashed / unpublished winner = plain text (no draft preview link).
+	 *
+	 * @param int $w UA winner.
+	 */
+	private function winner_cell( int $w ): string {
+		$id = '<span class="vx-hint">#' . esc_html( (string) $w ) . '</span>';
+		if ( 'publish' === get_post_status( $w ) ) {
+			return '<a class="vx-link" href="' . esc_url( (string) get_permalink( $w ) ) . '" target="_blank" rel="noopener">' . esc_html( get_the_title( $w ) ) . '</a>' . $id;
+		}
+		$parent = (int) get_post_meta( $w, '_vx_merged_into', true );
+		if ( $parent > 1 && 'publish' === get_post_status( $parent ) ) {
+			return '<a class="vx-link" href="' . esc_url( (string) get_permalink( $parent ) ) . '" target="_blank" rel="noopener">' . esc_html( get_the_title( $parent ) ) . '</a>'
+				. '<span class="vx-hint">' . esc_html( sprintf( /* translators: 1: winner id, 2: parent id */ __( '#%1$d об\'єднано в товар з варіаціями #%2$d', 'vextra-core' ), $w, $parent ) ) . '</span>';
+		}
+		return esc_html( get_the_title( $w ) ) . $id;
 	}
 
 	/**

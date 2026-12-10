@@ -532,6 +532,99 @@ final class DupApplier {
 	}
 
 	/**
+	 * Winner no longer live: missing / trashed, or unpublished without being merged into a live parent (the «trashed» / «target» alerts).
+	 *
+	 * @param int $winner UA winner.
+	 */
+	public static function winner_dead( int $winner ): bool {
+		$st = (string) get_post_status( $winner );
+		if ( '' === $st || 'trash' === $st ) {
+			return true;
+		}
+		if ( 'publish' === $st ) {
+			return false;
+		}
+		$parent = (int) get_post_meta( $winner, ProductBuilder::META_MERGED, true );
+		return $parent <= 1 || 'publish' !== get_post_status( $parent );
+	}
+
+	/**
+	 * Re-pick after a dead winner (trashed / unpublished): the loser `$promote` is restored and becomes the winner; every other loser
+	 * (UA + RU) and every row that pointed at the dead winner's URL is re-pointed straight to it (single hop). The dead winner itself
+	 * gets no redirect (restoring it from the trash brings its own URL back) and is not turned into a loser.
+	 *
+	 * @param int    $old     Dead UA winner.
+	 * @param int    $promote UA loser to promote.
+	 * @param int[]  $others  Other UA losers of $old.
+	 * @param string $user    Login.
+	 * @return array<string,mixed>|\WP_Error
+	 */
+	private function repick( int $old, int $promote, array $others, string $user ): array|\WP_Error {
+		$dead_urls = [];
+		foreach ( array_filter( [ $promote, $this->twin( $promote ) ] ) as $pid ) {
+			$from = (string) get_post_meta( $pid, DupReview::META_FROM, true );
+			$rows = '' !== $from && null !== $this->rm ? $this->rm->find_redirects_from( $from ) : [];
+			if ( array() !== $rows ) {
+				$dead_urls[ $pid === $promote ? 'ua' : 'ru' ] = (string) $rows[0]['url_to']; // The URL the losers point at = the dead winner's.
+			}
+		}
+		$u = $this->undo( $promote, $user, false, false );
+		if ( is_wp_error( $u ) ) {
+			return $u;
+		}
+		if ( 'publish' !== get_post_status( $promote ) ) {
+			EventLog::add( 'error', 'import', sprintf( 'Дублі: #%d не опубліковано під час зміни недоступного переможця #%d (%s) — залишено чернеткою з причиною.', $promote, $old, (string) get_post_meta( $promote, ProductBuilder::META_DRAFT, true ) ), [ 'product' => $promote ] );
+			return new \WP_Error( 'vx_pv_dup_swap_gate', sprintf( 'Товар #%d не опубліковано: перевірте його у вкладці «Товари».', $promote ) );
+		}
+		$new_ru = $this->twin( $promote );
+		$dest   = [
+			'ua' => (string) get_permalink( $promote ),
+			'ru' => $new_ru > 1 && 'publish' === get_post_status( $new_ru ) ? (string) get_permalink( $new_ru ) : '',
+		];
+		$offer  = substr( (string) get_post_meta( $promote, ProductBuilder::META_ID, true ), strlen( ProductBuilder::PARTNER . ':' ) );
+		$moved  = 0;
+		foreach ( $dead_urls as $lang => $url ) {
+			if ( '' === $dest[ $lang ] || null === $this->rm ) {
+				continue;
+			}
+			foreach ( $this->rm->find_redirects_to( $url ) as $row ) {
+				$moved += $this->rm->update_redirect_destination( (int) $row['id'], $dest[ $lang ] ) ? 1 : 0; // No chain through the dead URL.
+			}
+		}
+		foreach ( $others as $l ) {
+			foreach ( array_filter( [ $l, $this->twin( $l ) ] ) as $pid ) {
+				$lang = $pid === $l ? 'ua' : 'ru';
+				$to   = 'ua' === $lang ? $promote : $new_ru;
+				if ( $to > 1 ) {
+					update_post_meta( $pid, DupReview::META_OF, $to ); // phpcs:ignore WordPress.DB.SlowDBQuery -- one row per loser.
+				}
+				update_post_meta( $pid, DupReview::META_OF_PARTNER, $offer ); // phpcs:ignore WordPress.DB.SlowDBQuery
+				$from = (string) get_post_meta( $pid, DupReview::META_FROM, true );
+				if ( '' !== $from && '' !== $dest[ $lang ] && call_user_func( $this->redirect, home_url( '/' . $from . '/' ), $dest[ $lang ] ) ) {
+					++$moved;
+				}
+			}
+		}
+		DupReview::reset();
+		if ( null !== $this->rm ) {
+			$this->rm->invalidate_sitemap( 'product' );
+		}
+		$alerts = DupReview::alerts();
+		if ( isset( $alerts[ $old ] ) ) {
+			unset( $alerts[ $old ] );
+			update_option( DupReview::ALERTS, $alerts, false );
+		}
+		EventLog::add( 'info', 'import', sprintf( 'Дублі: недоступного переможця #%d замінено на #%d (%s), інших дублів %d, перенаправлень оновлено %d.', $old, $promote, sanitize_user( $user, true ), count( $others ), $moved ), [ 'product' => $promote ] );
+		return [
+			'old'    => $old,
+			'new'    => $promote,
+			'others' => $others,
+			'moved'  => $moved,
+			'dead'   => true,
+		];
+	}
+
+	/**
 	 * Swap: the loser `$promote` becomes the winner of its set; the old winner and the other losers 301 to it (single hop).
 	 *
 	 * @param int    $old     Current UA winner.
@@ -548,8 +641,9 @@ final class DupApplier {
 		if ( ! $this->redirections_ok() ) {
 			return new \WP_Error( 'vx_pv_no_redirections', 'Модуль «Перенаправлення» Rank Math вимкнено: зміну переможця скасовано.' );
 		}
-		$err = $this->check_ua( $old, 'переможець' );
-		if ( null !== $err ) {
+		$err  = $this->check_ua( $old, 'переможець' );
+		$dead = null !== $err && self::winner_dead( $old );
+		if ( null !== $err && ! $dead ) {
 			return $err;
 		}
 		if ( '' === (string) $n->get_sku( 'edit' ) || (float) $n->get_regular_price( 'edit' ) <= 0 || ! $n->get_image_id( 'edit' ) ) {
@@ -565,6 +659,14 @@ final class DupApplier {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
+		if ( $dead ) {
+			$ru_back = '' !== (string) get_post_meta( $this->twin( $promote ), DupReview::META_FROM, true ); // RU twin of the new winner comes back.
+			foreach ( $others as $l ) {
+				if ( ! $ru_back && '' !== (string) get_post_meta( $this->twin( $l ), DupReview::META_FROM, true ) ) {
+					return new \WP_Error( 'vx_pv_dup_ru', sprintf( 'RU-версія дубля #%d має 301, а RU-версія нового переможця #%d не буде опублікована: RU не перенаправляється на UA.', $l, $promote ) );
+				}
+			}
+		}
 		if ( $dry ) {
 			return [
 				'dry'    => true,
@@ -572,7 +674,11 @@ final class DupApplier {
 				'new'    => $promote,
 				'others' => $others,
 				'undo'   => $check['items'],
+				'dead'   => $dead,
 			];
+		}
+		if ( $dead ) {
+			return $this->repick( $old, $promote, $others, $user );
 		}
 		$u = $this->undo( $promote, $user, false, false );
 		if ( is_wp_error( $u ) || 'publish' !== get_post_status( $promote ) ) {

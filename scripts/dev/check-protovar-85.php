@@ -215,7 +215,8 @@ if ( Sync::locked() || false !== get_option( Sync::LOCK, false ) ) {
 if ( array() !== (array) get_option( 'vx_t085_ids', [] ) ) {
 	WP_CLI::error( 'Leftover t085 data: run `cleanup` first.' );
 }
-$dump = Sync::dump( 'protovar-t085' );
+$pre_rows = array_map( static fn( array $r ): int => (int) $r['id'], \Vextra\Core\Plugin::instance()->integration( 'rankmath' )->find_redirects_matching( 't085' ) ); // Rows not created by this run (left by others): never touched by the check.
+$dump     = Sync::dump( 'protovar-t085' );
 if ( is_wp_error( $dump ) ) {
 	WP_CLI::error( 'DB dump failed: ' . $dump->get_error_message() );
 }
@@ -648,7 +649,7 @@ $ok( is_array( $re2 ) && 'draft' === get_post_status( $P['B3'] ), 'AC7 applying 
 
 // ---------------------------------------------------------------- AC4 winner reslug, merged into a parent, trashed.
 $bp = wc_get_product( $P['B'] );
-$bp->set_slug( 't085-plyashka-novyi-slug' );
+$bp->set_slug( 't085-plyashka-novyi-slug-' . strtolower( $tok ) );
 $bp->save();
 $U['B'] = (string) get_permalink( $P['B'] );
 $track( 'sources', [ Merger::path( $U['B'] ) ] );
@@ -681,7 +682,7 @@ $single_hop( home_url( '/' . get_post_meta( $P['Dr'], DupReview::META_FROM, true
 $al = DupReview::check_alerts();
 $ok( ! isset( $al[ $P['C'] ] ), 'AC4 winner merged into a live parent: no alert' );
 $pp = wc_get_product( $par );
-$pp->set_slug( 't085-batkivskyi-novyi' );
+$pp->set_slug( 't085-batkivskyi-novyi-' . strtolower( $tok ) );
 $pp->save();
 $track( 'sources', [ Merger::path( (string) get_permalink( $par ) ) ] );
 $single_hop( home_url( '/' . get_post_meta( $P['D'], DupReview::META_FROM, true ) . '/' ), (string) get_permalink( $par ), 'AC4 parent slug edited: loser D still single hop' );
@@ -715,6 +716,22 @@ $kp->save();
 $al = DupReview::check_alerts();
 $ok( ! isset( $al[ $P['K'] ] ), 'AC6 resolved alert pruned' );
 
+// SEO 3 / QA S2: trashed winner -> the owner re-picks a live loser (swap works, single hop, other losers re-pointed).
+$dead_url = (string) ( $rm->find_redirects_from( (string) get_post_meta( $P['B3'], DupReview::META_FROM, true ) )[0]['url_to'] ?? '' );
+wp_trash_post( $P['B'] );
+$al = DupReview::check_alerts();
+$ok( isset( $al[ $P['B'] ] ) && 'trashed' === $al[ $P['B'] ]['kind'], 'AC4 trashed winner B -> alert' );
+$dry = $app->swap( $P['B'], $P['B3'], 't085', true );
+$ok( is_array( $dry ) && ! empty( $dry['dead'] ) && 'draft' === get_post_status( $P['B3'] ), 'QA S2 swap dry run with a trashed winner = allowed, nothing written' );
+$rp = $app->swap( $P['B'], $P['B3'], 't085' );
+$U['B3']  = (string) get_permalink( $P['B3'] );
+$U['B3r'] = (string) get_permalink( $P['B3r'] );
+$ok( is_array( $rp ) && 'publish' === get_post_status( $P['B3'] ) && 'publish' === get_post_status( $P['B3r'] ) && 'trash' === get_post_status( $P['B'] ), 'QA S2 swap with a trashed winner: B3 (UA + RU) published, B stays in the trash (' . ( is_wp_error( $rp ) ? $rp->get_error_message() : '' ) . ')' );
+$ok( $P['B3'] === (int) get_post_meta( $P['A'], DupReview::META_OF, true ) && $P['B3r'] === (int) get_post_meta( $P['Ar'], DupReview::META_OF, true ), 'QA S2 other loser A re-pointed to B3 (meta UA + RU)' );
+$single_hop( home_url( '/' . get_post_meta( $P['A'], DupReview::META_FROM, true ) . '/' ), $U['B3'], 'QA S2 trashed-winner swap: loser A (UA)' );
+$single_hop( home_url( '/' . get_post_meta( $P['Ar'], DupReview::META_FROM, true ) . '/' ), $U['B3r'], 'QA S2 trashed-winner swap: loser A (RU)' );
+$ok( '' !== $dead_url && array() === $rm->find_redirects_to( $dead_url ) && array() === $rm->find_redirects_from( Merger::path( $U['B3'] ) ) && ! isset( DupReview::check_alerts()[ $P['B'] ] ), 'QA S2 no row left pointing at the dead winner URL, none from B3, alert cleared' );
+
 // Redirections OFF -> refusal (adapter absent).
 $off = new DupApplier( null, null, null, false );
 $ok( is_wp_error( $off->plan( $P['G'], [ $P['H'] ] ) ) && 'publish' === get_post_status( $P['H'] ), 'AC10 Rank Math Redirections OFF -> refused, nothing changes' );
@@ -742,7 +759,7 @@ if ( 'keep' === $mode ) {
 }
 $cleanup();
 $ok( 0 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_title LIKE 't085%' AND post_type IN ( 'product', 'product_variation' )" ), 'AC13 cleanup: no t085 product left (count check only)' );
-$ok( array() === array_filter( $rm->find_redirects_matching( 't085' ), static fn( array $r ): bool => str_contains( (string) wp_json_encode( $r['sources'] ), 't085' ) ), 'AC13 cleanup: no t085 redirect row left' );
+$ok( array() === array_filter( $rm->find_redirects_matching( 't085' ), static fn( array $r ): bool => ! in_array( (int) $r['id'], $pre_rows, true ) && str_contains( (string) wp_json_encode( $r['sources'] ), 't085' ) ), 'AC13 cleanup: no t085 redirect row of this run left (pre-existing foreign rows: ' . count( $pre_rows ) . ')' );
 $ok( $demo0 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = '_vx_demo'" ), 'demo products untouched' );
 foreach ( [ '/', '/ru/' ] as $path ) {
 	[ $code ] = $head( home_url( $path ) );
