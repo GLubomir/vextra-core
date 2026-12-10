@@ -72,7 +72,7 @@ final class RestMetaGuard {
 				foreach ( $fresh->get_meta_data() as $m ) {
 					$d = $m->get_data();
 					if ( self::protected_key( (string) $d['key'] ) ) {
-						$base[ (string) $d['key'] ][] = [ (int) $d['id'], $d['value'] ];
+						$base[ (string) $d['key'] ][] = [ (int) ( $d['id'] ?? 0 ), $d['value'] ];
 					}
 				}
 			}
@@ -86,15 +86,15 @@ final class RestMetaGuard {
 			}
 			$was = null;
 			foreach ( $base[ $key ] ?? [] as $row ) {
-				if ( $row[0] === (int) $d['id'] ) {
+				if ( (int) ( $d['id'] ?? 0 ) === $row[0] && $row[0] > 0 ) {
 					$was = $row;
 				}
 			}
 			if ( null === $was ) {
-				$obj->delete_meta_data_by_mid( (int) $d['id'] ); // Added by the request (or key renamed): drop.
-				$changed = true;
+				$m->value = null; // Added by the request: drop (WC_Meta_Data null value = deleted on save, as core does).
+				$changed  = true;
 			} elseif ( $was[1] !== $d['value'] ) {
-				$obj->update_meta_data( $key, $was[1], (int) $d['id'] );
+				$obj->update_meta_data( $key, $was[1], (int) $was[0] );
 				$changed = true;
 			}
 		}
@@ -106,7 +106,8 @@ final class RestMetaGuard {
 			foreach ( $rows as $row ) {
 				$present = false;
 				foreach ( $obj->get_meta_data() as $m ) {
-					if ( (int) $m->get_data()['id'] === $row[0] && (string) $m->get_data()['key'] === (string) $key ) {
+					$md = $m->get_data();
+					if ( (int) ( $md['id'] ?? 0 ) === $row[0] && (string) $md['key'] === (string) $key ) {
 						$present = true;
 					}
 				}
