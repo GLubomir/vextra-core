@@ -48,7 +48,7 @@ final class RestMetaGuard {
 	 * @param string $key Meta key.
 	 */
 	public static function protected_key( string $key ): bool {
-		return 0 === strpos( $key, self::PREFIX );
+		return 0 === stripos( $key, self::PREFIX ); // Case-insensitive: MySQL meta_key matching is.
 	}
 
 	/**
@@ -64,57 +64,44 @@ final class RestMetaGuard {
 			return $obj;
 		}
 		$sent = $this->sent_keys( $request );
-		$base = [];
+		$base = []; // meta id => [ key, value ] as stored.
 		$id   = (int) $obj->get_id();
 		if ( $id > 0 && ! $creating ) {
 			$fresh = wc_get_product( $id );
 			if ( $fresh instanceof \WC_Product ) {
 				foreach ( $fresh->get_meta_data() as $m ) {
-					$d = $m->get_data();
-					if ( self::protected_key( (string) $d['key'] ) ) {
-						$base[ (string) $d['key'] ][] = [ (int) ( $d['id'] ?? 0 ), $d['value'] ];
+					$d = $m->get_data(); // Freshly read: the original values.
+					if ( self::protected_key( (string) $d['key'] ) && (int) ( $d['id'] ?? 0 ) > 0 ) {
+						$base[ (int) $d['id'] ] = [ (string) $d['key'], $d['value'] ];
 					}
 				}
 			}
 		}
 		$changed = false;
+		$seen    = [];
+		// WC_Meta_Data::get_data() is the ORIGINAL; the request's changes live in the magic properties (key / value / id).
 		foreach ( $obj->get_meta_data() as $m ) {
-			$d   = $m->get_data();
-			$key = (string) $d['key'];
-			if ( ! self::protected_key( $key ) || $this->allowed( $key, $request ) ) {
-				continue;
-			}
-			$was = null;
-			foreach ( $base[ $key ] ?? [] as $row ) {
-				if ( (int) ( $d['id'] ?? 0 ) === $row[0] && $row[0] > 0 ) {
-					$was = $row;
-				}
-			}
-			if ( null === $was ) {
-				$m->value = null; // Added by the request: drop (WC_Meta_Data null value = deleted on save, as core does).
-				$changed  = true;
-			} elseif ( $was[1] !== $d['value'] ) {
-				$obj->update_meta_data( $key, $was[1], (int) $was[0] );
-				$changed = true;
-			}
-		}
-		// Protected rows the request deleted or renamed away: put them back.
-		foreach ( $base as $key => $rows ) {
-			if ( $this->allowed( (string) $key, $request ) ) {
-				continue;
-			}
-			foreach ( $rows as $row ) {
-				$present = false;
-				foreach ( $obj->get_meta_data() as $m ) {
-					$md = $m->get_data();
-					if ( (int) ( $md['id'] ?? 0 ) === $row[0] && (string) $md['key'] === (string) $key ) {
-						$present = true;
+			$mid = isset( $m->id ) ? (int) $m->id : 0;
+			$key = (string) $m->key;
+			if ( $mid > 0 && isset( $base[ $mid ] ) ) {
+				$seen[ $mid ] = true;
+				if ( $key !== $base[ $mid ][0] || $m->value !== $base[ $mid ][1] ) {
+					if ( ! $this->allowed( $base[ $mid ][0], $request ) ) {
+						$m->key   = $base[ $mid ][0]; // Renamed / changed through the meta id: put it back.
+						$m->value = $base[ $mid ][1];
+						$changed  = true;
 					}
 				}
-				if ( ! $present ) {
-					$obj->update_meta_data( (string) $key, $row[1], $row[0] );
-					$changed = true;
-				}
+			} elseif ( self::protected_key( $key ) && ! $this->allowed( $key, $request ) ) {
+				$m->value = null; // A protected key added by the request (any letter case): drop (null = not saved, as core does).
+				$changed  = true;
+			}
+		}
+		// Protected rows the request deleted (null value) or whose key was changed away: restore them.
+		foreach ( $base as $mid => $row ) {
+			if ( ! isset( $seen[ $mid ] ) && ! $this->allowed( $row[0], $request ) ) {
+				$obj->update_meta_data( $row[0], $row[1], $mid );
+				$changed = true;
 			}
 		}
 		if ( $changed || array() !== $sent ) {
@@ -142,6 +129,13 @@ final class RestMetaGuard {
 				$key = is_array( $row ) ? (string) ( $row['key'] ?? '' ) : '';
 				if ( '' !== $key && self::protected_key( $key ) && ! $this->allowed( $key, $request ) ) {
 					continue;
+				}
+				$mid = is_array( $row ) ? absint( $row['id'] ?? 0 ) : 0;
+				if ( $mid > 0 ) {
+					$stored = get_metadata_by_mid( 'post', $mid );
+					if ( $stored && self::protected_key( (string) $stored->meta_key ) && ! $this->allowed( (string) $stored->meta_key, $request ) ) {
+						continue; // Meta id of a protected row (rename trick).
+					}
 				}
 				$keep[] = $row;
 			}

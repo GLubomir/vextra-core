@@ -402,6 +402,22 @@ $ok( '1' === $fresh_meta( $pa, '_vx_idx' ), 'AC6 S6: renaming a protected meta r
 // Delete trick: Woo deletes a meta when the value is null.
 $res = $send( 'PUT', '/wc/v3/products/' . $pa, [ 'meta_data' => [ [ 'key' => '_vx_text_reviewer', 'value' => null ] ] ] );
 $ok( '7' === $fresh_meta( $pa, '_vx_text_reviewer' ), 'AC6 S6: null value cannot delete a protected meta' );
+// Round 2 (SEC-154 / SEC-155): batch routes, other letter case, meta id of a protected row.
+$res = $send( 'POST', '/wc/v3/products/batch', [ 'update' => [ [ 'id' => $pa, 'meta_data' => [ [ 'key' => '_vx_idx', 'value' => '0' ], [ 'key' => '_vx_text_reviewer', 'value' => '999' ], [ 'key' => 't087_batch', 'value' => 'b' ] ] ] ] ] );
+$ok( 'b' === $fresh_meta( $pa, 't087_batch' ) && '1' === $fresh_meta( $pa, '_vx_idx' ) && '7' === $fresh_meta( $pa, '_vx_text_reviewer' ), 'AC6 SEC-154: products/batch update cannot change `_vx_*` meta (custom meta saved)' );
+$res = $send( 'POST', '/wc/v3/products/batch', [ 'create' => [ [ 'name' => 't087 batch created', 'type' => 'simple', 'status' => 'draft', 'meta_data' => $poc ] ] ] );
+$bid = (int) ( $res->get_data()['create'][0]['id'] ?? 0 );
+if ( $bid > 1 ) {
+	$track( 'posts', [ $bid ] );
+}
+$ok( $bid > 1 && '' === $fresh_meta( $bid, '_vx_text_reviewer' ) && '' === $fresh_meta( $bid, '_vx_idx' ) && 'kept' === $fresh_meta( $bid, 't087_custom' ), 'AC6 SEC-154: products/batch create adds no `_vx_*` meta' );
+$res = $send( 'PUT', '/wc/v3/products/' . $pa, [ 'meta_data' => [ [ 'key' => '_VX_IDX', 'value' => '0' ], [ 'key' => '_Vx_Text_Reviewer', 'value' => '1' ] ] ] );
+$ok( '1' === $fresh_meta( $pa, '_vx_idx' ) && '7' === $fresh_meta( $pa, '_vx_text_reviewer' ) && 0 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d AND BINARY meta_key IN ('_VX_IDX','_Vx_Text_Reviewer')", $pa ) ), 'AC6 SEC-155: other-case `_VX_*` keys neither change nor create protected meta' );
+$mid = (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_vx_idx'", $pa ) );
+foreach ( [ [ 'id' => $mid, 'key' => 't087_renamed2', 'value' => 'x' ], [ 'id' => $mid, 'key' => '_vx_idx', 'value' => '0' ], [ 'id' => $mid, 'value' => null ] ] as $evil ) {
+	$send( 'PUT', '/wc/v3/products/' . $pa, [ 'meta_data' => [ $evil ] ] );
+}
+$ok( '1' === $fresh_meta( $pa, '_vx_idx' ) && '' === $fresh_meta( $pa, 't087_renamed2' ) && 1 === (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_vx_idx' AND meta_id = %d", $pa, $mid ) ), 'AC6 SEC-155: meta-id rename / change / delete leaves the protected row intact (same id, key, value)' );
 // Create.
 $res = $send( 'POST', '/wc/v3/products', [ 'name' => 't087 rest created', 'type' => 'simple', 'regular_price' => '5', 'status' => 'draft', 'meta_data' => $poc ] );
 $new = (int) ( $res->get_data()['id'] ?? 0 );
@@ -437,6 +453,8 @@ if ( $v2id > 1 ) {
 	$track( 'posts', [ $v2id ] );
 }
 $ok( $v2id > 1 && '' === $fresh_meta( $v2id, '_vx_text_reviewer' ) && '' === $fresh_meta( $v2id, '_vx_idx' ) && 'kept' === $fresh_meta( $v2id, 't087_custom' ), 'AC6 S6: variation POST creates no `_vx_*` meta' );
+$send( 'POST', '/wc/v3/products/' . $vpid . '/variations/batch', [ 'update' => [ [ 'id' => $v1id, 'meta_data' => [ [ 'key' => '_vx_text_reviewer', 'value' => '999' ], [ 'key' => '_VX_IDX', 'value' => '1' ], [ 'key' => 't087_vb', 'value' => 'v' ] ] ] ] ] );
+$ok( '5' === $fresh_meta( $v1id, '_vx_text_reviewer' ) && '' === $fresh_meta( $v1id, '_vx_idx' ) && 'v' === $fresh_meta( $v1id, 't087_vb' ), 'AC6 SEC-154: variations/batch update cannot touch `_vx_*` meta' );
 // Real wiring: the same PoC over HTTP with cookie + REST nonce auth (the web request registers the guard through the Security module).
 $tokens = WP_Session_Tokens::get_instance( $mgr );
 $exp    = time() + 600;
