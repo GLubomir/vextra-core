@@ -369,7 +369,7 @@ final class SlugBuilder {
 		if ( strlen( $core ) > max( 8, $budget ) ) {
 			$c = (string) preg_replace( '/(?:-\d+)+$/', '', $c ); // The cut left a model-code / number fragment: drop it.
 		}
-		$c      = '' === $c ? substr( $core, 0, max( 8, $budget ) ) : $c;
+		$c = '' === $c ? substr( $core, 0, max( 8, $budget ) ) : $c;
 		return trim( $c . ( '' === $tail_s ? '' : '-' . $tail_s ), '-' );
 	}
 

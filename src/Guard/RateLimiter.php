@@ -3,11 +3,10 @@
  * Fixed-window per-subject counter. Storage: external object cache when present (no database write per request),
  * otherwise a short-lived transient (`vx_guard_*`, expires with the window).
  *
- * Atomicity (SEC-045): with a persistent object cache the counter is a separate entry advanced by `wp_cache_incr()` after an
+ * Atomicity (SEC-045, SEC-116): with a persistent object cache the counter is a separate entry advanced by `wp_cache_incr()` after an
  * `wp_cache_add()` (add-then-increment: Redis INCR / Memcached incr are atomic, so a parallel burst cannot overshoot the limit by
- * more than the requests already in flight). Without a persistent cache the counter is a transient read-modify-write: a
- * burst of parallel requests may overshoot the limit by a few hits (best effort, accepted for abuse throttling). It never
- * blocks a legitimate user earlier than the limit.
+ * more than the requests already in flight). Without a persistent cache the counter is ONE atomic SQL upsert (increment inside
+ * `ON DUPLICATE KEY UPDATE`) + one read: parallel requests cannot overshoot the limit.
  *
  * @package Vextra\Core
  */
@@ -46,13 +45,16 @@ final class RateLimiter {
 				return $atomic;
 			}
 		}
-		$state = self::read( $key );
-
-		if ( ! is_array( $state ) || ! isset( $state[0], $state[1] ) || (int) $state[1] <= $now ) {
-			$state = [ 0, $now + $window ];
+		if ( ! wp_using_ext_object_cache() ) {
+			$state = self::hit_sql( $key, $window, $now );
+		} else {
+			$state = self::read( $key );
+			if ( ! is_array( $state ) || ! isset( $state[0], $state[1] ) || (int) $state[1] <= $now ) {
+				$state = [ 0, $now + $window ];
+			}
+			++$state[0];
+			self::write( $key, $state, max( 1, (int) $state[1] - $now ) );
 		}
-		++$state[0];
-		self::write( $key, $state, max( 1, (int) $state[1] - $now ) );
 
 		$allowed = (int) $state[0] <= $limit;
 		return [
@@ -60,6 +62,25 @@ final class RateLimiter {
 			'retry_after' => $allowed ? 0 : max( 1, (int) $state[1] - $now ),
 			'remaining'   => max( 0, $limit - (int) $state[0] ),
 		];
+	}
+
+	/**
+	 * Atomic counter without an object cache (SEC-116): ONE upsert increments the count inside SQL (or opens a new window when the stored one
+	 * has ended), then ONE read returns the state. Stored value = `count:window_end` (plain string, so SQL can do the arithmetic).
+	 * Old serialized rows (pre TASK-087) do not match the pattern and simply open a fresh window.
+	 *
+	 * @param string $key    Entry key.
+	 * @param int    $window Window seconds.
+	 * @param int    $now    Current timestamp.
+	 * @return array{0:int,1:int} [ count, window end ].
+	 */
+	private static function hit_sql( string $key, int $window, int $now ): array {
+		global $wpdb;
+		$name  = self::option_name( $key );
+		$fresh = '1:' . ( $now + $window );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off') ON DUPLICATE KEY UPDATE option_value = IF(option_value REGEXP '^[0-9]+:[0-9]+$' AND CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) > %d, CONCAT(CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) + 1, ':', SUBSTRING_INDEX(option_value, ':', -1)), VALUES(option_value))", $name, $fresh, $now ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$state = self::read_sql( $name );
+		return is_array( $state ) ? $state : [ 1, $now + $window ];
 	}
 
 	/**
@@ -153,11 +174,22 @@ final class RateLimiter {
 		if ( wp_using_ext_object_cache() ) {
 			return wp_cache_get( $key, self::GROUP );
 		}
+		return self::read_sql( self::option_name( $key ) );
+	}
+
+	/**
+	 * Direct read of one option row: `get_option()` of a missing / non-autoloaded option costs the same single query but would go through the option cache the writes bypass.
+	 *
+	 * @param string $name Option name.
+	 * @return array{0:int,1:int}|false [ count, window end ] while the window is open.
+	 */
+	private static function read_sql( string $name ) {
 		global $wpdb;
-		// Direct read: `get_option()` of a missing / non-autoloaded option costs the same single query but would go through the option cache the write below bypasses.
-		$raw   = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", self::option_name( $key ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$state = null === $raw ? false : maybe_unserialize( $raw );
-		return is_array( $state ) && isset( $state[0], $state[1] ) && (int) $state[1] > time() ? $state : false;
+		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( ! is_string( $raw ) || ! preg_match( '/^(\d+):(\d+)$/', $raw, $m ) || (int) $m[2] <= time() ) {
+			return false;
+		}
+		return [ (int) $m[1], (int) $m[2] ];
 	}
 
 	/**
@@ -172,12 +204,10 @@ final class RateLimiter {
 			wp_cache_set( $key, $state, self::GROUP, $ttl );
 			return;
 		}
-		// One non-autoloaded option holding [ count, window end ] (TASK-067): a transient is TWO options (value + timeout) = 6 queries per hit
-		// without an object cache, this is 2 (one SELECT, one upsert). Expiry lives in the value; `purge_expired()` removes the leftovers.
+		// Without an object cache hit() uses hit_sql(); this plain-string write is kept for any other caller (same `count:end` format).
 		unset( $ttl );
 		global $wpdb;
-		// ONE upsert (`update_option()` = autoload lookup + `SHOW FULL COLUMNS` + UPDATE = 3 queries). Never autoloaded, never in the option cache.
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off') ON DUPLICATE KEY UPDATE option_value = VALUES(option_value)", self::option_name( $key ), maybe_serialize( $state ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off') ON DUPLICATE KEY UPDATE option_value = VALUES(option_value)", self::option_name( $key ), (int) $state[0] . ':' . (int) $state[1] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
@@ -199,19 +229,39 @@ final class RateLimiter {
 			return 0;
 		}
 		global $wpdb;
-		$names = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 2000", $wpdb->esc_like( 'vx_guard_rl_' ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$gone  = 0;
-		$now   = time();
-		foreach ( (array) $names as $row ) {
-			$state = maybe_unserialize( $row['option_value'] );
-			if ( ! is_array( $state ) || ! isset( $state[1] ) || (int) $state[1] <= $now ) {
-				delete_option( (string) $row['option_name'] );
-				++$gone;
+		$gone = 0;
+		$now  = time();
+		$like = $wpdb->esc_like( 'vx_guard_rl_' ) . '%';
+		$last = 0;
+		for ( $batch = 0; $batch < 5; $batch++ ) {
+			// Deterministic order + keyset paging: old rows cannot be starved by live ones that sort first (SEC-115).
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_id, option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND option_id > %d ORDER BY option_id ASC LIMIT 2000", $like, $last ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			if ( ! is_array( $rows ) || array() === $rows ) {
+				break;
+			}
+			$dead = [];
+			foreach ( $rows as $row ) {
+				$last = (int) $row['option_id'];
+				if ( preg_match( '/^\d+:(\d+)$/', (string) $row['option_value'], $m ) ) {
+					$end = (int) $m[1];
+				} else { // Legacy serialized row.
+					$state = maybe_unserialize( $row['option_value'] );
+					$end   = is_array( $state ) && isset( $state[1] ) ? (int) $state[1] : 0;
+				}
+				if ( $end <= $now ) {
+					$dead[] = (string) $row['option_name'];
+				}
+			}
+			if ( array() !== $dead ) {
+				$in    = implode( ',', array_fill( 0, count( $dead ), '%s' ) );
+				$gone += (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name IN ($in)", $dead ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders
+			}
+			if ( count( $rows ) < 2000 ) {
+				break;
 			}
 		}
 		return $gone;
 	}
-
 	private static function transient_name( string $key ): string {
 		return 'vx_guard_' . md5( $key );
 	}

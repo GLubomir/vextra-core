@@ -142,6 +142,23 @@ final class WooCommerce extends AbstractIntegration {
 	}
 
 	/**
+	 * Hooks of the Woo REST product write path (SEC-151, RestMetaGuard): the documented `woocommerce_rest_pre_insert_{post_type}_object` filters
+	 * of products and variations (Woo 11.3, `WC_REST_Products_Controller` / `WC_REST_Product_Variations_Controller::prepare_object_for_database`)
+	 * and the core `rest_request_before_callbacks` filter. Fallback: Woo absent = nothing registered (no REST routes either).
+	 *
+	 * @param callable $on_object  `( $object, $request, $creating )` returns the object.
+	 * @param callable $on_request `( $response, $handler, $request )` returns the response.
+	 */
+	public function on_rest_product_write( callable $on_object, callable $on_request ): void {
+		if ( ! $this->is_available() ) {
+			return;
+		}
+		add_filter( 'woocommerce_rest_pre_insert_product_object', $on_object, 99, 3 );
+		add_filter( 'woocommerce_rest_pre_insert_product_variation_object', $on_object, 99, 3 );
+		add_filter( 'rest_request_before_callbacks', $on_request, 1, 3 );
+	}
+
+	/**
 	 * Ids of the products on sale (`wc_get_product_ids_on_sale`, cached by Woo in a transient). Includes variable parents with
 	 * sale children and the ids of every language. Fallback: [].
 	 *

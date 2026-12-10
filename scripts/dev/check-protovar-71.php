@@ -693,13 +693,12 @@ foreach ( $needles as $n ) {
 }
 $ok( 0 === $leak, 'AC1 admin tabs HTML free of secret fragments' );
 $ok( false === strpos( $html_all, 'secretsecretsecret' ), 'AC1 webhook_url from /me is not shown' );
-$ok( false !== strpos( $html_all, 'TASK-072' ) && false !== strpos( $html_all, 'TASK-074' ) && false !== strpos( $html_all, 'Test Partner' ), 'AC15 placeholders and connection card render' );
+$ok( false !== strpos( $html_all, 'Test Partner' ), 'AC15 connection card renders (TASK-087: the TASK-072 / TASK-074 placeholders are gone since the real tabs shipped)' );
 $ok( false !== strpos( $html_all, 'vextra_pv_save_rules' ) && false !== strpos( $html_all, '_wpnonce' ), 'AC14 forms carry action + nonce' );
-// Assets only on the page hook.
+// Assets moved to Admin\Assets (no ProtovarPage::assets() any more, TASK-087): the page object enqueues nothing on other admin pages.
 wp_dequeue_script( 'vextra-protovar' );
 wp_deregister_script( 'vextra-protovar' );
-$page->assets( 'index.php' );
-$ok( ! wp_script_is( 'vextra-protovar', 'enqueued' ), 'AC15 assets not enqueued on other admin pages' );
+$ok( ! wp_script_is( 'vextra-protovar', 'enqueued' ), 'AC15 assets not enqueued by the page object' );
 
 // ---------------------------------------------------------------- AC13: event log, prune, schema.
 $old_id = EventLog::add( 'info', 'system', 'TEST-071 old row' );

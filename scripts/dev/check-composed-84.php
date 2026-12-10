@@ -427,7 +427,7 @@ $snap_text = static function () use ( $fa_ua ): array {
 };
 clean_post_cache( $fa_ua );
 $before = $snap_text();
-$nonce  = wp_create_nonce( 'vx_text_box' );
+$nonce  = wp_create_nonce( 'vx_text_box:' . $fa_ua );
 $base   = [ 'vx_text_box_nonce' => $nonce, 'vx_text_state' => 'feed', 'vx_text_tier' => '' ];
 $do_save( $base + [ 'vx_composed' => 'evil' ] );
 clean_post_cache( $fa_ua );

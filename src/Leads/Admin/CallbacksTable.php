@@ -100,9 +100,9 @@ final class CallbacksTable extends \WP_List_Table {
 
 	public function prepare_items(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only search / paging.
-		$search = isset( $_GET['s'] ) ? trim( sanitize_text_field( wp_unslash( $_GET['s'] ) ) ) : '';
-		$paged  = $this->get_pagenum();
-		$data   = Callbacks::list(
+		$search                = isset( $_GET['s'] ) ? trim( sanitize_text_field( wp_unslash( $_GET['s'] ) ) ) : '';
+		$paged                 = $this->get_pagenum();
+		$data                  = Callbacks::list(
 			[
 				'state'    => 'all' === $this->view ? '' : $this->view,
 				'search'   => $search,
@@ -210,9 +210,9 @@ final class CallbacksTable extends \WP_List_Table {
 	 */
 	protected function column_source( $item ): string {
 		$map = [
-			'header'  => __( 'Шапка', 'vextra-core' ),
-			'pdp'     => __( 'Товар', 'vextra-core' ),
-			'footer'  => __( 'Підвал', 'vextra-core' ),
+			'header' => __( 'Шапка', 'vextra-core' ),
+			'pdp'    => __( 'Товар', 'vextra-core' ),
+			'footer' => __( 'Підвал', 'vextra-core' ),
 		];
 		return esc_html( $map[ (string) $item['source'] ] ?? '–' );
 	}

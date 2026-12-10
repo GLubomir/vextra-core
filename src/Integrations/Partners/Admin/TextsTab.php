@@ -88,8 +88,8 @@ final class TextsTab {
 	/**
 	 * Tab URL.
 	 *
-	 * @param string               $view View.
-	 * @param array<string,mixed>  $args Extra query args (empty values dropped).
+	 * @param string              $view View.
+	 * @param array<string,mixed> $args Extra query args (empty values dropped).
 	 */
 	private function url( string $view, array $args = [] ): string {
 		$base = [
@@ -196,10 +196,10 @@ final class TextsTab {
 	private function view_products(): void {
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Ui helpers and local builders return escaped HTML.
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET filters, whitelisted by TextQuery::normalize().
-		$raw   = array_map( static fn( $v ) => is_scalar( $v ) ? (string) wp_unslash( $v ) : '', array_intersect_key( $_GET, array_flip( [ 'state', 'thin', 'gate', 'ru', 'tier', 'cat', 'tl', 's', 'sort' ] ) ) );
-		$f     = $this->query->normalize( $raw );
-		$per   = TextQuery::per_page( $_GET['per_page'] ?? '' );
-		$page  = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
+		$raw  = array_map( static fn( $v ) => is_scalar( $v ) ? (string) wp_unslash( $v ) : '', array_intersect_key( $_GET, array_flip( [ 'state', 'thin', 'gate', 'ru', 'tier', 'cat', 'tl', 's', 'sort' ] ) ) );
+		$f    = $this->query->normalize( $raw );
+		$per  = TextQuery::per_page( isset( $_GET['per_page'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['per_page'] ) ) : '' );
+		$page = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$n     = static fn( int $v ): string => esc_html( number_format_i18n( $v ) );
 		$langs = $this->languages();
@@ -209,7 +209,7 @@ final class TextsTab {
 		echo $this->counters_card( $c, $f, $per, $langs );
 
 		// Filters.
-		$sel = static function ( string $name, string $label, array $opts, string $cur ): string {
+		$sel    = static function ( string $name, string $label, array $opts, string $cur ): string {
 			$o = '';
 			foreach ( $opts as $k => $l ) {
 				$o .= '<option value="' . esc_attr( (string) $k ) . '"' . selected( $cur, (string) $k, false ) . '>' . esc_html( $l ) . '</option>';
@@ -295,7 +295,7 @@ final class TextsTab {
 		$cats  = TextQuery::primary_terms( $ids );
 		$by_pg = $this->bulk_bar( $f, $per );
 
-		$t  = '<table class="vx-table vx-txt-table"><thead><tr><th scope="col" class="vx-pv-c-sel"><input type="checkbox" data-vx-checkall aria-label="' . esc_attr__( 'Вибрати всі на сторінці', 'vextra-core' ) . '"></th>'
+		$t = '<table class="vx-table vx-txt-table"><thead><tr><th scope="col" class="vx-pv-c-sel"><input type="checkbox" data-vx-checkall aria-label="' . esc_attr__( 'Вибрати всі на сторінці', 'vextra-core' ) . '"></th>'
 			. '<th scope="col">' . esc_html__( 'Товар', 'vextra-core' ) . '</th>'
 			. ( array() !== $langs ? '<th scope="col">' . esc_html__( 'Мова', 'vextra-core' ) . '</th>' : '' )
 			. '<th scope="col" class="vx-num">' . esc_html__( 'Символів', 'vextra-core' ) . '</th>'
@@ -365,7 +365,7 @@ final class TextsTab {
 	 * @param array<string,string> $langs Language columns.
 	 */
 	private function counters_card( array $c, array $f, int $per, array $langs ): string {
-		$link = function ( int $n, array $over ) use ( $per ): string {
+		$link   = function ( int $n, array $over ) use ( $per ): string {
 			$base = self::filter_args( $this->query->normalize( [] ), $per );
 			return '<a href="' . esc_url( $this->url( 'products', array_merge( $base, $over ) ) ) . '">' . esc_html( number_format_i18n( $n ) ) . '</a>';
 		};
@@ -406,7 +406,7 @@ final class TextsTab {
 				'count'   => (int) ( $c['tier'][ $tier ] ?? 0 ),
 			];
 		}
-		$yn = function ( string $key, string $yes, string $no ) use ( $c, $f, $per ): array {
+		$yn     = function ( string $key, string $yes, string $no ) use ( $c, $f, $per ): array {
 			$base = self::filter_args( $this->query->normalize( [] ), $per );
 			return [
 				[
@@ -490,14 +490,14 @@ final class TextsTab {
 		foreach ( $tree as $id => $t ) {
 			$kids[ $t['parent'] ][] = $id;
 		}
-		$sum = function ( int $id ) use ( &$sum, $tree, $kids ): int {
+		$sum     = function ( int $id ) use ( &$sum, $tree, $kids ): int {
 			$n = $tree[ $id ]['count'] ?? 0;
 			foreach ( $kids[ $id ] ?? [] as $k ) {
 				$n += $sum( $k );
 			}
 			return $n;
 		};
-		$has = static function ( int $id ) use ( $tree ): array {
+		$has     = static function ( int $id ) use ( $tree ): array {
 			$intro = '' !== TextState::plain( (string) get_term_meta( $id, CategoryCatalogFields::META_INTRO, true ) );
 			$desc  = '' !== TextState::plain( (string) ( $tree[ $id ]['description'] ?? '' ) );
 			return [ $intro, $desc ];
@@ -559,8 +559,8 @@ final class TextsTab {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET filters.
 		$cf   = isset( $_GET['cf'] ) ? sanitize_key( wp_unslash( (string) $_GET['cf'] ) ) : 'ua_none';
 		$cf   = in_array( $cf, [ 'ua_none', 'ru_none', 'ru_missing' ], true ) ? $cf : 'ua_none';
-		$hp   = isset( $_GET['hp'] ) && '1' === (string) wp_unslash( $_GET['hp'] );
-		$per  = TextQuery::per_page( $_GET['per_page'] ?? '' );
+		$hp   = isset( $_GET['hp'] ) && '1' === sanitize_key( wp_unslash( (string) $_GET['hp'] ) );
+		$per  = TextQuery::per_page( isset( $_GET['per_page'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['per_page'] ) ) : '' );
 		$page = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$d     = $this->category_data();
@@ -572,7 +572,7 @@ final class TextsTab {
 			. '</div>';
 		echo Ui::card( __( 'Категорії без власного тексту', 'vextra-core' ), $stats ); // phpcs:ignore
 
-		$rows = array_values(
+		$rows  = array_values(
 			array_filter(
 				$d['rows'],
 				static function ( array $r ) use ( $cf, $hp ): bool {
@@ -610,7 +610,15 @@ final class TextsTab {
 				'current' => $k === $cf,
 			];
 		}
-		$toggle = '<a class="vx-btn vx-btn--secondary vx-btn--sm" href="' . esc_url( $this->url( 'categories', [ 'cf' => $cf, 'hp' => ! $hp ] ) ) . '">' . esc_html( $hp ? __( 'Показати й порожні категорії', 'vextra-core' ) : __( 'Лише категорії з товарами', 'vextra-core' ) ) . '</a>';
+		$toggle = '<a class="vx-btn vx-btn--secondary vx-btn--sm" href="' . esc_url(
+			$this->url(
+				'categories',
+				[
+					'cf' => $cf,
+					'hp' => ! $hp,
+				]
+			)
+		) . '">' . esc_html( $hp ? __( 'Показати й порожні категорії', 'vextra-core' ) : __( 'Лише категорії з товарами', 'vextra-core' ) ) . '</a>';
 		$head   = '<div class="vx-txt-bar">' . Ui::seg( $items, __( 'Фільтр категорій', 'vextra-core' ) ) . $toggle . '</div>';
 
 		$total = count( $rows );
@@ -659,7 +667,7 @@ final class TextsTab {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET; the token is validated against the user + transient.
 		$token = isset( $_GET['t'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['t'] ) ) : '';
 		$done  = isset( $_GET['done'] );
-		$ow    = isset( $_GET['ow'] ) && '1' === (string) wp_unslash( $_GET['ow'] );
+		$ow    = isset( $_GET['ow'] ) && '1' === sanitize_key( wp_unslash( (string) $_GET['ow'] ) );
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		$user = get_current_user_id();
 
@@ -703,9 +711,9 @@ final class TextsTab {
 	/**
 	 * Step 2: dry-run preview of a staged file + apply / cancel forms.
 	 *
-	 * @param string                           $token Token.
-	 * @param array{path:string,rows:int}      $s     Staged file.
-	 * @param bool                             $ow    Preview with «allow overwriting approved».
+	 * @param string                      $token Token.
+	 * @param array{path:string,rows:int} $s     Staged file.
+	 * @param bool                        $ow    Preview with «allow overwriting approved».
 	 */
 	private function preview_card( string $token, array $s, bool $ow ): string {
 		$res = $this->csv->scan(
@@ -759,15 +767,23 @@ final class TextsTab {
 		}
 		$t .= '</tbody></table>';
 
-		$accept = (int) $c['new'] + (int) $c['changed'];
-		$apply  = $this->form_open( 'vextra_pv_texts_apply', 'vx-stack' ) . '<input type="hidden" name="t" value="' . esc_attr( $token ) . '">'
+		$accept  = (int) $c['new'] + (int) $c['changed'];
+		$apply   = $this->form_open( 'vextra_pv_texts_apply', 'vx-stack' ) . '<input type="hidden" name="t" value="' . esc_attr( $token ) . '">'
 			. '<fieldset class="vx-field"><legend class="vx-label">' . esc_html__( 'Стан імпортованих текстів', 'vextra-core' ) . '</legend>'
 			. '<label class="vx-check"><input type="radio" name="state" value="ai_draft" checked> <span>' . esc_html__( 'Чернетка (ШІ) — за замовчуванням', 'vextra-core' ) . '</span></label>'
 			. '<label class="vx-check"><input type="radio" name="state" value="manual"> <span>' . esc_html__( 'Написано вручну (схвалення все одно окремою дією)', 'vextra-core' ) . '</span></label></fieldset>'
 			. '<label class="vx-check"><input type="checkbox" name="allow" value="1"' . checked( $ow, true, false ) . '> <span>' . esc_html__( 'Дозволити перезапис схвалених текстів (перевірених / ручних з автором)', 'vextra-core' ) . '</span></label>'
 			. '<div class="vx-row"><button type="submit" class="vx-btn vx-btn--primary"' . ( $accept <= 0 ? ' disabled' : '' ) . ' data-vx-confirm="' . esc_attr__( 'Записати тексти? Дію не можна скасувати зі сторінки (зробіть резервну копію БД).', 'vextra-core' ) . '">' . esc_html( sprintf( /* translators: %d: rows */ __( 'Записати (%d)', 'vextra-core' ), $accept ) ) . '</button></div></form>';
-		$cancel = $this->form_open( 'vextra_pv_texts_cancel', 'vx-inline-form' ) . '<input type="hidden" name="t" value="' . esc_attr( $token ) . '"><button type="submit" class="vx-btn vx-btn--ghost">' . esc_html__( 'Скасувати', 'vextra-core' ) . '</button></form>';
-		$ow_link = '<p><a class="vx-link" href="' . esc_url( $this->url( 'import', [ 't' => $token, 'ow' => ! $ow ] ) ) . '">' . esc_html( $ow ? __( 'Показати без дозволу перезапису схвалених', 'vextra-core' ) : __( 'Показати з дозволом перезапису схвалених', 'vextra-core' ) ) . '</a></p>';
+		$cancel  = $this->form_open( 'vextra_pv_texts_cancel', 'vx-inline-form' ) . '<input type="hidden" name="t" value="' . esc_attr( $token ) . '"><button type="submit" class="vx-btn vx-btn--ghost">' . esc_html__( 'Скасувати', 'vextra-core' ) . '</button></form>';
+		$ow_link = '<p><a class="vx-link" href="' . esc_url(
+			$this->url(
+				'import',
+				[
+					't'  => $token,
+					'ow' => ! $ow,
+				]
+			)
+		) . '">' . esc_html( $ow ? __( 'Показати без дозволу перезапису схвалених', 'vextra-core' ) : __( 'Показати з дозволом перезапису схвалених', 'vextra-core' ) ) . '</a></p>';
 		return Ui::card( __( 'Попередній перегляд (нічого не записано)', 'vextra-core' ), $out . $ow_link . Ui::tablewrap( __( 'Рядки файлу', 'vextra-core' ), $t ) . $apply . $cancel );
 	}
 

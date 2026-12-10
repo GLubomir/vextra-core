@@ -140,12 +140,12 @@ final class PdpInfoPage {
 			$entry = is_array( $saved[ $slot ] ?? null ) ? $saved[ $slot ] : [];
 			$body  = '';
 			foreach ( InfoRows::KEYS as $key ) {
-				$row   = is_array( $entry['rows'][ $key ] ?? null ) ? $entry['rows'][ $key ] : [];
-				$base  = InfoRows::OPTION . '[' . $slot . '][rows][' . $key . ']';
-				$tid   = 'vx-ir-' . $slot . '-' . $key;
-				$body .= '<div class="vx-group"><div class="vx-field"><span class="vx-label"><label for="' . esc_attr( $tid ) . '">' . esc_html( $labels[ $key ] ) . '</label>' . Ui::tooltip( $labels[ $key ], $tips[ $key ] ) . '</span>';
-				$body .= '<textarea class="vx-input vx-textarea" id="' . esc_attr( $tid ) . '" rows="2" name="' . esc_attr( $base . '[text]' ) . '">' . esc_textarea( (string) ( $row['text'] ?? '' ) ) . '</textarea></div>';
-				$body .= '<div class="vx-field"><label class="vx-label" for="' . esc_attr( $tid . '-page' ) . '">' . esc_html__( 'Сторінка з деталями', 'vextra-core' ) . '</label>';
+				$row      = is_array( $entry['rows'][ $key ] ?? null ) ? $entry['rows'][ $key ] : [];
+				$base     = InfoRows::OPTION . '[' . $slot . '][rows][' . $key . ']';
+				$tid      = 'vx-ir-' . $slot . '-' . $key;
+				$body    .= '<div class="vx-group"><div class="vx-field"><span class="vx-label"><label for="' . esc_attr( $tid ) . '">' . esc_html( $labels[ $key ] ) . '</label>' . Ui::tooltip( $labels[ $key ], $tips[ $key ] ) . '</span>';
+				$body    .= '<textarea class="vx-input vx-textarea" id="' . esc_attr( $tid ) . '" rows="2" name="' . esc_attr( $base . '[text]' ) . '">' . esc_textarea( (string) ( $row['text'] ?? '' ) ) . '</textarea></div>';
+				$body    .= '<div class="vx-field"><label class="vx-label" for="' . esc_attr( $tid . '-page' ) . '">' . esc_html__( 'Сторінка з деталями', 'vextra-core' ) . '</label>';
 				$dropdown = wp_dropdown_pages(
 					[
 						'name'              => $base . '[page_id]',
@@ -158,7 +158,7 @@ final class PdpInfoPage {
 						'echo'              => 0,
 					]
 				);
-				$body .= wp_kses(
+				$body    .= wp_kses(
 					(string) $dropdown,
 					[
 						'select' => [

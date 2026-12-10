@@ -86,11 +86,11 @@ final class TextOverlap {
 	/**
 	 * Closest match of a new text.
 	 *
-	 * @param string                                          $plain     Plain new text.
-	 * @param int                                             $id        Product id (excluded from siblings).
-	 * @param string                                          $feed      Stored plain feed text of the product (`_vx_feed_text`, '' = not stored).
+	 * @param string                                             $plain     Plain new text.
+	 * @param int                                                $id        Product id (excluded from siblings).
+	 * @param string                                             $feed      Stored plain feed text of the product (`_vx_feed_text`, '' = not stored).
 	 * @param array<int,array{0:int,1:string,2:array<int,bool>}> $file   Other rows of the same file: [id, name, shingles].
-	 * @param ?Polylang                                       $pll       Adapter (language of the siblings).
+	 * @param ?Polylang                                          $pll       Adapter (language of the siblings).
 	 * @return array{pct:?int,id:int,name:string,src:string,feed_known:bool} `pct` null = n/a (< 5 words); src feed|sibling|file|''.
 	 */
 	public static function check( string $plain, int $id, string $feed = '', array $file = [], ?Polylang $pll = null ): array {

@@ -42,6 +42,7 @@ use Vextra\Core\Integrations\Partners\Protovar\OfferDto;
 use Vextra\Core\Integrations\Partners\Protovar\ProductBuilder;
 use Vextra\Core\Integrations\Partners\Protovar\Protovar;
 use Vextra\Core\Integrations\Partners\Protovar\Reprice;
+use Vextra\Core\Integrations\Partners\Protovar\SlugBuilder;
 use Vextra\Core\Integrations\Partners\Protovar\Sync;
 use Vextra\Core\Integrations\Partners\Protovar\TextSanitizer;
 use Vextra\Core\Multilang\UntranslatedRu;
@@ -204,10 +205,13 @@ $slugs = [];
 $descs = [];
 $spot  = 0;
 foreach ( $index as $offer => [ $id, $status ] ) {
-	if ( 'trash' === $status || str_starts_with( (string) get_the_title( $id ), 't072' ) ) {
-		continue;
+	if ( 'trash' === $status || 1 === preg_match( '/^t0\d\d/i', (string) get_the_title( $id ) ) || 1 === preg_match( '/^t0\d\d/i', (string) get_post_field( 'post_name', $id ) ) ) {
+		continue; // Test fixtures of earlier tasks (t072, t080qa ...) are not catalogue data.
 	}
 	$p  = wc_get_product( $id );
+	if ( ! $p instanceof WC_Product_Simple ) {
+		continue; // Variable parents / variations (TASK-081) have their own checks (check-protovar-8x).
+	}
 	$ru = (int) $pll->translate_post( $id, 'ru' );
 	$t  = $ru > 0 ? wc_get_product( $ru ) : null;
 	$l  = "#$id";
@@ -226,7 +230,7 @@ foreach ( $index as $offer => [ $id, $status ] ) {
 	$spot += $drop < 200 ? 1 : 0;
 	// Slugs.
 	$s = $p->get_slug();
-	$ok( 1 === preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $s ) && strlen( $s ) <= 62 && ! str_starts_with( $s, 'pv-' ) && false === strpos( $s, (string) $offer ), "AC5 $l slug latin, <= 60, no pv-/id ($s)" );
+	$ok( 1 === preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $s ) && strlen( $s ) <= SlugBuilder::MAX + 5 && ! str_starts_with( $s, 'pv-' ) && false === strpos( $s, (string) $offer ), "AC5 $l slug latin, <= SlugBuilder::MAX (+ WP suffix), no pv-/id ($s)" );
 	$slugs[ $s ] = ( $slugs[ $s ] ?? 0 ) + 1;
 	// Images.
 	$img = array_filter( array_merge( [ (int) $p->get_image_id() ], array_map( 'intval', $p->get_gallery_image_ids() ) ) );
@@ -236,7 +240,7 @@ foreach ( $index as $offer => [ $id, $status ] ) {
 		++$n;
 		$file = wp_basename( (string) get_attached_file( $aid ) );
 		$own  = (int) wp_get_post_parent_id( $aid ) === $id;
-		$ok( ! $own || 1 === preg_match( '/^' . preg_quote( $s, '/' ) . '-' . $n . '(-\d+)?\.(webp|jpe?g|png)$/', $file ), "AC6 $l file name <slug>-<n> ($file)" );
+		$ok( ! $own || 1 === preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*-' . $n . '(-\d+)?\.(webp|jpe?g|png)$/', $file ), "AC6 $l file name <latin slug at import time>-<n> ($file; a later reslug keeps the old file names)" );
 		$alt = (string) get_post_meta( $aid, '_wp_attachment_image_alt', true );
 		$ok( ! $own || $alt === ( 1 === $n ? $p->get_name() : $p->get_name() . ' – фото ' . $n ), "AC6 $l alt pattern #$n" );
 		$meta = wp_get_attachment_metadata( $aid );
@@ -307,7 +311,7 @@ foreach ( array_keys( $taxes ) as $tax ) {
 // ---------------------------------------------------------------- AC13: RU flag over HTTP (GET only).
 $pair_ua = 0;
 foreach ( $index as [ $id, $st ] ) {
-	if ( 'publish' === $st && $pll->translate_post( $id, 'ru' ) > 0 && ! str_starts_with( (string) get_the_title( $id ), 't072' ) ) {
+	if ( 'publish' === $st && $pll->translate_post( $id, 'ru' ) > 0 && 1 !== preg_match( '/^t0\d\d/i', (string) get_the_title( $id ) ) && '1' === (string) get_post_meta( $id, '_vx_idx', true ) ) { // TASK-079/081: a UA twin is indexable only after the text gate (`_vx_idx` = 1).
 		$pair_ua = $id;
 		break;
 	}

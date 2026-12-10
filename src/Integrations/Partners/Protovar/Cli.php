@@ -997,7 +997,7 @@ final class Cli {
 					}
 					$res = (bool) ProductIndexGate::refresh( $id, wc_get_product( $id ) );
 				}
-				if ( $meta || $old !== ( $res ? '1' : '0' ) ) {
+				if ( $meta || ( $res ? '1' : '0' ) !== $old ) {
 					++$counts['changed'];
 				}
 				$lang                     = null !== $pll ? $pll->post_language( $id ) : '';

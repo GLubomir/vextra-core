@@ -94,8 +94,8 @@ if ( ! function_exists( 'vx_composed_summary' ) ) {
 	 * Composed spec summary of a Protovar product (TASK-084): 1-3 plain sentences built from feed params, or `[]` when nothing must render
 	 * (not a Protovar product, switched off, text not thin in auto mode, too few params). Render-only, memoised per request, never saved anywhere.
 	 *
-	 * @param int              $product_id Product id.
-	 * @param mixed            $product    Optional already loaded `WC_Product` (anything else is ignored).
+	 * @param int   $product_id Product id.
+	 * @param mixed $product    Optional already loaded `WC_Product` (anything else is ignored).
 	 * @return array{sentences?:string[]}
 	 */
 	function vx_composed_summary( int $product_id, $product = null ): array {
