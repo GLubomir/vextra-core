@@ -5,7 +5,7 @@
  * Not a full CSP: only the `frame-ancestors` directive. When another `Content-Security-Policy` header is already queued the directive is
  * merged into it (never a second header, an existing `frame-ancestors` is left alone). Filter `vextra/security/frame_ancestors` (default
  * `'self'`) extends the allowed ancestors; when it differs from `'self'` `X-Frame-Options` is omitted (it cannot express a list, CSP wins
- * in every current browser). Sent on `send_headers` (front), `admin_init`, `login_init` and `rest_pre_serve_request` (REST ends before
+ * in every current browser). Sent on `init` (earliest, covers redirects), `send_headers` (front, merges later CSP), `admin_init`, `login_init` and `rest_pre_serve_request` (REST ends before
  * `send_headers`). The Customizer / theme preview / Query Monitor frames are same-origin, so they keep working. Core already sends
  * `X-Frame-Options` in admin and login; the identical header is replaced, never repeated.
  *
@@ -19,6 +19,7 @@ namespace Vextra\Core\Security;
 final class FrameHeaders {
 
 	public function register(): void {
+		add_action( 'init', [ $this, 'send' ], 1 ); // Covers the wp-admin login redirect and anything that ends before send_headers.
 		add_action( 'send_headers', [ $this, 'send' ], 99 );
 		add_action( 'admin_init', [ $this, 'send' ], 99 );
 		add_action( 'login_init', [ $this, 'send' ], 99 );

@@ -66,6 +66,23 @@ final class Feed {
 	 */
 	private array $category_counts = [];
 
+	/**
+	 * Read-only mode (report commands): no «Feed read» / «downloaded» Журнал rows. Errors are still logged.
+	 *
+	 * @var bool
+	 */
+	private bool $quiet = false;
+
+	/**
+	 * Switch the read-only mode.
+	 *
+	 * @param bool $on Quiet.
+	 */
+	public function quiet( bool $on = true ): self {
+		$this->quiet = $on;
+		return $this;
+	}
+
 	public function is_configured(): bool {
 		return '' !== Protovar::setting( 'FEED_URL' ) && '' !== Protovar::setting( 'FEED_URL_RU' );
 	}
@@ -163,7 +180,9 @@ final class Feed {
 				yield $this->dto( $item, $ru );
 			}
 			$this->categories = $cats;
-			EventLog::add( 'info', 'feed', sprintf( 'Feed read: UA %d offers, RU %d, %d categories.', $n, $this->ru_count, count( $cats ) ), [], null, (int) round( ( microtime( true ) - $t0 ) * 1000 ) );
+			if ( ! $this->quiet ) {
+				EventLog::add( 'info', 'feed', sprintf( 'Feed read: UA %d offers, RU %d, %d categories.', $n, $this->ru_count, count( $cats ) ), [], null, (int) round( ( microtime( true ) - $t0 ) * 1000 ) );
+			}
 		} catch ( \Throwable $e ) {
 			$this->fail( new \WP_Error( 'vx_pv_feed_parse', $e->getMessage() ), 'UA' );
 		} finally {
@@ -452,7 +471,9 @@ final class Feed {
 			$this->discard( $tmp );
 			return $this->fail( new \WP_Error( 'vx_pv_feed_format', 'Фід ' . $label . ': це не XML.' ), $label, $code );
 		}
-		EventLog::add( 'info', 'feed', sprintf( 'Feed %s downloaded: %s.', $label, size_format( $size, 1 ) ), [], $code, $ms );
+		if ( ! $this->quiet ) {
+			EventLog::add( 'info', 'feed', sprintf( 'Feed %s downloaded: %s.', $label, size_format( $size, 1 ) ), [], $code, $ms );
+		}
 		return $tmp;
 	}
 

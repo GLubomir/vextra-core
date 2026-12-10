@@ -647,19 +647,89 @@ final class VariableBuilder {
 		}
 		$before = [ $v->get_regular_price( 'edit' ), $v->get_stock_status( 'edit' ), (string) $v->get_meta( ProductBuilder::META_ID, true ) ];
 		$this->variation_fields( $v, $u, $offers, $v->get_parent_id(), $rules );
-		if ( ! $v->get_image_id( 'edit' ) ) {
-			$w = $offers[ (string) $u['winner'] ] ?? null;
-			if ( $w instanceof OfferDto && array() !== $w->pictures ) {
-				$img = $this->b->images()->attach( [ (string) $w->pictures[0] ], $v->get_parent_id(), $slug, $stem, $w->id );
-				$v->set_image_id( $img[0] ?? 0 );
-			}
-		}
+		$this->refresh_variation_picture( $v, $u, $offers, $slug, $stem );
 		$v->save();
 		$after = [ $v->get_regular_price( 'edit' ), $v->get_stock_status( 'edit' ), (string) $v->get_meta( ProductBuilder::META_ID, true ) ];
 		if ( $before[2] !== $after[2] ) {
 			EventLog::add( 'info', 'sync', 'Варіація: переможець змінився (' . $before[2] . ' → ' . $after[2] . ').', [ 'product' => $v->get_parent_id() ] );
 		}
 		return true;
+	}
+
+	/**
+	 * Variation picture (TASK-087 C6): attached when missing; replaced when the winner's first usable feed picture changed AND the current
+	 * image is still a feed image (carries the source-URL sha1 meta: an image the owner uploaded stays). Untouched while the parent has
+	 * `_vx_lock_content`. Idempotent: an unchanged feed picture (same URL sha1) writes nothing; the media is deduped by source URL.
+	 *
+	 * @param \WC_Product_Variation  $v      Variation (not saved).
+	 * @param array<string,mixed>    $u      Unit.
+	 * @param array<string,OfferDto> $offers Offers.
+	 * @param string                 $slug   Parent slug.
+	 * @param string                 $stem   Parent title.
+	 */
+	private function refresh_variation_picture( \WC_Product_Variation $v, array $u, array $offers, string $slug, string $stem ): void {
+		$w = $offers[ (string) $u['winner'] ] ?? null;
+		if ( ! $w instanceof OfferDto ) {
+			return;
+		}
+		$url = '';
+		foreach ( $w->pictures as $cand ) {
+			if ( Images::url_ok( (string) $cand ) ) {
+				$url = (string) $cand;
+				break;
+			}
+		}
+		if ( '' === $url ) {
+			return;
+		}
+		$cur = (int) $v->get_image_id( 'edit' );
+		if ( $cur > 0 ) {
+			$sha = (string) get_post_meta( $cur, Images::SHA_META, true );
+			if ( '' === $sha || $sha === sha1( $url ) ) {
+				return; // Owner's own image, or already the feed picture.
+			}
+		}
+		$parent = wc_get_product( $v->get_parent_id() );
+		if ( $parent instanceof \WC_Product && self::content_locked( $parent ) ) {
+			return;
+		}
+		$img = $this->b->images()->attach( [ $url ], $v->get_parent_id(), $slug, $stem, $w->id );
+		if ( ! empty( $img[0] ) ) {
+			$v->set_image_id( (int) $img[0] );
+		}
+	}
+
+	/**
+	 * Parent gallery refresh (TASK-087 C6): re-attach the plan's pictures when their list changed and the current featured image is still a
+	 * feed image (or none). Called only from refresh_parent(), i.e. never under `_vx_lock_content`.
+	 *
+	 * @param \WC_Product_Variable $p    Parent (not saved).
+	 * @param array<string,mixed>  $plan ProductBuilder::plan( best ).
+	 * @param OfferDto             $best Best offer.
+	 */
+	private function refresh_parent_pictures( \WC_Product_Variable $p, array $plan, OfferDto $best ): void {
+		$urls = array_values( (array) $plan['pics'] );
+		if ( array() === $urls || md5( (string) wp_json_encode( $urls ) ) === (string) $p->get_meta( ProductBuilder::META_PICS, true ) ) {
+			return;
+		}
+		$cur = (int) $p->get_image_id( 'edit' );
+		if ( $cur > 0 && '' === (string) get_post_meta( $cur, Images::SHA_META, true ) ) {
+			return; // The owner replaced the featured image: it wins.
+		}
+		$ids = $this->b->images()->attach( $urls, $p->get_id(), (string) $p->get_slug( 'edit' ), (string) $p->get_name( 'edit' ), $best->id );
+		if ( array() !== $ids ) {
+			$this->b->set_images( $p, $ids, $urls );
+		}
+	}
+
+	/**
+	 * `_vx_lock_content` set (non-empty, not '0').
+	 *
+	 * @param \WC_Product $p Product.
+	 */
+	private static function content_locked( \WC_Product $p ): bool {
+		$v = (string) $p->get_meta( ProductBuilder::META_LOCK, true );
+		return '' !== $v && '0' !== $v;
 	}
 
 	/**
@@ -825,6 +895,7 @@ final class VariableBuilder {
 			$p->set_name( (string) $a['stem'] );
 		}
 		$this->parent_content( $p, $best, $plan, $a, $units, $term );
+		$this->refresh_parent_pictures( $p, $plan, $best );
 		$this->b->brand( $p->get_id(), (string) $plan['vendor'] );
 		$p->save();
 		$ru_id = $this->pll->translate_post( $p->get_id(), 'ru' );

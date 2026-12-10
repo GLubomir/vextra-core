@@ -34,6 +34,13 @@ final class DupApplier {
 	public const DUMP_LABEL = 'protovar-dups';
 
 	/**
+	 * A TRASHED old winner replaced by a promoted loser (TASK-087 C5): path of its former URL / id of the winner its 301 points at.
+	 * `retarget()` follows the winner's slug changes, `on_untrash()` removes the 301 when the old winner comes back.
+	 */
+	public const META_T_FROM = '_vx_dup_t_from';
+	public const META_T_TO   = '_vx_dup_t_to';
+
+	/**
 	 * Polylang adapter.
 	 *
 	 * @var Polylang
@@ -89,6 +96,28 @@ final class DupApplier {
 	 */
 	public function register(): void {
 		add_action( 'post_updated', [ $this, 'on_post_updated' ], 25, 3 );
+		add_action( 'untrashed_post', [ $this, 'on_untrash' ] );
+	}
+
+	/**
+	 * An old winner leaves the trash: its own URL is live again, so the 301 written for it by a swap is removed.
+	 *
+	 * @param mixed $post_id Post id.
+	 */
+	public function on_untrash( $post_id ): void {
+		$post_id = (int) $post_id;
+		$from    = $post_id > 1 ? (string) get_post_meta( $post_id, self::META_T_FROM, true ) : '';
+		if ( '' === $from ) {
+			return;
+		}
+		if ( null !== $this->rm ) {
+			foreach ( $this->rm->find_redirects_from( $from ) as $row ) {
+				$this->rm->delete_redirect( (int) $row['id'] );
+			}
+			$this->rm->invalidate_sitemap( 'product' );
+		}
+		delete_post_meta( $post_id, self::META_T_FROM );
+		delete_post_meta( $post_id, self::META_T_TO );
 	}
 
 	/**
@@ -126,11 +155,18 @@ final class DupApplier {
 		}
 		$in     = implode( ',', array_map( 'intval', $targets ) );
 		$losers = (array) $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value IN ({$in})", DupReview::META_OF ) ); // phpcs:ignore WordPress.DB
-		if ( array() === $losers || ! $this->redirections_ok() ) {
+		$olds   = (array) $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value IN ({$in})", self::META_T_TO ) ); // phpcs:ignore WordPress.DB
+		if ( ( array() === $losers && array() === $olds ) || ! $this->redirections_ok() ) {
 			return 0;
 		}
 		$dest = (string) get_permalink( $post_id );
 		$n    = 0;
+		foreach ( $olds as $oid ) {
+			$from = (string) get_post_meta( (int) $oid, self::META_T_FROM, true );
+			if ( '' !== $from && call_user_func( $this->redirect, home_url( '/' . $from . '/' ), $dest ) ) {
+				++$n;
+			}
+		}
 		foreach ( $losers as $lid ) {
 			$from = (string) get_post_meta( (int) $lid, DupReview::META_FROM, true );
 			if ( '' !== $from && call_user_func( $this->redirect, home_url( '/' . $from . '/' ), $dest ) ) {
@@ -583,6 +619,7 @@ final class DupApplier {
 		];
 		$offer  = substr( (string) get_post_meta( $promote, ProductBuilder::META_ID, true ), strlen( ProductBuilder::PARTNER . ':' ) );
 		$moved  = 0;
+		$moved += $this->redirect_trashed_winner( $old, $dead_urls, $dest, $promote, $new_ru );
 		foreach ( $dead_urls as $lang => $url ) {
 			if ( '' === $dest[ $lang ] || null === $this->rm ) {
 				continue;
@@ -622,6 +659,39 @@ final class DupApplier {
 			'moved'  => $moved,
 			'dead'   => true,
 		];
+	}
+
+	/**
+	 * C5: the old winner is TRASHED -> its former URL (UA + RU, each to the same-language new winner) gets ONE 301 through the same writer as every
+	 * other duplicate redirect (single hop: rows that pointed at the dead URL are re-pointed by repick() right after). Never from a URL that is
+	 * live: an old-winner version that is not trashed / missing is skipped. Marked on the old winner so untrash removes it.
+	 *
+	 * @param int                 $old       Old UA winner.
+	 * @param array<string,string> $dead_urls Former URL of the old winner per language (what the losers pointed at).
+	 * @param array<string,string> $dest      New winner URL per language.
+	 * @param int                 $promote   New UA winner.
+	 * @param int                 $new_ru    New RU winner (0 = none).
+	 * @return int Redirects written.
+	 */
+	private function redirect_trashed_winner( int $old, array $dead_urls, array $dest, int $promote, int $new_ru ): int {
+		if ( 'trash' !== get_post_status( $old ) ) {
+			return 0;
+		}
+		$n = 0;
+		foreach ( [ 'ua' => [ $old, $promote ], 'ru' => [ $this->twin( $old ), $new_ru ] ] as $lang => [ $oid, $nid ] ) {
+			$url = (string) ( $dead_urls[ $lang ] ?? '' );
+			if ( $oid <= 1 || $nid <= 1 || '' === $url || '' === ( $dest[ $lang ] ?? '' ) || 'trash' !== get_post_status( $oid ) ) {
+				continue;
+			}
+			$abs  = 0 === strpos( $url, 'http' ) ? $url : home_url( '/' . ltrim( $url, '/' ) );
+			$path = Merger::path( $abs );
+			if ( '' !== $path && call_user_func( $this->redirect, $abs, $dest[ $lang ] ) ) {
+				update_post_meta( $oid, self::META_T_FROM, $path ); // phpcs:ignore WordPress.DB.SlowDBQuery -- one row per old winner.
+				update_post_meta( $oid, self::META_T_TO, $nid ); // phpcs:ignore WordPress.DB.SlowDBQuery
+				++$n;
+			}
+		}
+		return $n;
 	}
 
 	/**

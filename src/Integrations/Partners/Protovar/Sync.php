@@ -167,7 +167,7 @@ final class Sync {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	public function collect( array $opts ): array|\WP_Error {
-		$feed = new Feed();
+		$feed = ( new Feed() )->quiet( ! empty( $opts['quiet'] ) );
 		if ( ! $feed->is_configured() ) {
 			return new \WP_Error( 'vx_pv_feed_not_configured', 'Фіди не задані.' );
 		}
