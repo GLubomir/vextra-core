@@ -252,16 +252,33 @@
 			if (opts[k].scrollIntoView) { opts[k].scrollIntoView({ block: 'nearest' }); }
 		}
 	}
+	// TASK-086: the sticky save bar is a no-go zone: its top is the bottom limit of the viewport for the popover.
+	function pkLimit() {
+		var vh = document.documentElement.clientHeight;
+		var bar = $('vx-pv-save');
+		if (!bar) { return vh; }
+		var t = bar.getBoundingClientRect().top;
+		return t > 0 && t < vh ? t : vh;
+	}
 	function pkPlace() {
 		var rc = pkOpener.getBoundingClientRect();
 		var vw = document.documentElement.clientWidth;
-		var vh = document.documentElement.clientHeight;
+		var lim = pkLimit();
 		var w = Math.min(420, vw - 16);
 		var left = Math.max(8, Math.min(rc.left, vw - w - 8));
-		var h = Math.min(360, vh - 16);
-		var top = rc.bottom + 4;
-		if (top + h > vh - 8) { top = rc.top - h - 4; }
-		top = Math.max(8, Math.min(top, vh - h - 8));
+		var below = lim - rc.bottom - 12;
+		var above = rc.top - 12;
+		var h = Math.min(360, Math.max(below, above));
+		var top;
+		if (below >= Math.min(360, above) || below >= 360) {
+			h = Math.min(360, below);
+			top = rc.bottom + 4;
+		} else {
+			h = Math.min(360, above);
+			top = rc.top - h - 4;
+		}
+		h = Math.max(h, 160);
+		top = Math.max(8, Math.min(top, lim - h - 8));
 		picker.style.width = w + 'px';
 		picker.style.left = left + 'px';
 		picker.style.top = top + 'px';
@@ -271,6 +288,8 @@
 		pkOpener = opener;
 		pkCb = cb;
 		if (opener.scrollIntoView) { opener.scrollIntoView({ block: 'nearest' }); }
+		var hid = opener.getBoundingClientRect().bottom - pkLimit(); // opener hidden behind the save bar: bring it into view.
+		if (hid > -8) { window.scrollBy(0, hid + 16); }
 		pkInput.value = '';
 		picker.hidden = false;
 		pkPlace();

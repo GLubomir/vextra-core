@@ -137,7 +137,7 @@ final class Fields {
 		$synced   = self::synced_at( $post->ID );
 		$imported = self::is_imported( $post->ID );
 
-		echo '<div class="options_group vx-rec-fields">';
+		echo '<div class="options_group vx-rec-fields vx-scope">';
 		wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD );
 		if ( $imported ) {
 			// TASK-072: partner identity of an imported product is display-only (editing it would break the import upsert).

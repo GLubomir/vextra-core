@@ -63,7 +63,7 @@ final class CategoryCatalogFields {
 		$choices  = $this->choices( $term_id, $selected );
 		$attrs    = FilterAttributes::own( $term_id );
 		?>
-		<tr class="form-field">
+		<tr class="form-field vx-scope">
 			<th scope="row"><?php esc_html_e( 'Аксесуари категорії', 'vextra-core' ); ?></th>
 			<td>
 				<?php for ( $i = 0; $i < AccessoryRules::MAX; $i++ ) : ?>
@@ -80,11 +80,11 @@ final class CategoryCatalogFields {
 				<p class="description"><?php esc_html_e( 'До 8 категорій, що показуються блоком «Популярні аксесуари» на сторінці категорії. Порядок = порядок у списку. Порожні категорії не показуються. Російська версія бере значення з перекладу категорії.', 'vextra-core' ); ?></p>
 			</td>
 		</tr>
-		<tr class="form-field">
+		<tr class="form-field vx-scope">
 			<th scope="row"><?php esc_html_e( 'Фільтри за атрибутами', 'vextra-core' ); ?></th>
 			<td>
 				<?php foreach ( FilterAttributes::facetable() as $name => $label ) : ?>
-					<label style="display:block"><input type="checkbox" name="vx_filter_attrs[]" value="<?php echo esc_attr( $name ); ?>" <?php checked( in_array( $name, $attrs, true ) ); ?>> <?php echo esc_html( $label ); ?></label>
+					<label class="vx-check"><input type="checkbox" name="vx_filter_attrs[]" value="<?php echo esc_attr( $name ); ?>" <?php checked( in_array( $name, $attrs, true ) ); ?>> <?php echo esc_html( $label ); ?></label>
 				<?php endforeach; ?>
 				<p class="description"><?php esc_html_e( 'До 5 атрибутів, що стають фільтрами цієї категорії та її підкатегорій. Нічого не вибрано = 3 найпоширеніші атрибути категорії.', 'vextra-core' ); ?></p>
 			</td>
@@ -129,7 +129,7 @@ final class CategoryCatalogFields {
 		];
 		foreach ( $fields as $f ) {
 			$id = 'vx-' . $f['name'];
-			echo $row ? '<tr class="form-field"><th scope="row">' : '<div class="form-field">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal markup.
+			echo $row ? '<tr class="form-field vx-scope"><th scope="row">' : '<div class="form-field vx-scope">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal markup.
 			echo '<label for="' . esc_attr( $id ) . '">' . esc_html( $f['label'] ) . '</label>';
 			echo $row ? '</th><td>' : '';  // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal markup.
 			if ( 'input' === $f['type'] ) {
@@ -160,7 +160,7 @@ final class CategoryCatalogFields {
 		$attrs  = FilterAttributes::facetable();
 		$labels = array_map( static fn( string $name ): string => $attrs[ $name ] ?? $name, FilterAttributes::own( $source ) );
 		?>
-		<tr class="form-field">
+		<tr class="form-field vx-scope">
 			<th scope="row"><?php esc_html_e( 'Аксесуари та фільтри', 'vextra-core' ); ?></th>
 			<td>
 				<p><?php echo esc_html( array() === $names ? __( 'Аксесуари: не задано', 'vextra-core' ) : __( 'Аксесуари: ', 'vextra-core' ) . implode( ', ', $names ) ); ?></p>

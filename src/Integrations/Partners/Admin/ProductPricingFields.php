@@ -50,14 +50,14 @@ final class ProductPricingFields {
 		$type  = isset( self::TYPES[ $type ] ) ? $type : 'none';
 		$value = (string) $product_object->get_meta( Engine::META_VALUE, true );
 
-		echo '<div class="options_group vx-pv-override" data-drop="' . esc_attr( (string) $drop ) . '">';
+		echo '<div class="options_group vx-pv-override vx-scope" data-drop="' . esc_attr( (string) $drop ) . '">';
 		echo '<p class="form-field"><label>' . esc_html__( 'Дроп-ціна', 'vextra-core' ) . '</label><span>' . esc_html( wc_format_localized_price( (string) $drop ) ) . ' ₴</span></p>';
 		echo '<p class="form-field"><label for="vx_pv_override_type">' . esc_html__( 'Націнка товару', 'vextra-core' ) . '</label><select id="vx_pv_override_type" name="_vx_price_override_type">';
 		foreach ( self::TYPES as $k => $label ) {
 			echo '<option value="' . esc_attr( $k ) . '"' . selected( $type, $k, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		echo '</select></p>';
-		echo '<p class="form-field"><label for="vx_pv_override_value">' . esc_html__( 'Значення', 'vextra-core' ) . '</label><input type="number" min="0" step="0.01" id="vx_pv_override_value" name="_vx_price_override_value" value="' . esc_attr( $value ) . '" style="width:8em"> <span id="vx_pv_override_hint" class="description" aria-live="polite"></span></p>';
+		echo '<p class="form-field"><label for="vx_pv_override_value">' . esc_html__( 'Значення', 'vextra-core' ) . '</label><input type="number" min="0" step="0.01" id="vx_pv_override_value" name="_vx_price_override_value" value="' . esc_attr( $value ) . '"> <span id="vx_pv_override_hint" class="description" aria-live="polite"></span></p>';
 		echo '</div>';
 		$js = '(function(){var b=document.querySelector(".vx-pv-override");if(!b)return;var d=parseFloat(b.getAttribute("data-drop"))||0,t=document.getElementById("vx_pv_override_type"),v=document.getElementById("vx_pv_override_value"),h=document.getElementById("vx_pv_override_hint");'
 			. 'function u(){var k=t.value,x=parseFloat(String(v.value).replace(",","."));if(k==="none"){h.textContent="' . esc_js( __( 'ціна за правилами націнки', 'vextra-core' ) ) . '";return;}if(!isFinite(x)||x<0){h.textContent="";return;}'
