@@ -54,18 +54,18 @@ final class RestMetaGuard {
 	/**
 	 * `woocommerce_rest_pre_insert_*_object`: restore the stored value of every `_vx_` meta.
 	 *
-	 * @param mixed $object   Product / variation (unsaved).
+	 * @param mixed $obj      Product / variation (unsaved).
 	 * @param mixed $request  Request.
-	 * @param mixed $creating Creating?
+	 * @param mixed $creating Creating (bool).
 	 * @return mixed
 	 */
-	public function revert_object( $object, $request = null, $creating = false ) {
-		if ( ! $object instanceof \WC_Data || ! $request instanceof \WP_REST_Request ) {
-			return $object;
+	public function revert_object( $obj, $request = null, $creating = false ) {
+		if ( ! $obj instanceof \WC_Data || ! $request instanceof \WP_REST_Request ) {
+			return $obj;
 		}
 		$sent = $this->sent_keys( $request );
 		$base = [];
-		$id   = (int) $object->get_id();
+		$id   = (int) $obj->get_id();
 		if ( $id > 0 && ! $creating ) {
 			$fresh = wc_get_product( $id );
 			if ( $fresh instanceof \WC_Product ) {
@@ -78,7 +78,7 @@ final class RestMetaGuard {
 			}
 		}
 		$changed = false;
-		foreach ( $object->get_meta_data() as $m ) {
+		foreach ( $obj->get_meta_data() as $m ) {
 			$d   = $m->get_data();
 			$key = (string) $d['key'];
 			if ( ! self::protected_key( $key ) || $this->allowed( $key, $request ) ) {
@@ -91,10 +91,10 @@ final class RestMetaGuard {
 				}
 			}
 			if ( null === $was ) {
-				$object->delete_meta_data_by_mid( (int) $d['id'] ); // Added by the request (or key renamed): drop.
+				$obj->delete_meta_data_by_mid( (int) $d['id'] ); // Added by the request (or key renamed): drop.
 				$changed = true;
 			} elseif ( $was[1] !== $d['value'] ) {
-				$object->update_meta_data( $key, $was[1], (int) $d['id'] );
+				$obj->update_meta_data( $key, $was[1], (int) $d['id'] );
 				$changed = true;
 			}
 		}
@@ -105,13 +105,13 @@ final class RestMetaGuard {
 			}
 			foreach ( $rows as $row ) {
 				$present = false;
-				foreach ( $object->get_meta_data() as $m ) {
+				foreach ( $obj->get_meta_data() as $m ) {
 					if ( (int) $m->get_data()['id'] === $row[0] && (string) $m->get_data()['key'] === (string) $key ) {
 						$present = true;
 					}
 				}
 				if ( ! $present ) {
-					$object->update_meta_data( (string) $key, $row[1], $row[0] );
+					$obj->update_meta_data( (string) $key, $row[1], $row[0] );
 					$changed = true;
 				}
 			}
@@ -119,7 +119,7 @@ final class RestMetaGuard {
 		if ( $changed || array() !== $sent ) {
 			$this->report( $sent, $id );
 		}
-		return $object;
+		return $obj;
 	}
 
 	/**

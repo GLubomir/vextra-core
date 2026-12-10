@@ -685,7 +685,7 @@ final class VariableBuilder {
 		$cur = (int) $v->get_image_id( 'edit' );
 		if ( $cur > 0 ) {
 			$sha = (string) get_post_meta( $cur, Images::SHA_META, true );
-			if ( '' === $sha || $sha === sha1( $url ) ) {
+			if ( '' === $sha || sha1( $url ) === $sha ) {
 				return; // Owner's own image, or already the feed picture.
 			}
 		}

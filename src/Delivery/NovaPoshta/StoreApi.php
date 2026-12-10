@@ -244,11 +244,11 @@ final class StoreApi {
 	 * Write a RESOLVED choice on the order: NP meta (names in `$lang`) + the shipping address mirror. Shared by the checkout handler and the admin
 	 * order box (TASK-080b). Does not save the order; callers pass what `resolve()` returned.
 	 *
-	 * @param \WC_Order                                         $order    Order.
+	 * @param \WC_Order                                              $order    Order.
 	 * @param array{city:array<string,mixed>,wh:array<string,mixed>} $resolved Result of `resolve()`.
-	 * @param string                                             $city_ref City ref.
-	 * @param string                                             $wh_ref   Warehouse ref.
-	 * @param string                                             $lang     uk|ru (language of the stored names).
+	 * @param string                                                 $city_ref City ref.
+	 * @param string                                                 $wh_ref   Warehouse ref.
+	 * @param string                                                 $lang     uk|ru (language of the stored names).
 	 */
 	public function write_choice( \WC_Order $order, array $resolved, string $city_ref, string $wh_ref, string $lang ): void {
 		$city_name = Directory::pick( (string) $resolved['city']['name_uk'], (string) $resolved['city']['name_ru'], $lang );

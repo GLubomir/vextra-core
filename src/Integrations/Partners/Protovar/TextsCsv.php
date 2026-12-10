@@ -33,7 +33,7 @@ final class TextsCsv {
 	private const CHUNK    = 100;
 	// `text/html`: libmagic reports a CSV whose cells hold `<a href>` / `<table>` / `<script>` fragments as HTML. Still gated by the header check
 	// (columns `id` + `text`), so a real HTML / PHP / image file is refused; the staged file is never served or executed.
-	private const MIMES    = [ 'text/plain', 'text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/html' ];
+	private const MIMES = [ 'text/plain', 'text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/html' ];
 
 	/**
 	 * Adapter.
@@ -256,8 +256,8 @@ final class TextsCsv {
 	/**
 	 * Write one CSV row (every cell neutralised against formula injection).
 	 *
-	 * @param resource           $out  Stream.
-	 * @param array<int,string>  $cells Cells.
+	 * @param resource          $out  Stream.
+	 * @param array<int,string> $cells Cells.
 	 */
 	private function put( $out, array $cells ): void {
 		fputcsv( $out, array_map( [ self::class, 'cell' ], $cells ), ';', '"', '', "\r\n" );
@@ -562,7 +562,7 @@ final class TextsCsv {
 			fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			return $head;
 		}
-		$res    = [
+		$res   = [
 			'rows'     => 0,
 			'counts'   => [
 				'new'       => 0,
@@ -577,13 +577,13 @@ final class TextsCsv {
 			'verdicts' => [],
 			'stopped'  => false,
 		];
-		$max    = self::max_rows( (bool) $opts['cli'] );
-		$t0     = microtime( true );
-		$seen   = [];
-		$file   = [];
-		$line   = 1;
-		$chunk  = [];
-		$done   = false;
+		$max   = self::max_rows( (bool) $opts['cli'] );
+		$t0    = microtime( true );
+		$seen  = [];
+		$file  = [];
+		$line  = 1;
+		$chunk = [];
+		$done  = false;
 		while ( ! $done ) {
 			$chunk = [];
 			while ( count( $chunk ) < self::CHUNK ) {
@@ -622,13 +622,13 @@ final class TextsCsv {
 	/**
 	 * Validate (and apply) one chunk of rows.
 	 *
-	 * @param array<int,array{0:int,1:array<int,?string>}> $chunk Rows.
-	 * @param array<string,mixed>                          $head  Header map.
-	 * @param array<string,mixed>                          $opts  Options.
-	 * @param string                                       $state Target state.
-	 * @param array<int,bool>                              $seen  Ids seen in the file.
+	 * @param array<int,array{0:int,1:array<int,?string>}>       $chunk Rows.
+	 * @param array<string,mixed>                                $head  Header map.
+	 * @param array<string,mixed>                                $opts  Options.
+	 * @param string                                             $state Target state.
+	 * @param array<int,bool>                                    $seen  Ids seen in the file.
 	 * @param array<int,array{0:int,1:string,2:array<int,bool>}> $file Shingles of accepted rows of the file.
-	 * @param array<string,mixed>                          $res   Result (by reference).
+	 * @param array<string,mixed>                                $res   Result (by reference).
 	 */
 	private function chunk( array $chunk, array $head, array $opts, string $state, array &$seen, array &$file, array &$res ): void {
 		global $wpdb;
@@ -676,8 +676,8 @@ final class TextsCsv {
 			} elseif ( 1 !== preg_match( '/^[0-9]{1,12}$/', $raw_id ) || (int) $raw_id <= 0 ) {
 				$reason = 'bad_id';
 			} else {
-				$id       = (int) $raw_id;
-				$v['id']  = $id;
+				$id      = (int) $raw_id;
+				$v['id'] = $id;
 				if ( isset( $seen[ $id ] ) ) {
 					$reason = 'duplicate';
 				} else {
@@ -764,7 +764,7 @@ final class TextsCsv {
 					$v['warnings'][] = 'ru_dup';
 				}
 			}
-			$ov = TextOverlap::check( $plain, $v['id'], (string) $p->get_meta( TextState::META_FEED_TEXT, true ), $file, $this->pll );
+			$ov           = TextOverlap::check( $plain, $v['id'], (string) $p->get_meta( TextState::META_FEED_TEXT, true ), $file, $this->pll );
 			$v['overlap'] = $ov;
 			if ( null !== $ov['pct'] && $ov['pct'] > TextOverlap::threshold() ) {
 				$v['warnings'][] = 'overlap';

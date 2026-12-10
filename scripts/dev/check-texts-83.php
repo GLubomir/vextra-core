@@ -863,6 +863,19 @@ $ok( '' === $meta( $c_ua, '_vx_feed_text' ), 'AC11 reviewed (protected) product 
 $again = TextsCli::backfill( false );
 $ok( 0 === $again['changed'], 'AC11 second run changes 0' );
 
+// Local OSPanel Apache occasionally drops a connection or answers 5xx under load (environment, TASK-087 C4): every HTTP call of this script
+// is retried ONCE (a connection error or a 5xx; the answers themselves are deterministic and the checked actions are idempotent).
+if ( ! function_exists( 'vx83_http' ) ) {
+	function vx83_http( string $method, string $url, array $args ) {
+		$call = static fn() => 'POST' === $method ? wp_remote_post( $url, $args ) : wp_remote_get( $url, $args );
+		$r    = $call();
+		if ( is_wp_error( $r ) || (int) wp_remote_retrieve_response_code( $r ) >= 500 ) {
+			sleep( 1 );
+			$r = $call();
+		}
+		return $r;
+	}
+}
 // ---------------------------------------------------------------- AC12: admin-post security over HTTP.
 $mkuser = static function ( string $role ) use ( &$made_users, $ok ): int {
 	$uid = wp_insert_user(
@@ -899,7 +912,8 @@ $http = static function ( int $uid, string $action, array $fields, bool $nonce_o
 	if ( $nonce_ok ) {
 		$body['_wpnonce'] = $nonce;
 	}
-	$r = wp_remote_post(
+	$r = vx83_http(
+		'POST',
 		admin_url( 'admin-post.php' ),
 		[
 			'timeout'     => 60,
@@ -951,10 +965,10 @@ $ck = $cookie_admin();
 $dbg0 = file_exists( WP_CONTENT_DIR . '/debug.log' ) ? filesize( WP_CONTENT_DIR . '/debug.log' ) : 0;
 foreach ( [ 'products', 'categories', 'import' ] as $view ) {
 	foreach ( [ 'state=ai_draft&per_page=500', 'bulk=reviewed&ids[]=' . $a_ua . '&action=vextra_pv_texts_bulk' ] as $qs ) {
-		$r = wp_remote_get( admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=' . $view . '&' . $qs ), [ 'cookies' => $ck, 'timeout' => 90, 'redirection' => 0 ] );
+		$r = vx83_http( 'GET', admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=' . $view . '&' . $qs ), [ 'cookies' => $ck, 'timeout' => 90, 'redirection' => 0 ] );
 		if ( is_wp_error( $r ) ) { // Local OSPanel Apache occasionally resets a connection (environment): one retry.
 			$note( '  retry after: ' . $r->get_error_message() );
-			$r = wp_remote_get( admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=' . $view . '&' . $qs ), [ 'cookies' => $ck, 'timeout' => 90, 'redirection' => 0 ] );
+			$r = vx83_http( 'GET', admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=' . $view . '&' . $qs ), [ 'cookies' => $ck, 'timeout' => 90, 'redirection' => 0 ] );
 		}
 		$code = is_wp_error( $r ) ? 0 : (int) wp_remote_retrieve_response_code( $r );
 		$body = is_wp_error( $r ) ? '' : (string) wp_remote_retrieve_body( $r );
@@ -970,7 +984,7 @@ foreach ( [ 'products', 'categories', 'import' ] as $view ) {
 	}
 }
 $ok( $sn_get === $snap( [ $a_ua, $b_ua, $x_ua ] ), 'AC12 GET never changes state' );
-$r = wp_remote_get( admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . str_repeat( 'f', 40 ) ), [ 'cookies' => $ck, 'timeout' => 60 ] );
+$r = vx83_http( 'GET', admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . str_repeat( 'f', 40 ) ), [ 'cookies' => $ck, 'timeout' => 60 ] );
 $ok( str_contains( (string) wp_remote_retrieve_body( $r ), 'vx-notice--error' ), 'AC12 unknown token on the import view -> error notice, no preview' );
 // Upload end to end over HTTP (multipart), preview, apply with another user's token refused, then cancel.
 $boundary = 'vx83' . wp_generate_password( 12, false );
@@ -990,7 +1004,8 @@ $cks      = [
 	new WP_Http_Cookie( [ 'name' => AUTH_COOKIE, 'value' => wp_generate_auth_cookie( 1, $exp, 'auth', $tok ) ] ),
 	new WP_Http_Cookie( [ 'name' => LOGGED_IN_COOKIE, 'value' => $logged ] ),
 ];
-$r = wp_remote_post(
+$r = vx83_http(
+		'POST',
 	admin_url( 'admin-post.php' ),
 	[
 		'timeout'     => 60,
@@ -1007,13 +1022,13 @@ $ok( 302 === (int) wp_remote_retrieve_response_code( $r ) && 1 === preg_match( '
 $tmeta = get_transient( TextsCsv::TRANSIENT . $tok_http );
 $ok( is_array( $tmeta ) && 1 === preg_match( '/^vxtexts-[a-f0-9]{32}\.csv$/', (string) $tmeta['file'] ), 'AC12 client file name (../../evil name.csv) never reaches the filesystem: staged under a random name' );
 $sn_pre = $snap( [ $d_ua ] );
-$r = wp_remote_get( admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . $tok_http ), [ 'cookies' => $cks, 'timeout' => 90 ] );
+$r = vx83_http( 'GET', admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . $tok_http ), [ 'cookies' => $cks, 'timeout' => 90 ] );
 $body = (string) wp_remote_retrieve_body( $r );
 $note( 'preview: code ' . wp_remote_retrieve_response_code( $r ) . ' apply-form=' . ( str_contains( $body, 'vextra_pv_texts_apply' ) ? 'y' : 'n' ) . ' snap-same=' . ( $sn_pre === $snap( [ $d_ua ] ) ? 'y' : 'n' ) . ' err=' . ( preg_match( '~vx-notice--error[^<]*<[^>]*>[^<]*<p>([^<]*)~', $body, $em ) ? $em[1] : '-' ) );
 $ok( 200 === (int) wp_remote_retrieve_response_code( $r ) && str_contains( $body, 'vextra_pv_texts_apply' ) && $sn_pre === $snap( [ $d_ua ] ), 'AC7 preview page renders the apply form and writes nothing' );
 // Apply with a path-traversal token: ignored.
 $tr_http = static function ( string $t, string $nonce ) use ( $cks ): array {
-	$r = wp_remote_post( admin_url( 'admin-post.php' ), [ 'timeout' => 60, 'redirection' => 0, 'cookies' => $cks, 'body' => [ 'action' => 'vextra_pv_texts_apply', '_wpnonce' => $nonce, 't' => $t, 'state' => 'ai_draft' ] ] );
+	$r = vx83_http( 'POST', admin_url( 'admin-post.php' ), [ 'timeout' => 60, 'redirection' => 0, 'cookies' => $cks, 'body' => [ 'action' => 'vextra_pv_texts_apply', '_wpnonce' => $nonce, 't' => $t, 'state' => 'ai_draft' ] ] );
 	return [ (int) wp_remote_retrieve_response_code( $r ), (string) wp_remote_retrieve_header( $r, 'location' ) ];
 };
 [ $c1, $l1 ] = $tr_http( '../../' . $tok_http, $nonce_ap );
@@ -1023,7 +1038,7 @@ wp_cache_flush_runtime();
 $note( "apply over HTTP: code $c2 location $l2" );
 $ok( 302 === $c2 && str_contains( $l2, 'texts_applied' ) && str_contains( (string) get_post_field( 'post_content', $d_ua ), 'HTTP-завантаження' ), 'AC9/AC12 apply with the valid token over HTTP writes the row' );
 for ( $try = 0; $try < 4; ++$try ) { // Local Apache may reset a connection: retry (the answer itself is deterministic).
-	$r = wp_remote_get( admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . $tok_http ), [ 'cookies' => $cks, 'timeout' => 60 ] );
+	$r = vx83_http( 'GET', admin_url( 'admin.php?page=vextra-protovar&tab=texts&view=import&t=' . $tok_http ), [ 'cookies' => $cks, 'timeout' => 60 ] );
 	if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) {
 		break;
 	}
@@ -1100,7 +1115,7 @@ $ok( 0 === $left_t, 'cleanup: no t083 categories left' );
 $left_u = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users} WHERE user_login LIKE 't083%'" );
 $ok( 0 === $left_u, 'cleanup: no t083 users left' );
 foreach ( [ home_url( '/' ), home_url( '/ru/' ) ] as $u ) {
-	$r = wp_remote_get( $u, [ 'timeout' => 60 ] );
+	$r = vx83_http( 'GET', $u, [ 'timeout' => 60 ] );
 	$ok( 200 === (int) wp_remote_retrieve_response_code( $r ), 'storefront ' . $u . ' renders 200' );
 }
 

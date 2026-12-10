@@ -11,6 +11,8 @@
  * @package Vextra\Core
  */
 
+// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- reads OfferDto properties.
+
 declare(strict_types=1);
 
 namespace Vextra\Core\Integrations\Partners\Protovar;
@@ -195,7 +197,7 @@ final class GroupReview {
 		if ( ( $perms & 0077 ) !== 0 ) {
 			return false;
 		}
-		return ! function_exists( 'posix_geteuid' ) || $owner === posix_geteuid();
+		return ! function_exists( 'posix_geteuid' ) || posix_geteuid() === $owner;
 	}
 
 	/**

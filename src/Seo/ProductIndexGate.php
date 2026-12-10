@@ -209,8 +209,8 @@ final class ProductIndexGate {
 		} catch ( \Throwable $e ) {
 			$new = false;
 		}
-		$old = (string) get_post_meta( $post_id, self::META, true );
-		$val = $new ? '1' : '0';
+		$old        = (string) get_post_meta( $post_id, self::META, true );
+		$val        = $new ? '1' : '0';
 		self::$memo = [];
 		if ( $old === $val ) {
 			return $new;
@@ -378,7 +378,7 @@ final class ProductIndexGate {
 			return self::$excluded;
 		}
 		global $wpdb;
-		$ids = (array) $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- prepared below.
+		$ids            = (array) $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- prepared below.
 			$wpdb->prepare(
 				"SELECT p.ID FROM {$wpdb->posts} p
 				INNER JOIN {$wpdb->postmeta} pv ON pv.post_id = p.ID AND pv.meta_key = %s AND pv.meta_value = %s

@@ -666,11 +666,11 @@ final class DupApplier {
 	 * other duplicate redirect (single hop: rows that pointed at the dead URL are re-pointed by repick() right after). Never from a URL that is
 	 * live: an old-winner version that is not trashed / missing is skipped. Marked on the old winner so untrash removes it.
 	 *
-	 * @param int                 $old       Old UA winner.
+	 * @param int                  $old       Old UA winner.
 	 * @param array<string,string> $dead_urls Former URL of the old winner per language (what the losers pointed at).
 	 * @param array<string,string> $dest      New winner URL per language.
-	 * @param int                 $promote   New UA winner.
-	 * @param int                 $new_ru    New RU winner (0 = none).
+	 * @param int                  $promote   New UA winner.
+	 * @param int                  $new_ru    New RU winner (0 = none).
 	 * @return int Redirects written.
 	 */
 	private function redirect_trashed_winner( int $old, array $dead_urls, array $dest, int $promote, int $new_ru ): int {
@@ -678,7 +678,10 @@ final class DupApplier {
 			return 0;
 		}
 		$n = 0;
-		foreach ( [ 'ua' => [ $old, $promote ], 'ru' => [ $this->twin( $old ), $new_ru ] ] as $lang => [ $oid, $nid ] ) {
+		foreach ( [
+			'ua' => [ $old, $promote ],
+			'ru' => [ $this->twin( $old ), $new_ru ],
+		] as $lang => [ $oid, $nid ] ) {
 			$url = (string) ( $dead_urls[ $lang ] ?? '' );
 			if ( $oid <= 1 || $nid <= 1 || '' === $url || '' === ( $dest[ $lang ] ?? '' ) || 'trash' !== get_post_status( $oid ) ) {
 				continue;

@@ -38,9 +38,9 @@ final class TextsCli {
 	 */
 	public function export( array $args, array $assoc ): void {
 		unset( $args );
-		$pll = $this->pll();
-		$q   = new TextQuery( $pll );
-		$f   = $q->normalize(
+		$pll  = $this->pll();
+		$q    = new TextQuery( $pll );
+		$f    = $q->normalize(
 			[
 				'state' => $assoc['state'] ?? '',
 				'tier'  => $assoc['tier'] ?? '',
