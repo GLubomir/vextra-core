@@ -19,6 +19,7 @@ final class Assets {
 	public const SCREEN_PDP      = 'woocommerce_page_vx-pdp-info';
 	public const SCREEN_LEADS    = 'toplevel_page_vx-callbacks'; // TASK-080b «Заявки > Дзвінки» (slug = Leads\Callbacks::ADMIN_SLUG).
 	private const ORDER_SCREENS  = [ 'woocommerce_page_wc-orders', 'shop_order' ];
+	private const TERM_SCREENS   = [ 'edit-product_cat', 'product_cat' ];
 
 	public function register(): void {
 		if ( ! is_admin() ) {
@@ -29,7 +30,7 @@ final class Assets {
 	}
 
 	/**
-	 * Screen kind: protovar | pdp | leads | order | product (edit screen, CSS only) | '' (not ours).
+	 * Screen kind: protovar | pdp | leads | order | product (edit screen, CSS only) | term (product_cat forms, CSS only) | '' (not ours).
 	 */
 	public static function kind(): string {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
@@ -48,6 +49,9 @@ final class Assets {
 		}
 		if ( 'product' === $id ) {
 			return 'product'; // TASK-081: stylesheet for the text meta box on the product edit screen (no body class).
+		}
+		if ( in_array( $id, self::TERM_SCREENS, true ) ) {
+			return 'term'; // TASK-086: product category add / edit form (CSS only, no body class).
 		}
 		return in_array( $id, self::ORDER_SCREENS, true ) ? 'order' : '';
 	}
@@ -70,6 +74,9 @@ final class Assets {
 		$dir = VEXTRA_CORE_DIR . 'assets/admin/';
 		$url = plugins_url( 'assets/admin/', VEXTRA_CORE_FILE );
 		wp_enqueue_style( 'vextra-admin', $url . 'vx-admin.css', [], self::ver( $dir . 'vx-admin.css' ) );
+		if ( 'term' === $kind ) {
+			return; // CSS only.
+		}
 		wp_enqueue_script(
 			'vextra-admin',
 			$url . 'vx-admin.js',
@@ -141,7 +148,7 @@ final class Assets {
 	 */
 	public function body_class( $classes ) {
 		$kind = self::kind();
-		if ( '' === $kind || 'order' === $kind || 'product' === $kind || ! is_string( $classes ) ) { // Order screens: no body class (the meta box scopes itself with .vx-protovar-box).
+		if ( '' === $kind || 'order' === $kind || 'product' === $kind || 'term' === $kind || ! is_string( $classes ) ) { // Order screens: no body class (the meta box scopes itself with .vx-protovar-box).
 			return $classes;
 		}
 		return $classes . ' vx-admin vx-admin--page';

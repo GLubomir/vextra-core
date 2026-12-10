@@ -1,5 +1,5 @@
 @font-face{font-family:'Onest';src:url('fonts/Onest-Variable.woff2') format('woff2');font-weight:400 800;font-display:swap}
-.vx-admin{--vx-color-on-accent:#fff;--vx-ink-neutral:#3d4650;--vx-focus-glow:rgb(15 118 110/25%);--vx-color-bg:#fff;--vx-color-surface:#f5f7f8;--vx-color-surface-alt:#eceff1;--vx-color-border:#e3e7ea;--vx-color-border-strong:#7f8a94;--vx-color-text:#1b2128;--vx-color-text-muted:#5b6670;--vx-color-accent:#0f766e;--vx-color-accent-hover:#0b5c56;--vx-color-accent-soft:#e3f4f1;--vx-color-success:#1b7f3b;--vx-color-warning:#b45309;--vx-color-danger:#c62828;--vx-color-info:#0b6bcb;--vx-ink-success:#176b33;--vx-ink-warning:#92400e;--vx-soft-success:#e6f4ea;--vx-soft-warning:#fdf3e1;--vx-soft-danger:#fdecea;--vx-soft-info:#e8f1fc;--vx-radius-sm:8px;--vx-radius-md:12px;--vx-radius-pill:999px;--vx-shadow-sm:0 1px 2px rgb(20 28 36/8%);--vx-shadow-md:0 4px 14px rgb(20 28 36/10%);--vx-space-1:4px;--vx-space-2:8px;--vx-space-3:12px;--vx-space-4:16px;--vx-space-6:24px;--vx-space-8:32px;--vx-font-sans:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--vx-dur-fast:150ms;--vx-ease-out:cubic-bezier(.22,1,.36,1)}
+.vx-admin,.vx-scope{--vx-color-on-accent:#fff;--vx-ink-neutral:#3d4650;--vx-focus-glow:rgb(15 118 110/25%);--vx-color-bg:#fff;--vx-color-surface:#f5f7f8;--vx-color-surface-alt:#eceff1;--vx-color-border:#e3e7ea;--vx-color-border-strong:#7f8a94;--vx-color-text:#1b2128;--vx-color-text-muted:#5b6670;--vx-color-accent:#0f766e;--vx-color-accent-hover:#0b5c56;--vx-color-accent-soft:#e3f4f1;--vx-color-success:#1b7f3b;--vx-color-warning:#b45309;--vx-color-danger:#c62828;--vx-color-info:#0b6bcb;--vx-ink-success:#176b33;--vx-ink-warning:#92400e;--vx-soft-success:#e6f4ea;--vx-soft-warning:#fdf3e1;--vx-soft-danger:#fdecea;--vx-soft-info:#e8f1fc;--vx-radius-sm:8px;--vx-radius-md:12px;--vx-radius-pill:999px;--vx-shadow-sm:0 1px 2px rgb(20 28 36/8%);--vx-shadow-md:0 4px 14px rgb(20 28 36/10%);--vx-space-1:4px;--vx-space-2:8px;--vx-space-3:12px;--vx-space-4:16px;--vx-space-6:24px;--vx-space-8:32px;--vx-font-sans:'Onest',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--vx-dur-fast:150ms;--vx-ease-out:cubic-bezier(.22,1,.36,1)}
 .vx-admin .vx-wrap{max-width:1200px;margin:0 auto;font:400 14px/1.5 var(--vx-font-sans);color:var(--vx-color-text);display:flex;flex-direction:column;gap:var(--vx-space-6)}
 .vx-admin .vx-wrap *,.vx-admin .vx-wrap *::before,.vx-admin .vx-wrap *::after{box-sizing:border-box}
 .vx-admin .vx-head__row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--vx-space-3)}
@@ -173,3 +173,27 @@
 .vx-admin .vx-txt-table td:nth-child(2){min-width:200px}
 .vx-admin .vx-input[type=file]{padding:6px var(--vx-space-3);height:auto}
 .vx-admin .vx-input[type=file]::file-selector-button{margin-right:var(--vx-space-3);padding:6px 12px;border:1px solid var(--vx-color-border-strong);border-radius:var(--vx-radius-sm);background:var(--vx-color-surface);color:var(--vx-color-text);font:500 13px var(--vx-font-sans);cursor:pointer}
+/* TASK-086 A5: counters table scrolls inside its own bordered box (one border, no doubled edge). */
+.vx-admin .vx-txt-scroll{overflow-x:auto;border:1px solid var(--vx-color-border);border-radius:var(--vx-radius-sm)}
+.vx-admin .vx-txt-scroll .vx-table th,.vx-admin .vx-txt-scroll .vx-table td{border-bottom:1px solid var(--vx-color-border)}
+.vx-admin .vx-txt-scroll .vx-table tr:last-child>*{border-bottom:0}
+/* TASK-086 A1/A2: Vextra fields inside Woo product panels and term forms (scope = .vx-scope; Woo core fields untouched). */
+.vx-scope{font-family:var(--vx-font-sans);color:var(--vx-color-text)}
+.vx-scope label{font-weight:600;font-size:13px;color:var(--vx-color-text)}
+.vx-scope :is(input[type=text],input[type=number],select,textarea){min-height:40px;padding:0 var(--vx-space-3);border:1px solid var(--vx-color-border-strong);border-radius:var(--vx-radius-sm);background:var(--vx-color-bg);color:var(--vx-color-text);font:400 14px/1.4 var(--vx-font-sans);box-shadow:none}
+.vx-scope textarea{padding:var(--vx-space-2) var(--vx-space-3)}
+.vx-scope :is(input,select,textarea):focus{border-color:var(--vx-color-accent);outline:2px solid var(--vx-color-accent);outline-offset:0;box-shadow:0 0 0 4px var(--vx-focus-glow)}
+.vx-scope :is(input,select,textarea)[readonly],.vx-scope :is(input,select,textarea):disabled{background:var(--vx-color-surface);color:var(--vx-color-text-muted)}
+.vx-scope .description{color:var(--vx-color-text-muted);font:400 13px/1.5 var(--vx-font-sans);font-style:normal}
+.vx-scope .vx-check{display:flex;gap:var(--vx-space-2);align-items:center;margin:0 0 var(--vx-space-2);font-weight:500;font-size:14px}
+.vx-scope .vx-check input[type=checkbox]{margin:0}
+.vx-scope.form-field :is(input[type=text],textarea,select){width:100%;max-width:36rem}
+.vx-scope.form-field th label{line-height:1.4}
+#woocommerce-product-data .vx-scope.options_group .form-field>label{font-weight:600;line-height:1.4;padding-top:11px} /* id = beats Woo panel label line-height:40px */
+.vx-scope.options_group :is(input[type=text],input[type=number],select){max-width:100%}
+.vx-scope #vx_pv_override_hint,.vx-pv-override #vx_pv_override_hint{color:var(--vx-color-accent-hover);font-weight:600}
+
+.vx-pv-override.vx-scope :is(select,input[type=number]){width:50%}
+.vx-pv-override.vx-scope .form-field>span:not(.description){display:inline-block;padding-top:11px;font-weight:600}
+@media (max-width:782px){.vx-scope.options_group :is(input[type=text],input[type=number],select){width:100%}}
+.vx-admin .vx-txt-counters th.vx-num{text-align:right}

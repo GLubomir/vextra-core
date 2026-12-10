@@ -372,7 +372,7 @@ final class TextsTab {
 		$labels = ProductTextBox::labels();
 		$cols   = array() !== $langs ? $langs : [ '' => __( 'Усі', 'vextra-core' ) ];
 
-		$t = '<table class="vx-table vx-txt-counters"><thead><tr><th scope="col">' . esc_html__( 'Стан тексту', 'vextra-core' ) . '</th>';
+		$t = '<div class="vx-txt-scroll"><table class="vx-table vx-txt-counters"><thead><tr><th scope="col">' . esc_html__( 'Стан тексту', 'vextra-core' ) . '</th>';
 		foreach ( $cols as $label ) {
 			$t .= '<th scope="col" class="vx-num">' . esc_html( $label ) . '</th>';
 		}
@@ -395,7 +395,7 @@ final class TextsTab {
 			$t .= array() !== $langs ? '<td class="vx-num">' . $link( array_sum( array_map( 'intval', (array) ( $c['state'][ $state ] ?? [] ) ) ), [ 'state' => $state ] ) . '</td>' : '';
 			$t .= '</tr>';
 		}
-		$t .= '</tbody></table>';
+		$t .= '</tbody></table></div>';
 
 		$tier_items = [];
 		foreach ( array_merge( TextState::TIERS, [ 'none' ] ) as $tier ) {
